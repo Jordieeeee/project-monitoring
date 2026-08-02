@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+enum OrgType {
+  TWD
+  SLW
+}
+
+enum UserRole {
+  SLW_SUBMITTER
+  GM
+  TWD_VIEWER
+  ADMIN
+}
+
+enum ProjectStatus {
+  ONGOING
+  COMPLETED
+  ARCHIVED
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  RETURNED
+  APPROVED
+}
+
+enum ReviewActionType {
+  APPROVE
+  RETURN
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  type      OrgType
+  createdAt DateTime @default(now())
+
+  users        User[]
+  activityLogs ActivityLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id        String   @id                 // matches Supabase auth user id
+  orgId     String
+  name      String
+  email     String   @unique
+  role      UserRole
+  isActive  Boolean  @default(true)
+  lastLogin DateTime?
+  createdAt DateTime @default(now())
+
+  org                 Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  projectsCreated     Project[]        @relation("ProjectCreatedBy")
+  reportsSubmitted    ProgressReport[] @relation("ReportSubmittedBy")
+  attachmentsUploaded Attachment[]
+  reviewActions       ReviewAction[]
+  activityLogs        ActivityLog[]
+
+  @@index([orgId])
+  @@map("users")
+}
+
+model Project {
+  id                   String        @id @default(uuid())
+  name                 String
+  location             String
+  budget               Decimal       @db.Decimal(15, 2)
+  contractor           String
+  startDate            DateTime
+  targetCompletionDate DateTime
+  status               ProjectStatus @default(ONGOING)
+  createdById          String
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  createdBy User @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  targets   ProjectTarget[]
+  reports   ProgressReport[]
+
+  @@index([status])
+  @@map("projects")
+}
+
+model ProjectTarget {
+  id                String  @id @default(uuid())
+  projectId         String
+  period            String                        // "2026-08"
+  plannedPercentage Decimal @db.Decimal(5, 2)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, period])
+  @@map("project_targets")
+}
+
+model ProgressReport {
+  id               String       @id @default(uuid())
+  projectId        String
+  period           String                          // "2026-08"
+  actualPercentage Decimal      @db.Decimal(5, 2)
+  workAccomplished String
+  issues           String?
+  remarks          String?
+  status           ReportStatus @default(DRAFT)
+  submittedById    String
+  submittedAt      DateTime?
+  revisionNo       Int          @default(1)
+  supersedesId     String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  submittedBy  User             @relation("ReportSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  supersedes   ProgressReport?  @relation("ReportRevision", fields: [supersedesId], references: [id])
+  supersededBy ProgressReport[] @relation("ReportRevision")
+  attachments  Attachment[]
+  reviewActions ReviewAction[]
+
+  @@unique([projectId, period, revisionNo])
+  @@index([status])
+  @@index([projectId, period])
+  @@map("progress_reports")
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  reportId     String
+  filename     String
+  storagePath  String
+  fileSize     Int
+  mimeType     String
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  report     ProgressReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([reportId])
+  @@map("attachments")
+}
+
+model ReviewAction {
+  id       String           @id @default(uuid())
+  reportId String
+  action   ReviewActionType
+  comments String?
+  actedById String
+  actedAt  DateTime         @default(now())
+
+  report  ProgressReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  actedBy User           @relation(fields: [actedById], references: [id], onDelete: Restrict)
+
+  @@index([reportId])
+  @@map("review_actions")
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid())
+  userId     String
+  orgId      String
+  entityType String
+  entityId   String
+  action     String
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
