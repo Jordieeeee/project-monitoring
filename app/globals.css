@@ -46,6 +46,14 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --color-status-ongoing: var(--status-ongoing);
+  --color-status-ongoing-foreground: var(--status-ongoing-foreground);
+  --color-status-completed: var(--status-completed);
+  --color-status-completed-foreground: var(--status-completed-foreground);
+  --color-status-archived: var(--status-archived);
+  --color-status-archived-foreground: var(--status-archived-foreground);
+  --color-status-returned: var(--status-returned);
+  --color-status-returned-foreground: var(--status-returned-foreground);
 }
 
 :root {
@@ -60,10 +68,23 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* Darkened from the shadcn default (0.556) so secondary text clears WCAG AA
+     on muted surfaces: 5.05:1 on --muted, 5.51:1 on --background. */
+  --muted-foreground: oklch(0.52 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  /* Project status palette. Every pair is >= 6.6:1 against its own surface.
+     Status is always accompanied by its label — never colour alone. */
+  --status-ongoing: oklch(0.96 0.03 240);
+  --status-ongoing-foreground: oklch(0.45 0.13 250);
+  --status-completed: oklch(0.96 0.04 155);
+  --status-completed-foreground: oklch(0.44 0.1 160);
+  --status-archived: oklch(0.96 0 0);
+  --status-archived-foreground: oklch(0.45 0 0);
+  /* Returned to the submitter: needs attention, is not an error. 6.7:1. */
+  --status-returned: oklch(0.96 0.05 85);
+  --status-returned-foreground: oklch(0.45 0.11 70);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -99,6 +120,14 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --status-ongoing: oklch(0.28 0.05 250);
+  --status-ongoing-foreground: oklch(0.85 0.09 250);
+  --status-completed: oklch(0.27 0.05 160);
+  --status-completed-foreground: oklch(0.86 0.1 160);
+  --status-archived: oklch(0.28 0 0);
+  --status-archived-foreground: oklch(0.8 0 0);
+  --status-returned: oklch(0.28 0.05 70);
+  --status-returned-foreground: oklch(0.85 0.1 80);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);

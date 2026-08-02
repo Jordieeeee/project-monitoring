@@ -77,6 +77,10 @@ model Project {
   contractor           String
   startDate            DateTime
   targetCompletionDate DateTime
+  // Set the first time a date is revised after reports exist; the contract
+  // dates the baseline was drawn against are never overwritten.
+  originalStartDate            DateTime?
+  originalTargetCompletionDate DateTime?
   status               ProjectStatus @default(ONGOING)
   createdById          String
   createdAt            DateTime      @default(now())
@@ -111,6 +115,10 @@ model ProgressReport {
   issues           String?
   remarks          String?
   status           ReportStatus @default(DRAFT)
+  // Physical accomplishment does not go backwards silently: a figure below the
+  // last approved period is only accepted when explicitly declared a correction.
+  isCorrection     Boolean      @default(false)
+  correctionReason String?
   submittedById    String
   submittedAt      DateTime?
   revisionNo       Int          @default(1)
@@ -170,6 +178,8 @@ model ActivityLog {
   entityType String
   entityId   String
   action     String
+  // What changed, as { field: { from, to } }. Read-only audit payload.
+  details    Json?
   ipAddress  String?
   createdAt  DateTime @default(now())
 

@@ -1,0 +1,103 @@
+"use client";
+
+import { useActionState, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
+import { archiveProject } from "@/lib/server/projects/actions";
+import { EMPTY_ACTION_STATE } from "@/lib/types/projects";
+
+/**
+ * Archiving is the only way a project leaves the active registry — nothing is
+ * ever deleted — so the dialog states plainly what happens and what does not.
+ */
+export function ArchiveProjectDialog({
+	projectId,
+	projectName,
+	hasReports,
+}: {
+	projectId: string;
+	projectName: string;
+	hasReports: boolean;
+}) {
+	const [requestedOpen, setRequestedOpen] = useState(false);
+	const [state, formAction, pending] = useActionState(
+		archiveProject.bind(null, projectId),
+		EMPTY_ACTION_STATE,
+	);
+
+	// A successful archive closes the dialog; a rejected one keeps it open with
+	// the reason visible.
+	const open = requestedOpen && !state.ok;
+
+	return (
+		<Dialog open={open} onOpenChange={setRequestedOpen}>
+			<DialogTrigger render={<Button variant="destructive" />}>
+				Archive project
+			</DialogTrigger>
+			<DialogContent className="sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>Archive “{projectName}”?</DialogTitle>
+					<DialogDescription>
+						Confirm what archiving does before continuing.
+					</DialogDescription>
+				</DialogHeader>
+
+				<div className="space-y-3 text-sm">
+					<div>
+						<p className="font-medium">What happens</p>
+						<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+							<li>The project moves out of the active registry.</li>
+							<li>It can no longer be edited.</li>
+							<li>South Luzon Water stops seeing it and cannot report on it.</li>
+						</ul>
+					</div>
+					<div>
+						<p className="font-medium">What does not happen</p>
+						<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+							<li>Nothing is deleted.</li>
+							<li>
+								The project, its baseline
+								{hasReports ? " and its progress reports remain" : " remains"} in
+								the record permanently.
+							</li>
+							<li>
+								TWD staff can still open it from the Archived filter at any time.
+							</li>
+						</ul>
+					</div>
+				</div>
+
+				{state.formError && (
+					<p role="alert" className="text-sm text-destructive">
+						{state.formError}
+					</p>
+				)}
+
+				<DialogFooter>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() => setRequestedOpen(false)}
+						disabled={pending}
+					>
+						Keep active
+					</Button>
+					<form action={formAction}>
+						<Button type="submit" variant="destructive" disabled={pending}>
+							{pending ? "Archiving…" : "Archive project"}
+						</Button>
+					</form>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}

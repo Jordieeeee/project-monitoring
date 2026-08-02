@@ -1,0 +1,61 @@
+import Link from "next/link";
+import type { ProjectStatus } from "@prisma/client";
+
+import { PROJECT_STATUS_LABELS } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+
+/**
+ * Status filter as links, not a client-side control: the filter is part of the
+ * URL, so it survives refresh, back and bookmarking, and ships no JavaScript.
+ */
+export function StatusFilter({
+	statuses,
+	active,
+	counts,
+}: {
+	statuses: ProjectStatus[];
+	active: string;
+	counts: Record<string, number>;
+}) {
+	const options = [
+		{ value: "ALL", label: "All projects" },
+		...statuses.map((status) => ({
+			value: status as string,
+			label: PROJECT_STATUS_LABELS[status],
+		})),
+	];
+
+	return (
+		<nav aria-label="Filter projects by status">
+			<ul className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1">
+				{options.map((option) => {
+					const isActive = option.value === active;
+					return (
+						<li key={option.value}>
+							<Link
+								href={
+									option.value === "ALL"
+										? "/projects"
+										: `/projects?status=${option.value}`
+								}
+								aria-current={isActive ? "true" : undefined}
+								className={cn(
+									"flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+									"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+									isActive
+										? "bg-background font-medium text-foreground shadow-xs"
+										: "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								{option.label}
+								<span className="font-mono text-xs tabular-nums opacity-70">
+									{counts[option.value] ?? 0}
+								</span>
+							</Link>
+						</li>
+					);
+				})}
+			</ul>
+		</nav>
+	);
+}

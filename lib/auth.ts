@@ -5,8 +5,7 @@ import { prisma } from './prisma'
 export async function getCurrentUser() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')          // ← this line is missing
-
+  if (!user) redirect('/login')          
   const dbUser = await prisma.user.findUnique({
     where: { id: user.id },
     include: { org: true },

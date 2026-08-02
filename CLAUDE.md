@@ -1,1 +1,395 @@
 @AGENTS.md
+
+# TWD–SLW Project Monitoring — persistent project context
+
+**Read this before writing code.** This file is the standing context for this repository.
+Do not re-plan the project, re-scaffold it, or propose a different stack, database, auth
+provider, or folder layout. The decisions below are made. Build on what exists. If
+something here contradicts the code, the code wins — fix this file in the same change.
+
+---
+
+## 1. What this system is
+
+**Client:** Tanauan Water District (TWD), a government water district in Batangas, Philippines.
+
+**Monitored partner:** South Luzon Water (SLW), a Manila Water Philippine Ventures subsidiary
+and TWD's joint-venture partner, executing water infrastructure CAPEX projects (pipe
+replacement, treatment facilities, service connections) in TWD's service area.
+
+**Problem today:** SLW reports progress by sending files office-to-office to TWD, checked by
+hand. No visibility between submissions, version confusion, no record of who submitted or
+approved what, and the TWD General Manager manually compiles those files into board and
+transparency reports.
+
+**Goal:** SLW submits structured progress reports here; TWD monitors, reviews, approves and
+exports official reports, with a complete audit trail.
+
+**Scope boundary:** two organizations, TWD and SLW. This is **not** a multi-tenant SaaS
+product — do not build org provisioning, billing, subdomains, or tenant onboarding. One
+developer builds and maintains it; prefer the simplest thing that satisfies the rules in §8.
+
+---
+
+## 2. Roles
+
+Enum `UserRole` in `prisma/schema.prisma` (values exist in Postgres type `"UserRole"`).
+
+| Role | Org | Can do |
+|---|---|---|
+| `SLW_SUBMITTER` | SLW | Create/edit drafts, submit, resubmit returned reports. Sees **only** SLW's own data. |
+| `GM` | TWD | Sees everything. Approves or returns with comments. Exports official reports. |
+| `TWD_VIEWER` | TWD | Read-only, **approved** data only. |
+| `ADMIN` | TWD | Manages users, projects and baselines (`ProjectTarget`). Encode-on-behalf-of-SLW fallback when SLW cannot submit. |
+
+Org membership is `User.orgId → Organization.type` (`OrgType`: `TWD` | `SLW`). Role alone is
+never enough — check org too (§8).
+
+---
+
+## 3. Workflow
+
+State machine on `ProgressReport.status` (`ReportStatus`):
+
+```
+DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (terminal, immutable)
+                     │  ▲
+                  return  └──resubmit──┐
+                     ▼                 │
+                  RETURNED ────────────┘
+```
+
+1. `ADMIN` registers a `Project` and its monthly `ProjectTarget` baselines (planned %).
+2. `SLW_SUBMITTER` creates a `ProgressReport` for a project + period → `DRAFT`.
+3. Submitter attaches files and submits → `SUBMITTED`, `submittedAt` set.
+4. `GM` reviews. Approve → `APPROVED` + `ReviewAction(APPROVE)`. Return → `RETURNED` +
+   `ReviewAction(RETURN)` with `comments` (comments required on return).
+5. `RETURNED` reports are edited and resubmitted → `SUBMITTED`. Loop until approved.
+6. `APPROVED` reports are **never edited**. A correction is a **new** `ProgressReport` row
+   with `revisionNo + 1` and `supersedesId` pointing at the report it replaces.
+7. `GM` exports approved data as the official report. Every step writes an `ActivityLog`.
+
+---
+
+## 4. Current build state
+
+*Update only this section as work lands. Everything else should stay true for months.*
+
+### DONE
+- Next.js 16 App Router scaffold, Tailwind v4, shadcn (`components.json`, 8 primitives in `components/ui/`).
+- Prisma schema with all 8 models + 5 enums (`prisma/schema.prisma`).
+- Migrations `20260802075917_init`, `20260802080140_add_percentage_checks`,
+  `20260802142613_project_date_revisions_and_log_details` and
+  `20260802151941_report_correction_declaration` — all applied.
+- Prisma client singleton with the `@prisma/adapter-pg` driver adapter (`lib/prisma.ts`).
+- Supabase clients: browser (`lib/supabase/client.ts`), server (`lib/supabase/server.ts`), proxy session refresh (`lib/supabase/proxy.ts`).
+- Proxy at `proxy.ts` (root) — redirects unauthenticated requests to `/login`.
+- `getCurrentUser()` in `lib/auth.ts` — Supabase user → `prisma.user` with org, redirects if missing/inactive.
+- Email+password login at `app/login/page.tsx`; sign-out via `lib/server/auth/actions.ts`.
+- App shell at `app/(app)/layout.tsx` — header with nav, signed-in identity and sign-out;
+  wraps every authenticated screen. `/login` stays outside the group.
+- RLS is **enabled** on all 8 public tables with **0 policies** (verified against the live DB) — deny-all for the publishable key. Prisma connects as the `postgres` role and bypasses it.
+- `lib/authz.ts` — `assertRole`, `assertSameOrg`.
+- **Module 1, project registry**: list/create/detail/edit/archive under `app/(app)/projects/`,
+  with `lib/server/projects/{queries,actions,schema}.ts` and `ActivityLog` written in the same
+  transaction as every mutation. Edit rules: descriptive fields, budget and dates stay editable
+  once reports exist (dates preserve `originalStartDate`/`originalTargetCompletionDate`); the
+  planned baseline locks the moment a report exists.
+- Shared pure helpers: `lib/periods.ts` (the only place monthly reporting is assumed),
+  `lib/money.ts` (peso strings, no float), `lib/constants.ts`, `lib/types/projects.ts`.
+- **Module 2, report submission**: SLW inbox, draft/edit, submit with confirmation,
+  returned-report handling and ADMIN encode-on-behalf under `app/(app)/reports/`, with
+  `lib/server/reports/{queries,actions,schema,lookups}.ts`. Reported fields are declared
+  once in `lib/report-fields.ts` — form, validation and display all read from it.
+- Tests: `npm test` (mocked, fast) and `npm run test:integration` (real database, rows
+  prefixed `__itest__`/`__itest2__`, cleaned up before and after) —
+  `lib/server/{projects,reports}/__tests__/`.
+- Users seeded: `admin@twd.test` (ADMIN), `gm@twd.test` (GM), `submitter@slw.test`
+  (SLW_SUBMITTER). No `TWD_VIEWER` account exists yet.
+
+### IN PROGRESS
+- Nothing is half-built in code.
+
+### NOT STARTED
+- RLS policies as a checked-in migration — RLS was enabled outside `prisma/migrations/`, so it is not reproducible from this repo.
+- Attachments and the Supabase Storage bucket — no upload path exists in any module.
+- GM review/approve/return UI. `ReviewAction` rows are read by the submission module but
+  nothing writes them yet, so a report can only reach RETURNED by direct SQL.
+- Corrections after approval: `revisionNo` / `supersedesId` are still unused.
+- Dashboard beyond the landing stub in `app/(app)/dashboard/page.tsx`.
+- Export (report generation) — no export code, no chosen format.
+- Landing page: `app/page.tsx` and `app/layout.tsx` metadata are still create-next-app defaults.
+- Password reset, `/auth` callback route (the proxy already exempts `/auth`).
+- No `TWD_VIEWER` account, so that role's screens are untested by hand.
+
+---
+
+## 5. Stack and version-specific gotchas
+
+Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 19.2.4**,
+**prisma + @prisma/client 7.9.1**, **@prisma/adapter-pg 7.9.1**, **pg 8**,
+**@supabase/ssr 0.12.4**, **@supabase/supabase-js 2**, **tailwindcss 4**, **@base-ui/react 1.6**,
+**typescript 5**.
+
+- **Middleware is called Proxy in Next 16.** The file is `proxy.ts` at the project root and
+  exports `proxy` (verified: `node_modules/next/dist/docs/01-app/01-getting-started/16-proxy.md`).
+  Do not create `middleware.ts`; only one proxy file is supported.
+- **The proxy is not authorization.** Next's own docs call it suitable for optimistic checks
+  only, not session management or authorization. It refreshes the Supabase cookie and
+  redirects anonymous users. Nothing else.
+- **Server Actions are reachable by direct POST**, not only through your UI. Every one
+  authenticates and authorizes itself (§8).
+- **`cookies()` and `headers()` are async** — `await cookies()`, as in `lib/supabase/server.ts`.
+- **Dev runs on Webpack, not Turbopack:** `npm run dev` is `next dev --webpack`. Keep the flag.
+- **Prisma 7 requires a driver adapter** for SQL. `lib/prisma.ts` passes `PrismaPg` and uses
+  `DATABASE_URL` (pgbouncer pooler, port 6543).
+- **The datasource URL lives in `prisma.config.ts`, not `schema.prisma`.** The `datasource db`
+  block has no `url`. The CLI uses `env('DIRECT_URL')` (port 5432, non-pooled) — migrations
+  must not run through the pooler. `prisma.config.ts` loads `.env.local` via `dotenv`.
+- **Generator is the legacy `prisma-client-js`**, so `import { PrismaClient } from '@prisma/client'`
+  is correct *here*. Prisma 7's default is the `prisma-client` generator with a required
+  `output` path (`.gitignore` already contains `/lib/generated/prisma`, suggesting a planned
+  switch). If you switch generators, update every import in the same change.
+- **Raw SQL must quote camelCase identifiers.** Columns are camelCase (`"actualPercentage"`,
+  `"projectId"`); tables are snake_case via `@@map`. See
+  `prisma/migrations/20260802080140_add_percentage_checks/migration.sql`.
+- **`Decimal` fields** (`budget`, `plannedPercentage`, `actualPercentage`) come back as Prisma
+  `Decimal` objects, not numbers. Convert at the server boundary before passing to a client
+  component or serializing.
+- **Tailwind v4 is CSS-first.** There is no `tailwind.config.*`; theme lives in
+  `app/globals.css` (`@import "tailwindcss"`, `@theme inline`). `components.json` has
+  `"config": ""` — correct, leave it.
+- **shadcn here is Base UI, not Radix** (`style: "base-nova"`; `components/ui/*` import from
+  `@base-ui/react/*`). Copy-pasted Radix-based shadcn snippets will not compile. Add
+  primitives with the shadcn CLI rather than by hand.
+- **Env var naming:** the code reads `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (new Supabase
+  naming), not `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Required names: `DATABASE_URL`, `DIRECT_URL`,
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. A service-role key is
+  **not** in use — do not introduce one without a stated reason.
+- *Unverified:* whether Supabase Storage is provisioned for this project (no storage code
+  exists yet), and whether `pg`'s pooled connection needs `prepare: false` under this pooler
+  config — confirm before assuming either.
+
+---
+
+## 6. Data model
+
+Prisma models → Postgres tables (via `@@map`). Field names below are the actual column names.
+
+- **`Organization` → `organizations`**: `id`, `name`, `type` (`OrgType`), `createdAt`.
+- **`User` → `users`**: `id` (**Supabase auth user id — no `@default`, set it explicitly**),
+  `orgId`, `name`, `email` (unique), `role` (`UserRole`), `isActive` (default true),
+  `lastLogin?`, `createdAt`.
+- **`Project` → `projects`**: `id`, `name`, `location`, `budget` `Decimal(15,2)`, `contractor`,
+  `startDate`, `targetCompletionDate`, `status` (`ProjectStatus`, default `ONGOING`),
+  `createdById`, `createdAt`, `updatedAt`.
+- **`ProjectTarget` → `project_targets`**: `id`, `projectId`, `period` (string `"2026-08"`),
+  `plannedPercentage` `Decimal(5,2)`.
+- **`ProgressReport` → `progress_reports`**: `id`, `projectId`, `period`, `actualPercentage`
+  `Decimal(5,2)`, `workAccomplished`, `issues?`, `remarks?`, `status` (`ReportStatus`, default
+  `DRAFT`), `submittedById`, `submittedAt?`, `revisionNo` (default 1), `supersedesId?`
+  (self-relation), `createdAt`, `updatedAt`.
+- **`Attachment` → `attachments`**: `id`, `reportId`, `filename`, `storagePath`, `fileSize`,
+  `mimeType`, `uploadedById`, `uploadedAt`.
+- **`ReviewAction` → `review_actions`**: `id`, `reportId`, `action` (`ReviewActionType`:
+  `APPROVE` | `RETURN`), `comments?`, `actedById`, `actedAt`.
+- **`ActivityLog` → `activity_logs`**: `id`, `userId`, `orgId`, `entityType`, `entityId`,
+  `action`, `ipAddress?`, `createdAt`.
+
+Database-level constraints actually present:
+
+- Unique: `users.email`; `project_targets(projectId, period)`;
+  `progress_reports(projectId, period, revisionNo)`.
+- Check: `actual_percentage_range` on `progress_reports."actualPercentage"` (0–100);
+  `planned_percentage_range` on `project_targets."plannedPercentage"` (0–100).
+- FKs: all `ON DELETE RESTRICT` except `attachments.reportId` (`CASCADE`) and
+  `progress_reports.supersedesId` (`SET NULL`). **Nothing is hard-deleted** — use
+  `Project.status = ARCHIVED` and `User.isActive = false`.
+- Indexes: `users(orgId)`, `projects(status)`, `progress_reports(status)`,
+  `progress_reports(projectId, period)`, `attachments(reportId)`, `review_actions(reportId)`,
+  `activity_logs(entityType, entityId)`, `activity_logs(createdAt)`.
+
+There is **no `orgId` on `Project` or `ProgressReport`.** Cross-org filtering goes through
+`submittedBy.orgId` / `createdBy.orgId`. If that turns out to be wrong for the export or
+dashboard, propose a migration — do not fake it in application code.
+
+---
+
+## 7. Non-negotiable rules for all code
+
+1. **Three independent security layers, always all three.**
+   (a) The proxy redirects unauthenticated requests. (b) Every server action and every
+   server-side data function calls `getCurrentUser()` and then `assertRole` / `assertSameOrg`.
+   (c) RLS denies the publishable key at the database. The proxy is a network boundary, never
+   authorization. Never rely on the UI hiding a button.
+2. **No business queries from client components.** `prisma` is imported only under
+   `lib/server/**`, `lib/prisma.ts`, and `lib/auth.ts`. A `'use client'` file must never
+   import Prisma, `lib/authz.ts`, or anything reading a secret.
+3. **Cross-org isolation is enforced server-side on every read and write.** `SLW_SUBMITTER`
+   queries are always scoped to their own org; `TWD_VIEWER` only ever sees `APPROVED` rows.
+   Scope in the `where` clause — never fetch then filter in JS.
+4. **Audit every state change.** Create/submit/return/approve/export writes an `ActivityLog`
+   row in the **same transaction** as the change (`prisma.$transaction`).
+5. **Approved is immutable.** No code path updates a row whose `status` is `APPROVED`.
+   Corrections insert a new report with `revisionNo + 1` and `supersedesId` set.
+6. **No shared accounts.** Every human has their own `User` row tied to a Supabase auth id.
+   When `ADMIN` encodes on behalf of SLW, the acting admin is the `submittedById`/log actor —
+   record it as encoded-on-behalf, never impersonate.
+7. **Attachments:** files go to Supabase Storage, metadata to the `attachments` table.
+   Validate mime type and size server-side, store the storage path (not a public URL), and
+   serve through signed URLs generated server-side after an authorization check.
+8. **Submission UX:** submitting is destructive-ish and government-facing — confirm before
+   submit/approve/return, disable the button while in flight, and surface server-side
+   validation errors on the form rather than throwing.
+9. **Secrets never in git.** `.env*` is gitignored and must stay so. Never paste connection
+   strings, keys, or JWTs into code, docs, prompts, or commit messages.
+10. **Migrations, not drift.** Schema changes ship as `prisma migrate dev` migrations checked
+    into `prisma/migrations/`. Anything applied by hand in the Supabase dashboard (RLS
+    policies included) must be back-filled into a migration.
+
+---
+
+## 8. Open questions — ask, do not assume
+
+Unanswered by the client. If a task depends on one, ask; do not invent an answer and build on it.
+
+1. **Reporting period** — monthly, quarterly, or per-milestone? (`period` is a free string
+   `"2026-08"` today, which assumes monthly.)
+2. **What is actually in SLW's current report file** — the real fields have not been seen.
+3. **Must the export match an existing official layout** (board/transparency template)?
+4. **Has SLW formally agreed to use the portal** — this determines whether the ADMIN
+   encode-on-behalf path is the fallback or the primary flow.
+
+---
+
+## 9. Folder structure and file placement
+
+There is **no `src/` directory**. Paths are aliased `@/*` → repo root (`tsconfig.json`).
+
+```
+app/               Routes only: page.tsx, layout.tsx, loading.tsx, error.tsx, route.ts
+  login/           Public auth screen (proxy exempts /login and /auth) — outside the shell
+  (app)/           Every authenticated screen; layout.tsx is the app shell
+    _components/   Shell pieces: page-shell.tsx, main-nav.tsx, sign-out-button.tsx
+    dashboard/     Post-login landing
+    projects/      Module 1 — registry, with its own _components/
+components/ui/     shadcn/Base UI primitives — generated by the shadcn CLI, don't hand-edit
+components/        Shared app components used by 2+ features (none yet)
+lib/               Cross-cutting helpers: prisma.ts, auth.ts, authz.ts, constants.ts, utils.ts
+lib/supabase/      Supabase client factories: client.ts (browser), server.ts, proxy.ts
+lib/server/        Server-only feature code (see below)
+prisma/            schema.prisma + migrations/ (never edit an applied migration)
+public/            Static assets
+proxy.ts           Root — Next 16 proxy (ex-middleware)
+```
+
+**Where new files go**
+
+| Kind of file | Location |
+|---|---|
+| Route / page (authenticated) | `app/(app)/<feature>/page.tsx` (dynamic: `.../[id]/page.tsx`) |
+| Component used by one route subtree | `app/(app)/<feature>/_components/<name>.tsx` |
+| Component used by 2+ features | `components/<name>.tsx` |
+| shadcn primitive | `components/ui/<name>.tsx` — add via the shadcn CLI |
+| Server action (mutation) | `lib/server/<feature>/actions.ts` — `'use server'` at the top |
+| Server-side read / business logic | `lib/server/<feature>/queries.ts` |
+| Input validation for a feature | `lib/server/<feature>/schema.ts` |
+| Database access | `lib/prisma.ts` only — no second client |
+| Authorization helpers | `lib/authz.ts` (`assertRole`, `assertSameOrg`) |
+| Types shared client+server | `lib/types/<feature>.ts` |
+| Pure domain helper needed by both sides | `lib/<concept>.ts` (`periods.ts`, `money.ts`, `report-fields.ts`) — no DB, no secrets |
+| Server helper shared by queries and actions | `lib/server/<feature>/lookups.ts` — takes a Prisma client, never called from `app/` |
+| Constants (labels, status maps) | `lib/constants.ts` |
+| Generic utilities | `lib/utils.ts` (keep it tiny — feature logic belongs in `lib/server/`) |
+| Tests | `__tests__/` next to what it tests, `<name>.test.ts` |
+
+**Feature grouping.** Features are `projects`, `reports` (submission), `review`, `dashboard`,
+`export`. A feature's server code stays in one folder — `lib/server/<feature>/` — and its
+UI in `app/(app)/<feature>/`. Do not scatter feature logic into generic `utils`/`helpers`.
+
+**Client/server separation (hard rule).** Everything touching the database, secrets, or
+authorization lives under **`lib/server/`** (plus `lib/prisma.ts`, `lib/auth.ts`, `lib/authz.ts`).
+Every file in `lib/server/` starts with `import 'server-only'`. Never import from
+`lib/server/` in a `'use client'` file — except a `'use server'` action module, which the
+framework replaces with a client reference (`archive-project-dialog.tsx` does this).
+
+**Naming.** Directories lowercase kebab-case. File names kebab-case
+(`review-panel.tsx`, `report-table.tsx`); React components exported PascalCase. Server-action
+files are always named `actions.ts`, read modules `queries.ts`. Indentation in existing files
+is inconsistent (tabs in `app/login/`, spaces in `app/page.tsx`) — **use tabs** and match the
+file you are editing.
+
+**Repo root is for framework and tooling config only** (`next.config.ts`, `prisma.config.ts`,
+`proxy.ts`, `tsconfig.json`, `eslint.config.mjs`, `postcss.config.mjs`, `components.json`,
+`package.json`, `AGENTS.md`/`CLAUDE.md`). Prompts, scratch notes, generated exports, SQL
+snippets and one-off scripts go in `docs/` — not the root, not `app/`. Editor swap files
+(`*.swp`) must never be committed.
+
+**Worked example — adding the GM review screen:**
+
+```
+app/(app)/review/page.tsx                       list of SUBMITTED reports
+app/(app)/review/[id]/page.tsx                  one report, server component
+app/(app)/review/[id]/_components/review-form.tsx   'use client', approve/return form
+lib/server/review/queries.ts              getSubmittedReports, getReportForReview
+lib/server/review/actions.ts              approveReport, returnReport ('use server')
+```
+
+---
+
+## 10. Design language
+
+Formal, legible, restrained — a government record system, not a consumer dashboard. No
+gradients, no decorative animation, no charts that do not carry information. Match this
+rather than reinventing per module.
+
+**Layout.** `PageShell` (`app/(app)/_components/page-shell.tsx`) owns page padding and
+rhythm: `px-6 py-8 lg:px-8`, `space-y-6` between sections. Widths: `wide` (max-w-7xl) for
+tables, `medium` (max-w-5xl) for detail views, `narrow` (max-w-3xl) for forms. `PageHeader`
+renders back link, title, one line of context and actions. Related fields group into a
+`Card` per concern; `gap-5` inside, `sm:grid-cols-2`.
+
+**Type.** Page title `text-2xl font-semibold tracking-tight`; card title via `CardTitle`;
+body `text-sm`; secondary `text-xs text-muted-foreground`; table column headers
+`text-xs font-medium uppercase tracking-wide text-muted-foreground`. Every number —
+money, percentage, date column — is `font-mono tabular-nums`.
+
+**Alignment.** Text left, numbers right. Money always through `formatPeso` (`₱1,250,000.00`),
+dates always through `formatDate` (`30 Nov 2026` — never `11/30/26`), periods through
+`formatPeriod` (`Nov 2026`).
+
+**Status colour.** One mapping, in `--status-*` tokens in `app/globals.css`, applied only by
+`ProjectStatusBadge` and `ReportStatusBadge`: Ongoing/Submitted = blue, Completed/Approved =
+green, Archived/Draft = neutral with a ring, Returned = amber. Every pair is ≥ 6.6:1 against
+its surface in both themes, and the label always renders — colour is never the only signal.
+
+**States.** Empty states explain the concept and offer the primary action, and distinguish
+"nothing exists yet" from "nothing matches this filter". Loading states are skeletons that
+mirror the final layout (`loading.tsx` per route), never spinners. Server validation errors
+render under the offending field via `Field`; only authorization failures throw.
+
+**Accessibility.** Real `<label>`s, `aria-invalid` on rejected inputs, `role="alert"` on
+errors, `aria-current` on active navigation, visible `focus-visible:ring-3` on every
+interactive element, skip link in the shell, `<caption class="sr-only">` on data tables.
+Light-theme `--muted-foreground` is darkened from the shadcn default to clear AA on muted
+surfaces — do not revert it.
+
+**Responsive.** 1280px and above is the design target; layouts degrade to one column on
+tablet. Mobile is not a target for admin screens.
+
+---
+
+## 11. How to respond in this repo
+
+- **One module at a time.** Finish and verify project registry before starting submission.
+  Do not emit five features in one response.
+- **Lead with the most critical issue**, then the rest.
+- **Rate problems** 🔴 CRITICAL (security, data loss, cross-org leak) / 🟡 CONCERN (design or
+  maintainability) / 🟢 MINOR (style, naming).
+- **Challenge flawed premises.** If a request would break §7, say so first and propose the
+  correct approach instead of implementing it quietly.
+- **Admit uncertainty on version-specific APIs.** Next 16, Prisma 7, Tailwind 4 and Base UI
+  all changed recently. Read `node_modules/next/dist/docs/` or the installed package before
+  writing; say "unverified" rather than guessing.
+- **No placeholder code, no invented APIs, no TODO stubs** presented as finished work. If
+  something is blocked on an open question in §8, say which one.
