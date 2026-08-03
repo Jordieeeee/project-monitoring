@@ -1,4 +1,9 @@
-import type { ProjectStatus, ReportStatus, UserRole } from "@prisma/client";
+import type {
+	ProjectStatus,
+	ReportStatus,
+	ReviewActionType,
+	UserRole,
+} from "@prisma/client";
 
 /** Plain-language role names. Enum values never reach the screen. */
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -29,7 +34,13 @@ export const REPORT_STATUS_MEANING: Record<ReportStatus, string> = {
 	APPROVED: "Accepted by TWD. It is now part of the official record.",
 };
 
-/** Audit actions written by the registry and the submission module. */
+/** What a review decision is called on screen. */
+export const REVIEW_ACTION_LABELS: Record<ReviewActionType, string> = {
+	APPROVE: "Approved",
+	RETURN: "Returned for correction",
+};
+
+/** Audit actions written by the registry, submission and review modules. */
 export const ACTIVITY_LABELS: Record<string, string> = {
 	PROJECT_CREATED: "Project registered",
 	PROJECT_UPDATED: "Project updated",
@@ -38,6 +49,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	REPORT_DRAFT_SAVED: "Draft saved",
 	REPORT_SUBMITTED: "Report submitted",
 	REPORT_RESUBMITTED: "Report resubmitted",
+	REPORT_APPROVED: "Report approved",
+	REPORT_RETURNED: "Report returned for correction",
 };
 
 /** Field names as they appear in audit entries. */

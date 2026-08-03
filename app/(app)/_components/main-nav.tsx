@@ -5,7 +5,14 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
-export type NavLink = { href: string; label: string };
+export type NavLink = {
+	href: string;
+	label: string;
+	/** Outstanding items behind this link. Rendered only when above zero. */
+	count?: number;
+	/** Read out with the count, e.g. "awaiting review". */
+	countLabel?: string;
+};
 
 /**
  * Links are chosen server-side from the signed-in role: a role never sees a
@@ -19,13 +26,14 @@ export function MainNav({ links }: { links: NavLink[] }) {
 			{links.map((link) => {
 				const isActive =
 					pathname === link.href || pathname.startsWith(`${link.href}/`);
+				const count = link.count ?? 0;
 				return (
 					<Link
 						key={link.href}
 						href={link.href}
 						aria-current={isActive ? "page" : undefined}
 						className={cn(
-							"rounded-md px-3 py-1.5 text-sm transition-colors",
+							"flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors",
 							"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 							isActive
 								? "bg-muted font-medium text-foreground"
@@ -33,6 +41,19 @@ export function MainNav({ links }: { links: NavLink[] }) {
 						)}
 					>
 						{link.label}
+						{count > 0 && (
+							<>
+								<span
+									aria-hidden="true"
+									className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-status-ongoing px-1.5 text-xs font-medium tabular-nums text-status-ongoing-foreground"
+								>
+									{count}
+								</span>
+								<span className="sr-only">
+									({count} {link.countLabel ?? "outstanding"})
+								</span>
+							</>
+						)}
 					</Link>
 				);
 			})}

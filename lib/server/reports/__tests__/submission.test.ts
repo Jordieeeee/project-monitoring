@@ -427,9 +427,11 @@ describe("field validation is generated from the definitions", () => {
 });
 
 describe("read scope", () => {
-	it("hides drafts from TWD_VIEWER and shows only submitted or approved", () => {
+	// Corrected in module 3: a viewer reads TWD's official record, and a report
+	// is only record once the General Manager has approved it.
+	it("shows TWD_VIEWER approved reports only", () => {
 		const scope = reportScopeFor(USERS.viewer);
-		expect(scope).toEqual({ status: { in: ["SUBMITTED", "APPROVED"] } });
+		expect(scope).toEqual({ status: "APPROVED" });
 	});
 
 	it("hides drafts from the GM", () => {

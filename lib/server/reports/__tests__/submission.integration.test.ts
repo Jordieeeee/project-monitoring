@@ -294,11 +294,12 @@ describe("submitting", () => {
 		});
 		expect(after.workAccomplished).toBe(submitted.workAccomplished);
 
-		// And TWD can now read it.
+		// And the reviewer can now read it — but a viewer still cannot: a
+		// submission is not yet TWD's record (scope corrected in module 3).
 		actAs(gm);
 		await expect(getReport(slwDraftId)).resolves.not.toBeNull();
 		actAs(viewer);
-		await expect(getReport(slwDraftId)).resolves.not.toBeNull();
+		await expect(getReport(slwDraftId)).resolves.toBeNull();
 	});
 
 	it("rejects a second report for the same project and period", async () => {
@@ -412,7 +413,7 @@ describe("the inbox", () => {
 		expect(row?.currentPeriod).toBe(P_CURRENT);
 	});
 
-	it("shows a TWD_VIEWER no drafts anywhere in its scope", async () => {
+	it("shows a TWD_VIEWER nothing that is not approved", async () => {
 		actAs(admin);
 		await expect(
 			saveReport({ ok: false }, form({ period: P_FUTURE })),
@@ -421,6 +422,8 @@ describe("the inbox", () => {
 		actAs(viewer);
 		const inbox = await getReportInbox();
 		const row = inbox.rows.find((candidate) => candidate.project.id === projectId);
-		expect(row?.reports.some((report) => report.status === "DRAFT")).toBe(false);
+		expect(
+			row?.reports.every((report) => report.status === "APPROVED"),
+		).toBe(true);
 	});
 });

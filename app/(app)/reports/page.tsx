@@ -1,4 +1,8 @@
 import { AccessNotice } from "@/components/access-notice";
+import {
+	EncodedOnBehalfBadge,
+	ReportStatusBadge,
+} from "@/components/report-status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, formatPeriod } from "@/lib/periods";
 import { PRIMARY_METRIC } from "@/lib/report-fields";
@@ -8,10 +12,6 @@ import { LinkButton } from "../_components/link-button";
 import { PageHeader, PageShell } from "../_components/page-shell";
 import { EmptyState } from "../projects/_components/empty-state";
 import { ReturnedNotice } from "./_components/returned-notice";
-import {
-	EncodedOnBehalfBadge,
-	ReportStatusBadge,
-} from "./_components/report-status-badge";
 
 export const metadata = { title: "Progress reports" };
 
@@ -23,9 +23,15 @@ export default async function ReportsPage() {
 			<PageShell width="narrow">
 				<AccessNotice
 					title="Nothing to submit from this account"
-					body="Progress reports are filed by South Luzon Water, or by a TWD administrator on their behalf. Reviewing submitted reports is not part of this release."
-					backHref="/dashboard"
-					backLabel="Back to dashboard"
+					body={
+						user.role === "GM"
+							? "Progress reports are filed by South Luzon Water, or by a TWD administrator on their behalf. Reports waiting for your decision are on the review screen."
+							: "Progress reports are filed by South Luzon Water, or by a TWD administrator on their behalf. Approved reports are on the review screen."
+					}
+					backHref="/review"
+					backLabel={
+						user.role === "GM" ? "Go to review" : "Go to approved reports"
+					}
 				/>
 			</PageShell>
 		);

@@ -1,5 +1,10 @@
 import { notFound } from "next/navigation";
 
+import { ReviewTrail } from "@/components/review-trail";
+import {
+	EncodedOnBehalfBadge,
+	ReportStatusBadge,
+} from "@/components/report-status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { REPORT_STATUS_MEANING, ROLE_LABELS } from "@/lib/constants";
 import { formatDate, formatPeriod } from "@/lib/periods";
@@ -11,14 +16,11 @@ import {
 	reportValuesFrom,
 } from "@/lib/report-fields";
 import { getReport } from "@/lib/server/reports/queries";
+import { getReviewTrail } from "@/lib/server/review/queries";
 import { cn } from "@/lib/utils";
 
 import { LinkButton } from "../../_components/link-button";
 import { PageHeader, PageShell } from "../../_components/page-shell";
-import {
-	EncodedOnBehalfBadge,
-	ReportStatusBadge,
-} from "../_components/report-status-badge";
 import { ReturnedNotice } from "../_components/returned-notice";
 
 export const metadata = { title: "Progress report" };
@@ -32,6 +34,9 @@ export default async function ReportDetailPage({
 	const report = await getReport(id);
 	if (!report) notFound();
 
+	// Scoped to the same report: nobody reads a trail they cannot read the
+	// report behind.
+	const trail = await getReviewTrail(id);
 	const values = reportValuesFrom(report);
 	const delta = report.planned
 		? primaryMetricDelta(values[PRIMARY_METRIC.name], report.planned)
@@ -134,6 +139,22 @@ export default async function ReportDetailPage({
 							</p>
 						</div>
 					)}
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>Review trail</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<ReviewTrail
+						entries={trail}
+						emptyMessage={
+							report.status === "SUBMITTED"
+								? "This report is with Tanauan Water District. No decision has been recorded on it yet."
+								: "No review decision has been recorded on this report yet."
+						}
+					/>
 				</CardContent>
 			</Card>
 

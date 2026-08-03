@@ -23,7 +23,10 @@ type Db = PrismaClient | Prisma.TransactionClient;
  *   unsubmitted encode-on-behalf draft is invisible to SLW, and SLW drafts are
  *   invisible to TWD.
  * GM            — everything except drafts.
- * TWD_VIEWER    — submitted and approved only; never a draft.
+ * TWD_VIEWER    — APPROVED only. Corrected in module 3: this role previously
+ *   also saw SUBMITTED reports, which exposed figures TWD had not yet accepted
+ *   as if they were record. A viewer reads the official record, and a report is
+ *   only record once the General Manager approves it.
  * ADMIN         — everything: they administer the registry and encode on SLW's
  *   behalf when SLW cannot.
  */
@@ -43,7 +46,7 @@ export function reportScopeFor(user: {
 		case "GM":
 			return { status: { not: "DRAFT" } };
 		case "TWD_VIEWER":
-			return { status: { in: ["SUBMITTED", "APPROVED"] } };
+			return { status: "APPROVED" };
 		case "ADMIN":
 			return {};
 	}

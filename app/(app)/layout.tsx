@@ -2,18 +2,34 @@ import type { ReactNode } from "react";
 
 import { getCurrentUser } from "@/lib/auth";
 import { APP_NAME, ROLE_LABELS } from "@/lib/constants";
+import { getReviewQueueCount } from "@/lib/server/review/queries";
 
 import { MainNav, type NavLink } from "./_components/main-nav";
 import { SignOutButton } from "./_components/sign-out-button";
 
-/** Reports are filed by SLW, or by an administrator on their behalf. */
-function navLinksFor(role: string): NavLink[] {
+/**
+ * Reports are filed by SLW, or by an administrator on their behalf. Review is
+ * TWD's side: the GM decides, and the count rides on the link so a report
+ * waiting for a decision is never invisible. Other TWD roles reach the same
+ * route for the approved record only.
+ */
+function navLinksFor(role: string, reviewCount: number): NavLink[] {
 	const links: NavLink[] = [
 		{ href: "/dashboard", label: "Dashboard" },
 		{ href: "/projects", label: "Projects" },
 	];
 	if (role === "SLW_SUBMITTER" || role === "ADMIN") {
 		links.push({ href: "/reports", label: "Reports" });
+	}
+	if (role === "GM") {
+		links.push({
+			href: "/review",
+			label: "Review",
+			count: reviewCount,
+			countLabel: "awaiting review",
+		});
+	} else if (role === "ADMIN" || role === "TWD_VIEWER") {
+		links.push({ href: "/review", label: "Approved reports" });
 	}
 	return links;
 }
@@ -28,7 +44,10 @@ export default async function AppLayout({
 }: {
 	children: ReactNode;
 }) {
-	const user = await getCurrentUser();
+	const [user, reviewCount] = await Promise.all([
+		getCurrentUser(),
+		getReviewQueueCount(),
+	]);
 
 	return (
 		<div className="flex min-h-full flex-col">
@@ -44,7 +63,7 @@ export default async function AppLayout({
 					<span className="text-sm font-semibold tracking-tight whitespace-nowrap">
 						{APP_NAME}
 					</span>
-					<MainNav links={navLinksFor(user.role)} />
+					<MainNav links={navLinksFor(user.role, reviewCount)} />
 					<div className="ml-auto flex items-center gap-4">
 						<div className="hidden text-right sm:block">
 							<div className="text-sm leading-tight font-medium">
