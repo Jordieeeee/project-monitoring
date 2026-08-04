@@ -130,6 +130,11 @@ async function loadCurves(
 			},
 		}),
 		// Process state only. No `actualPercentage`, no `issues`, no text.
+		//
+		// The one addition module 5.1 makes is `reviewActions.actedAt` for RETURN
+		// decisions: a bare timestamp, so an unanswered correction can be aged.
+		// Not `comments` — the reason TWD gave is the submitter's to read on the
+		// report itself, not portfolio metadata.
 		prisma.progressReport.findMany({
 			where: {
 				AND: [
@@ -147,6 +152,12 @@ async function loadCurves(
 				period: true,
 				status: true,
 				revisionNo: true,
+				reviewActions: {
+					where: { action: "RETURN" as const },
+					orderBy: { actedAt: "desc" as const },
+					take: 1,
+					select: { actedAt: true },
+				},
 			},
 		}),
 	]);
@@ -170,6 +181,7 @@ async function loadCurves(
 			actual: row.actualPercentage.toString(),
 			revisionNo: row.revisionNo,
 			issues: row.issues,
+			returnedAt: null,
 		});
 	}
 	for (const row of workflow) {
@@ -179,6 +191,7 @@ async function loadCurves(
 			actual: null,
 			revisionNo: row.revisionNo,
 			issues: null,
+			returnedAt: row.reviewActions[0]?.actedAt ?? null,
 		});
 	}
 
@@ -274,6 +287,11 @@ function portfolioRow(
 		overduePeriods: summary.overduePeriods,
 		pendingCount: summary.pendingPeriods.length,
 		returnedCount: summary.returnedPeriods.length,
+		returnedPeriods: summary.returnedPeriods,
+		/** Days the longest unanswered correction has been outstanding. */
+		returnAgeDays: summary.oldestReturn?.days ?? null,
+		oldestReturnPeriod: summary.oldestReturn?.period ?? null,
+		staleReturnCount: summary.staleReturnCount,
 		endedSinceLastApproved: summary.endedSinceLastApproved,
 		schedules,
 	};
@@ -335,6 +353,7 @@ export async function getPortfolio(
 				{
 					tier: a.tier,
 					overdueCount: a.overdueCount,
+					returnAgeDays: a.returnAgeDays,
 					varianceScaled: a.variance?.scaled ?? null,
 					endedSinceLastApproved: a.endedSinceLastApproved,
 					targetCompletionDate: a.targetCompletionDate,
@@ -343,6 +362,7 @@ export async function getPortfolio(
 				{
 					tier: b.tier,
 					overdueCount: b.overdueCount,
+					returnAgeDays: b.returnAgeDays,
 					varianceScaled: b.variance?.scaled ?? null,
 					endedSinceLastApproved: b.endedSinceLastApproved,
 					targetCompletionDate: b.targetCompletionDate,
@@ -371,6 +391,23 @@ export async function getPortfolio(
 			/** Process: never mixed into the figures above. */
 			projectsOverdue: active.filter((row) => row.overdueCount > 0).length,
 			overduePeriods: active.reduce((sum, row) => sum + row.overdueCount, 0),
+			/**
+			 * Corrections TWD asked for and has not received back. Counted apart
+			 * from overdue because the two are different failures: one is a period
+			 * nobody reported, the other is a period TWD reported ON and was
+			 * ignored.
+			 */
+			projectsAwaitingResubmission: active.filter((row) => row.returnedCount > 0)
+				.length,
+			returnedPeriods: active.reduce((sum, row) => sum + row.returnedCount, 0),
+			/** The longest any correction has gone unanswered, across the portfolio. */
+			oldestReturnDays: active.reduce<number | null>(
+				(worst, row) =>
+					row.returnAgeDays === null
+						? worst
+						: Math.max(worst ?? 0, row.returnAgeDays),
+				null,
+			),
 			archived: rows.length - active.length,
 		},
 		awaitingReview,
@@ -412,6 +449,8 @@ export async function getMonitoringIndex() {
 			overdueCount: summary.overduePeriods.length,
 			pendingCount: summary.pendingPeriods.length,
 			returnedCount: summary.returnedPeriods.length,
+			/** Their own outstanding obligation, aged — this is SLW's to clear. */
+			returnAgeDays: summary.oldestReturn?.days ?? null,
 		};
 	});
 

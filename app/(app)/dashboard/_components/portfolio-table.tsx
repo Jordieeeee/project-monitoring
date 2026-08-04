@@ -16,6 +16,7 @@ const HEAD_CELL =
 /** Why the row is where it is, said in the row itself rather than implied. */
 const TIER_NOTE: Record<AttentionTier, string | null> = {
 	overdue: "Nothing reported for an ended period",
+	returned: "Correction requested, nothing resubmitted",
 	behind: null,
 	"no-data": "No approved report yet",
 	"on-track": null,
@@ -23,6 +24,12 @@ const TIER_NOTE: Record<AttentionTier, string | null> = {
 
 function pluralPeriods(count: number): string {
 	return count === 1 ? "1 period" : `${count} periods`;
+}
+
+/** "31 days" — the wait, never a bare number in a numeric column. */
+function waited(days: number): string {
+	if (days === 0) return "today";
+	return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
 /**
@@ -77,6 +84,9 @@ export function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
 								className={cn(
 									"border-b last:border-b-0",
 									row.overdueCount > 0 && "bg-status-overdue/25",
+									row.overdueCount === 0 &&
+										row.returnedCount > 0 &&
+										"bg-status-returned/25",
 								)}
 							>
 								<th
@@ -147,6 +157,9 @@ export function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
 										{row.returnedCount > 0 && (
 											<WorkflowTag tone="returned">
 												{pluralPeriods(row.returnedCount)} returned
+												{row.returnAgeDays !== null && (
+													<> · waiting {waited(row.returnAgeDays)}</>
+												)}
 											</WorkflowTag>
 										)}
 										{row.overdueCount === 0 &&

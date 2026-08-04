@@ -88,6 +88,20 @@ export function PeriodTable({ points }: { points: CurvePoint[] }) {
 							</td>
 							<td className="px-4 py-2.5">
 								<PeriodStateBadge state={point.state} />
+								{/* Aging belongs beside the state, not hidden in a tooltip. */}
+								{point.daysSinceReturn !== null && (
+									<span
+										className={cn(
+											"mt-0.5 block text-xs",
+											point.returnIsStale
+												? "font-medium text-status-returned-foreground"
+												: "text-muted-foreground",
+										)}
+									>
+										waiting {point.daysSinceReturn}{" "}
+										{point.daysSinceReturn === 1 ? "day" : "days"}
+									</span>
+								)}
 							</td>
 							<td className="px-4 py-2.5 text-right">
 								{point.reportId ? (

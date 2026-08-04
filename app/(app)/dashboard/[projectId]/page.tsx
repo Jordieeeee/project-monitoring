@@ -104,6 +104,13 @@ export default async function ProjectMonitoringPage({
 								{summary.returnedPeriods.length === 1
 									? "1 period returned"
 									: `${summary.returnedPeriods.length} periods returned`}
+								{summary.oldestReturn && (
+									<>
+										{" "}
+										· waiting {summary.oldestReturn.days}{" "}
+										{summary.oldestReturn.days === 1 ? "day" : "days"}
+									</>
+								)}
 							</WorkflowTag>
 						)}
 						{summary.overduePeriods.length === 0 &&
@@ -121,6 +128,27 @@ export default async function ProjectMonitoringPage({
 							No report has been submitted for{" "}
 							{summary.overduePeriods.map(formatPeriod).join(", ")}. Those
 							periods have ended.
+						</p>
+					)}
+
+					{/*
+					  Silence after a correction was asked for. Stated in its own
+					  sentence, because a returned report is not the same failure as a
+					  period nobody reported: TWD read this one and said what was wrong.
+					*/}
+					{summary.oldestReturn && (
+						<p className="text-sm text-status-returned-foreground text-pretty">
+							Tanauan Water District returned{" "}
+							{summary.returnedPeriods.map(formatPeriod).join(", ")} for
+							correction. The longest,{" "}
+							{formatPeriod(summary.oldestReturn.period)}, was returned on{" "}
+							<span className="font-mono tabular-nums">
+								{formatDate(summary.oldestReturn.returnedAt)}
+							</span>{" "}
+							and has been waiting {summary.oldestReturn.days}{" "}
+							{summary.oldestReturn.days === 1 ? "day" : "days"}
+							{summary.staleReturnCount > 0 && " — long enough to put the next period at risk"}
+							.
 						</p>
 					)}
 				</CardContent>

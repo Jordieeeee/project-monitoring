@@ -277,10 +277,12 @@ beforeAll(async () => {
 	});
 	projectId = project.id;
 
-	// SLW's own draft.
+	// SLW's own draft. A brand-new draft redirects to its own edit URL, which
+	// the mocked `redirect` turns into a throw.
 	actAs(slw);
-	const draftResult = await saveReport(EMPTY, reportForm(TODAY, "52.00", "draft"));
-	expect(draftResult.ok).not.toBe(false);
+	await expect(
+		saveReport(EMPTY, reportForm(TODAY, "52.00", "draft")),
+	).rejects.toThrow("NEXT_REDIRECT");
 	const draft = await prisma.progressReport.findFirstOrThrow({
 		where: { projectId, period: TODAY },
 		select: { id: true },

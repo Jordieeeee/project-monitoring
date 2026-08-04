@@ -121,7 +121,13 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   read by a second query that selects **no** figures at all (`projectId, period, status,
   revisionNo` only), which is what makes leaking one impossible rather than merely unlikely.
   A period has ended iff `period < periodOf(now)`; overdue = ended + no `SUBMITTED`/`APPROVED`
-  report; `RETURNED` is its own state, not overdue. Gaps stay `null` and break the polyline —
+  report. `RETURNED` is its own state, **aged** from the latest `RETURN` ReviewAction's
+  `actedAt` (`daysSinceReturn`, stale at `STALE_RETURN_DAYS` = 14) and its own attention tier
+  ranked directly below `overdue` — overdue leads because TWD holds nothing at all for that
+  period, whereas a returned report is a submission TWD has read and rejected. Swap two
+  numbers in `ATTENTION_TIER_ORDER` to flip that; nothing else depends on the order. Aging
+  reads off the RETURNED row only, so resubmission clears it even though `ReviewAction` is
+  append-only. Gaps stay `null` and break the polyline —
   nothing is interpolated. The chart is hand-built SVG in a server component (`_components/
   s-curve.tsx`); no charting library is installed and none was added. `--status-overdue` is
   the one new status token. `projectScopeFor` is now exported from
@@ -143,7 +149,8 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   which is why removal is a hard delete and needed no migration.
 - Tests: `npm test` (mocked, fast) and `npm run test:integration` (real database, rows
   prefixed `__itest__`/`__itest2__`/`__itest3__`/`__itest4__`/`__itest5__`, cleaned up before
-  and after) — `lib/__tests__/{monitoring,attachments}.test.ts` plus
+  and after; `__itest5__` also creates a second SLW organisation and removes its storage
+  objects) — `lib/__tests__/{monitoring,attachments}.test.ts` plus
   `lib/server/{projects,reports,review,dashboard,attachments}/__tests__/`. The review
   integration test drives the whole loop and races two approvals against the live database;
   the dashboard one builds a project with a deliberate reporting gap and a revised target
@@ -157,11 +164,12 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 
 ### NOT STARTED
 - RLS policies as a checked-in migration — RLS was enabled outside `prisma/migrations/`, so it is not reproducible from this repo.
-- **Supabase setup for attachments is NOT done in this repo and cannot be**: the
-  `report-attachments` bucket must be created as PRIVATE in the Supabase dashboard, and
-  `SUPABASE_SECRET_KEY` added to `.env.local`. Verified 2026-08-04: zero buckets and zero
-  policies on `storage.objects` exist. Until both are done, uploads fail with a clear error
-  and the attachment integration test refuses to run.
+- **Supabase storage setup is deployment config, not code.** The `report-attachments`
+  bucket and `SUPABASE_SECRET_KEY` are both in place as of 2026-08-04 (bucket verified
+  `public = false`, zero policies on `storage.objects` — deny-all, same posture as the
+  public tables), and the full attachment integration suite passes against real Storage.
+  A fresh environment must repeat both steps; until then uploads fail with a clear error
+  and the attachment integration test refuses to run rather than skipping.
 - Corrections after approval: `revisionNo` / `supersedesId` are still unused. Reversing a
   mistaken decision has no path — `ReviewAction` is append-only by design, so this is a
   new report, not an edit.

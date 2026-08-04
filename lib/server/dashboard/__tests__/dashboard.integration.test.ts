@@ -43,7 +43,9 @@ const { getMonitoringIndex, getPortfolio, getProjectMonitoring } = await import(
 	"../queries"
 );
 const { saveReport } = await import("@/lib/server/reports/actions");
-const { approveReport } = await import("@/lib/server/review/actions");
+const { approveReport, returnReport } = await import(
+	"@/lib/server/review/actions",
+);
 
 const PREFIX = "__itest4__";
 const STAMP = Date.now();
@@ -90,6 +92,8 @@ let curveProjectId: string;
 let revisedProjectId: string;
 /** Archived, to prove the default portfolio scope. */
 let archivedProjectId: string;
+/** Its only ended period is returned-and-unresubmitted, nothing else. */
+let returnedProjectId: string;
 
 function actAs(user: SessionUser) {
 	currentUser = user;
@@ -275,6 +279,28 @@ beforeAll(async () => {
 	});
 	archivedProjectId = archivedProject.id;
 
+	// A project whose ONLY ended period is P1, so the returned state decides its
+	// tier: no earlier period can be overdue and nothing else competes.
+	const returnedProject = await prisma.project.create({
+		data: {
+			name: `${PREFIX} returned ${STAMP}`,
+			location: "Brgy. Trapiche, Tanauan City",
+			budget: "700000.00",
+			contractor: "South Luzon Water",
+			startDate: periodStart(P1),
+			targetCompletionDate: periodEnd(P0),
+			createdById: admin.id,
+			targets: {
+				create: [
+					{ period: P1, plannedPercentage: "50.00" },
+					{ period: P0, plannedPercentage: "100.00" },
+				],
+			},
+		},
+		select: { id: true },
+	});
+	returnedProjectId = returnedProject.id;
+
 	// P3 and P1 approved, P2 deliberately left silent: that is the gap.
 	await submitAndApprove(curveProjectId, P3, "20.00");
 	await submitAndApprove(curveProjectId, P1, "60.00");
@@ -419,6 +445,162 @@ describe("overdue detection", () => {
 		// Both fixtures have overdue periods; the one with more comes first.
 		const positions = fixtures.map((row) => row.overdueCount);
 		expect([...positions].sort((a, b) => b - a)).toEqual(positions);
+	});
+});
+
+describe("a returned report that was never resubmitted", () => {
+	let returnedReportId: string;
+
+	/** Backdate the RETURN decision so the age is a known quantity. */
+	async function ageReturnBy(reportId: string, days: number) {
+		const actedAt = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+		await prisma.reviewAction.updateMany({
+			where: { reportId, action: "RETURN" },
+			data: { actedAt },
+		});
+		return actedAt;
+	}
+
+	it("ages from the date the General Manager returned it", async () => {
+		returnedReportId = await submit(returnedProjectId, P1, "40.00");
+
+		actAs(gm);
+		const comments = new FormData();
+		comments.set("comments", "Figures do not match the attached certification.");
+		await expect(
+			returnReport(returnedReportId, { ok: false }, comments),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		const returned = await prisma.progressReport.findUniqueOrThrow({
+			where: { id: returnedReportId },
+			select: { status: true },
+		});
+		expect(returned.status).toBe("RETURNED");
+
+		await ageReturnBy(returnedReportId, 31);
+
+		actAs(gm);
+		const data = await getProjectMonitoring(returnedProjectId);
+		const point = data!.curve.find((entry) => entry.period === P1)!;
+
+		expect(point.state).toBe("RETURNED");
+		expect(point.daysSinceReturn).toBe(31);
+		expect(point.returnedAt).not.toBeNull();
+		expect(point.returnIsStale).toBe(true);
+		expect(data!.summary.oldestReturn).toMatchObject({ period: P1, days: 31 });
+		expect(data!.summary.staleReturnCount).toBe(1);
+	});
+
+	it("never counts as progress data on any surface", async () => {
+		actAs(gm);
+		const data = await getProjectMonitoring(returnedProjectId);
+		const point = data!.curve.find((entry) => entry.period === P1)!;
+
+		// 40.00 was submitted and returned. It reaches no figure anywhere.
+		expect(point.actual).toBeNull();
+		expect(point.actualScaled).toBeNull();
+		expect(point.variance).toBeNull();
+		expect(point.reportId).toBeNull();
+		expect(data!.summary.approvedCount).toBe(0);
+		expect(data!.summary.latest).toBeNull();
+		expect(data!.summary.variance).toBeNull();
+
+		const row = await rowFor(returnedProjectId);
+		expect(row!.actual).toBeNull();
+		expect(row!.variance).toBeNull();
+		expect(row!.approvedCount).toBe(0);
+	});
+
+	it("surfaces and ages on the portfolio, ranked in the returned tier", async () => {
+		const row = await rowFor(returnedProjectId);
+
+		expect(row!.tier).toBe("returned");
+		expect(row!.returnedCount).toBe(1);
+		expect(row!.returnedPeriods).toEqual([P1]);
+		expect(row!.returnAgeDays).toBe(31);
+		expect(row!.oldestReturnPeriod).toBe(P1);
+		expect(row!.staleReturnCount).toBe(1);
+		// Not overdue: SLW did submit, and TWD holds that submission.
+		expect(row!.overdueCount).toBe(0);
+		expect(row!.pendingCount).toBe(0);
+	});
+
+	it("counts into the portfolio rollup, apart from overdue", async () => {
+		const portfolio = await getPortfolio();
+
+		expect(portfolio.summary!.projectsAwaitingResubmission).toBeGreaterThanOrEqual(1);
+		expect(portfolio.summary!.returnedPeriods).toBeGreaterThanOrEqual(1);
+		expect(portfolio.summary!.oldestReturnDays).toBeGreaterThanOrEqual(31);
+	});
+
+	it("ranks above a merely-behind project and below a silent one", async () => {
+		const portfolio = await getPortfolio();
+		const order = portfolio.rows.map((row) => row.id);
+
+		// The curve fixture has an overdue period; this one has a return.
+		expect(order.indexOf(curveProjectId)).toBeLessThan(
+			order.indexOf(returnedProjectId),
+		);
+		// And the returned project is not stranded at the bottom.
+		const tiers = portfolio.rows.map((row) => row.tier);
+		const returnedAt = order.indexOf(returnedProjectId);
+		expect(tiers.slice(returnedAt + 1)).not.toContain("overdue");
+	});
+
+	it("shows South Luzon Water their own outstanding correction, aged", async () => {
+		actAs(slw);
+		const index = await getMonitoringIndex();
+		const row = index.rows.find((entry) => entry.id === returnedProjectId);
+
+		expect(row!.returnedCount).toBe(1);
+		expect(row!.returnAgeDays).toBe(31);
+		// Their obligation, not a TWD rollup and not a comparison figure.
+		expect(row).not.toHaveProperty("variance");
+	});
+
+	it("clears completely when South Luzon Water resubmits", async () => {
+		actAs(slw);
+		const resubmit = new FormData();
+		resubmit.set("intent", "submit");
+		resubmit.set("reportId", returnedReportId);
+		resubmit.set("projectId", returnedProjectId);
+		resubmit.set("period", P1);
+		resubmit.set("actualPercentage", "48.00");
+		resubmit.set("workAccomplished", "Corrected against the certification.");
+		resubmit.set("issues", "");
+		resubmit.set("remarks", "");
+		await expect(saveReport({ ok: false }, resubmit)).rejects.toThrow(
+			"NEXT_REDIRECT",
+		);
+
+		// The RETURN ReviewAction is append-only and still there.
+		expect(
+			await prisma.reviewAction.count({
+				where: { reportId: returnedReportId, action: "RETURN" },
+			}),
+		).toBe(1);
+
+		actAs(gm);
+		const data = await getProjectMonitoring(returnedProjectId);
+		const point = data!.curve.find((entry) => entry.period === P1)!;
+
+		// Status decides, not the surviving decision row.
+		expect(point.state).toBe("PENDING_REVIEW");
+		expect(point.returnedAt).toBeNull();
+		expect(point.daysSinceReturn).toBeNull();
+		expect(point.returnIsStale).toBe(false);
+		expect(data!.summary.returnedPeriods).toEqual([]);
+		expect(data!.summary.oldestReturn).toBeNull();
+		expect(data!.summary.staleReturnCount).toBe(0);
+
+		const row = await rowFor(returnedProjectId);
+		expect(row!.returnedCount).toBe(0);
+		expect(row!.returnAgeDays).toBeNull();
+		expect(row!.tier).not.toBe("returned");
+		expect(row!.pendingCount).toBe(1);
+		// Still not progress: it is submitted, not approved.
+		expect(row!.actual).toBeNull();
+		expect(row!.approvedCount).toBe(0);
 	});
 });
 

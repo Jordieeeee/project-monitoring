@@ -38,6 +38,23 @@ import {
 /** Percent × 100, from the primary metric's own declaration. */
 export const METRIC_SCALE = 10 ** (PRIMARY_METRIC.decimals ?? 0);
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Whole days elapsed since `date`, never negative. */
+export function daysSince(date: Date, today: Date = new Date()): number {
+	return Math.max(0, Math.floor((today.getTime() - date.getTime()) / MS_PER_DAY));
+}
+
+/**
+ * A return left unanswered this long is stale.
+ *
+ * Reporting is monthly (`lib/periods.ts`), so a correction still outstanding
+ * after two weeks will most likely miss the next period as well — one bad
+ * period quietly becomes two. Below this it is a request in flight; at or above
+ * it, it is a stall.
+ */
+export const STALE_RETURN_DAYS = 14;
+
 /** Behind by this much or more is a different kind of problem: 10.00 points. */
 export const CRITICAL_BEHIND_SCALED = 10 * METRIC_SCALE;
 
@@ -89,7 +106,7 @@ export const PERIOD_STATE_MEANING: Record<PeriodState, string> = {
 	PENDING_REVIEW:
 		"South Luzon Water submitted this period. It is not a figure until the General Manager approves it.",
 	RETURNED:
-		"TWD sent this period back for correction. It is with South Luzon Water.",
+		"TWD sent this period back for correction and is still waiting for it. Nothing has been resubmitted.",
 	OVERDUE: "This period ended and nothing has been submitted for it.",
 	DRAFT: "A draft exists but has not been submitted to TWD.",
 	NOT_DUE: "This period has not ended yet.",
@@ -197,6 +214,16 @@ export type CurveReport = {
 	actual: string | null;
 	revisionNo: number;
 	issues: string | null;
+	/**
+	 * When TWD last returned this report, from its most recent `RETURN`
+	 * ReviewAction. A timestamp, never the comment — the reason TWD gave is the
+	 * submitter's to read on the report, not portfolio metadata.
+	 *
+	 * `ReviewAction` is append-only, so this stays set after a resubmission. It
+	 * is only ever READ on a row whose current status is still RETURNED, which
+	 * is what makes resubmission clear the state rather than merely age it.
+	 */
+	returnedAt: Date | null;
 };
 
 /**
@@ -224,6 +251,15 @@ export type CurvePoint = {
 	hasEnded: boolean;
 	/** True when the period lies outside the project's scheduled span. */
 	outsideSchedule: boolean;
+	/**
+	 * When TWD returned this period, set ONLY while it is still RETURNED. A
+	 * resubmission moves the period to PENDING_REVIEW and this goes back to null.
+	 */
+	returnedAt: Date | null;
+	/** How long TWD has been waiting for the correction. Null unless RETURNED. */
+	daysSinceReturn: number | null;
+	/** The wait has passed `STALE_RETURN_DAYS`. */
+	returnIsStale: boolean;
 };
 
 export type BuildCurveInput = {
@@ -266,14 +302,15 @@ export function curvePeriods(input: BuildCurveInput): Period[] {
 	return periods;
 }
 
-/** The approved revision for a period — the highest one, if several exist. */
-function approvedReport(
+/** The highest revision for a period holding a given status, if any. */
+function latestWithStatus(
 	reports: readonly CurveReport[] | undefined,
+	status: ReportStatus,
 ): CurveReport | null {
 	if (!reports) return null;
 	return (
 		reports
-			.filter((report) => report.status === "APPROVED")
+			.filter((report) => report.status === status)
 			.sort((a, b) => b.revisionNo - a.revisionNo)[0] ?? null
 	);
 }
@@ -288,9 +325,21 @@ export function buildCurve(input: BuildCurveInput): CurvePoint[] {
 		const ended = hasPeriodEnded(period, today);
 		const state = resolvePeriodState(statuses, ended);
 
-		const approved = approvedReport(reports);
+		const approved = latestWithStatus(reports, "APPROVED");
 		const planned = input.targets.get(period) ?? null;
 		const actual = approved?.actual ?? null;
+
+		/**
+		 * Aging is read off the RETURNED row and only while the period is still
+		 * in that state. The moment SLW resubmits, the row becomes SUBMITTED, the
+		 * period resolves to PENDING_REVIEW, and the clock disappears rather than
+		 * carrying on counting against a request that has been answered.
+		 */
+		const returned =
+			state === "RETURNED" ? latestWithStatus(reports, "RETURNED") : null;
+		const returnedAt = returned?.returnedAt ?? null;
+		const daysSinceReturn =
+			returnedAt === null ? null : daysSince(returnedAt, today);
 
 		return {
 			period,
@@ -305,6 +354,10 @@ export function buildCurve(input: BuildCurveInput): CurvePoint[] {
 			issues: approved?.issues ?? null,
 			hasEnded: ended,
 			outsideSchedule: !span.has(period),
+			returnedAt,
+			daysSinceReturn,
+			returnIsStale:
+				daysSinceReturn !== null && daysSinceReturn >= STALE_RETURN_DAYS,
 		};
 	});
 }
@@ -341,17 +394,33 @@ export function curveSegments(
 
 /**
  * Why a project is at the top of the list. The General Manager opens the
- * portfolio to find problems, so the order is: nothing is being reported, then
- * what is being reported is behind, then projects with no record yet, then the
- * rest.
+ * portfolio to find problems, so the order is: TWD is owed something and has
+ * not got it, then what it did get is behind, then projects with no record yet,
+ * then the rest.
+ *
+ * `overdue` and `returned` are the two ways TWD is left waiting, and they sit
+ * adjacent at the top — the difference between them is only which one is worse.
+ * `overdue` leads because TWD holds NOTHING for that period: no figure, no
+ * narrative, no submission. A returned report is silence too, but TWD has the
+ * submission in hand, has read it, and has said what is wrong with it. Having
+ * nothing beats having something unacceptable.
+ *
+ * That is a judgement, not a fact, and it is one number: swap the two values
+ * below to rank unanswered returns first. Nothing else depends on the order.
  */
-export type AttentionTier = "overdue" | "behind" | "no-data" | "on-track";
+export type AttentionTier =
+	| "overdue"
+	| "returned"
+	| "behind"
+	| "no-data"
+	| "on-track";
 
 export const ATTENTION_TIER_ORDER: Record<AttentionTier, number> = {
 	overdue: 0,
-	behind: 1,
-	"no-data": 2,
-	"on-track": 3,
+	returned: 1,
+	behind: 2,
+	"no-data": 3,
+	"on-track": 4,
 };
 
 export type MonitoringSummary = {
@@ -368,6 +437,14 @@ export type MonitoringSummary = {
 	 * Null when the project has never had a period end.
 	 */
 	endedSinceLastApproved: number | null;
+	/**
+	 * The longest-waiting return that has still not been resubmitted, or null.
+	 * This is what makes an unanswered correction rank and age instead of
+	 * sitting quietly at the bottom of the portfolio wearing a badge.
+	 */
+	oldestReturn: { period: Period; returnedAt: Date; days: number } | null;
+	/** Returns waiting `STALE_RETURN_DAYS` or longer. */
+	staleReturnCount: number;
 	tier: AttentionTier;
 };
 
@@ -380,9 +457,19 @@ export function summariseCurve(points: readonly CurvePoint[]): MonitoringSummary
 	const pendingPeriods = points
 		.filter((point) => point.state === "PENDING_REVIEW")
 		.map((point) => point.period);
-	const returnedPeriods = points
-		.filter((point) => point.state === "RETURNED")
-		.map((point) => point.period);
+	const returnedPoints = points.filter((point) => point.state === "RETURNED");
+	const returnedPeriods = returnedPoints.map((point) => point.period);
+
+	/** Worst wait first: the one the GM should chase. */
+	const oldestReturn =
+		returnedPoints
+			.filter((point) => point.returnedAt !== null)
+			.sort((a, b) => (b.daysSinceReturn ?? 0) - (a.daysSinceReturn ?? 0))
+			.map((point) => ({
+				period: point.period,
+				returnedAt: point.returnedAt as Date,
+				days: point.daysSinceReturn ?? 0,
+			}))[0] ?? null;
 
 	const endedAfterLatest = points.filter(
 		(point) =>
@@ -395,11 +482,13 @@ export function summariseCurve(points: readonly CurvePoint[]): MonitoringSummary
 	const tier: AttentionTier =
 		overduePeriods.length > 0
 			? "overdue"
-			: variance && variance.scaled < 0
-				? "behind"
-				: approved.length === 0
-					? "no-data"
-					: "on-track";
+			: returnedPeriods.length > 0
+				? "returned"
+				: variance && variance.scaled < 0
+					? "behind"
+					: approved.length === 0
+						? "no-data"
+						: "on-track";
 
 	return {
 		latest,
@@ -409,6 +498,9 @@ export function summariseCurve(points: readonly CurvePoint[]): MonitoringSummary
 		returnedPeriods,
 		approvedCount: approved.length,
 		endedSinceLastApproved: endedAfterLatest,
+		oldestReturn,
+		staleReturnCount: returnedPoints.filter((point) => point.returnIsStale)
+			.length,
 		tier,
 	};
 }
@@ -417,6 +509,8 @@ export function summariseCurve(points: readonly CurvePoint[]): MonitoringSummary
 export type AttentionRow = {
 	tier: AttentionTier;
 	overdueCount: number;
+	/** Days the longest unanswered return has been waiting. Null when none is. */
+	returnAgeDays: number | null;
 	/** Negative when behind. Null when there is nothing to compare. */
 	varianceScaled: number | null;
 	endedSinceLastApproved: number | null;
@@ -426,8 +520,13 @@ export type AttentionRow = {
 
 /**
  * Attention ordering: worst first. Within a tier, more overdue periods beat
- * fewer, deeper shortfall beats shallower, longer silence beats shorter, and an
- * earlier deadline breaks the remaining ties.
+ * fewer, a longer-unanswered return beats a fresher one, deeper shortfall beats
+ * shallower, longer silence beats shorter, and an earlier deadline breaks the
+ * remaining ties.
+ *
+ * Return age is compared inside every tier, not only the returned one: a
+ * project that is both overdue AND sitting on an unanswered correction should
+ * outrank one that is merely overdue by the same amount.
  */
 export function compareAttention(a: AttentionRow, b: AttentionRow): number {
 	const byTier = ATTENTION_TIER_ORDER[a.tier] - ATTENTION_TIER_ORDER[b.tier];
@@ -435,6 +534,9 @@ export function compareAttention(a: AttentionRow, b: AttentionRow): number {
 
 	const byOverdue = b.overdueCount - a.overdueCount;
 	if (byOverdue !== 0) return byOverdue;
+
+	const byReturnAge = (b.returnAgeDays ?? -1) - (a.returnAgeDays ?? -1);
+	if (byReturnAge !== 0) return byReturnAge;
 
 	const aVariance = a.varianceScaled ?? 0;
 	const bVariance = b.varianceScaled ?? 0;
@@ -489,8 +591,6 @@ export type SchedulePosition = {
 	/** The schedule ran out before the project finished. */
 	isOverrun: boolean;
 };
-
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function schedulePosition({
 	which,

@@ -22,13 +22,14 @@ function Tile({
 	label: string;
 	value: number;
 	hint?: string;
-	tone?: "neutral" | "behind" | "overdue" | "pending" | "good";
+	tone?: "neutral" | "behind" | "returned" | "overdue" | "pending" | "good";
 	href?: string;
 }) {
 	const valueTone = {
 		neutral: "text-foreground",
 		good: "text-status-completed-foreground",
 		behind: "text-status-returned-foreground",
+		returned: "text-status-returned-foreground",
 		overdue: "text-status-overdue-foreground",
 		pending: "text-status-ongoing-foreground",
 	}[tone];
@@ -118,12 +119,29 @@ export function PortfolioSummary({
 				>
 					Reporting process · not progress figures
 				</h2>
-				<div className="grid gap-3 rounded-xl border border-dashed bg-muted/20 p-3 sm:grid-cols-2">
+				<div className="grid gap-3 rounded-xl border border-dashed bg-muted/20 p-3 sm:grid-cols-3">
 					<Tile
 						label="Projects with overdue periods"
 						value={summary.projectsOverdue}
 						tone={summary.projectsOverdue > 0 ? "overdue" : "neutral"}
 						hint={`${summary.overduePeriods} ended ${summary.overduePeriods === 1 ? "period has" : "periods have"} no submission at all.`}
+					/>
+					{/*
+					  A correction TWD asked for and never got back. Counted apart from
+					  overdue: that is a period nobody reported, this is a period TWD
+					  reported on and was ignored.
+					*/}
+					<Tile
+						label="Awaiting resubmission"
+						value={summary.projectsAwaitingResubmission}
+						tone={
+							summary.projectsAwaitingResubmission > 0 ? "returned" : "neutral"
+						}
+						hint={
+							summary.oldestReturnDays === null
+								? "Corrections you returned that South Luzon Water has not sent back."
+								: `${summary.returnedPeriods} returned ${summary.returnedPeriods === 1 ? "period" : "periods"}; the longest has waited ${summary.oldestReturnDays} ${summary.oldestReturnDays === 1 ? "day" : "days"}.`
+						}
 					/>
 					{awaitingReview !== null && (
 						<Tile

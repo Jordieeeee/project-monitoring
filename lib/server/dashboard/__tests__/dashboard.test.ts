@@ -187,6 +187,23 @@ describe("data discipline: what the queries are allowed to load", () => {
 		expect(workflow?.select).not.toHaveProperty("remarks");
 	});
 
+	it("reads only the RETURN timestamp for aging — never the GM's comment", async () => {
+		await getPortfolio();
+		const { workflow } = reportCalls();
+
+		const reviewActions = (
+			workflow?.select as { reviewActions?: Record<string, unknown> }
+		)?.reviewActions;
+		expect(reviewActions).toBeDefined();
+		expect(reviewActions).toMatchObject({
+			where: { action: "RETURN" },
+			take: 1,
+			select: { actedAt: true },
+		});
+		// The reason TWD gave is the submitter's to read on the report itself.
+		expect(reviewActions?.select).not.toHaveProperty("comments");
+	});
+
 	it("gives every TWD role the full workflow scope, including the viewer", async () => {
 		// A viewer must be able to tell "nobody reported" from "awaiting the GM"
 		// without ever being shown the unapproved figure — which the select above

@@ -15,11 +15,13 @@ import {
 	CRITICAL_BEHIND_SCALED,
 	curvePeriods,
 	curveSegments,
+	daysSince,
 	formatScaledMetric,
 	hasPeriodEnded,
 	METRIC_SCALE,
 	resolvePeriodState,
 	schedulePosition,
+	STALE_RETURN_DAYS,
 	summariseCurve,
 	toScaledMetric,
 	type CurveReport,
@@ -37,8 +39,14 @@ function report(overrides: Partial<CurveReport> = {}): CurveReport {
 		actual: "50.00",
 		revisionNo: 1,
 		issues: null,
+		returnedAt: null,
 		...overrides,
 	};
+}
+
+/** `days` before TODAY, as a return timestamp. */
+function returnedDaysAgo(days: number): Date {
+	return new Date(TODAY.getTime() - days * 24 * 60 * 60 * 1000);
 }
 
 describe("scaled metric conversion", () => {
@@ -459,10 +467,242 @@ describe("summarising a project", () => {
 	});
 });
 
+describe("a returned report that was never resubmitted", () => {
+	/**
+	 * A schedule whose only ended period is the one under test, so nothing else
+	 * can be overdue and the returned state is what decides the tier.
+	 * 2026-07 has ended; 2026-08 is the current period; 2026-09 is future.
+	 */
+	const schedule = {
+		startDate: utc("2026-07-01"),
+		targetCompletionDate: utc("2026-09-30"),
+		today: TODAY,
+	};
+	const targets = new Map([
+		["2026-07", "60.00"],
+		["2026-08", "80.00"],
+		["2026-09", "100.00"],
+	]);
+
+	function curveWithReturn(
+		daysAgo: number,
+		status: "RETURNED" | "SUBMITTED" = "RETURNED",
+	) {
+		return buildCurve({
+			...schedule,
+			targets,
+			reports: new Map([
+				[
+					"2026-07",
+					[
+						report({
+							id: "r-returned",
+							status,
+							actual: null,
+							returnedAt: returnedDaysAgo(daysAgo),
+						}),
+					],
+				],
+			]),
+		});
+	}
+
+	/** The returned period itself. */
+	const july = (points: ReturnType<typeof buildCurve>) =>
+		points.find((point) => point.period === "2026-07")!;
+
+	it("ages from the date TWD returned it", () => {
+		const point = july(curveWithReturn(31));
+
+		expect(point.state).toBe("RETURNED");
+		expect(point.daysSinceReturn).toBe(31);
+		expect(point.returnedAt).toEqual(returnedDaysAgo(31));
+		expect(point.returnIsStale).toBe(true);
+	});
+
+	it("is fresh on the day it is returned and stale at the threshold", () => {
+		expect(july(curveWithReturn(0)).daysSinceReturn).toBe(0);
+		expect(july(curveWithReturn(0)).returnIsStale).toBe(false);
+		expect(july(curveWithReturn(STALE_RETURN_DAYS - 1)).returnIsStale).toBe(false);
+		expect(july(curveWithReturn(STALE_RETURN_DAYS)).returnIsStale).toBe(true);
+		expect(july(curveWithReturn(STALE_RETURN_DAYS + 1)).returnIsStale).toBe(true);
+	});
+
+	it("is neither overdue nor pending — it is its own state", () => {
+		const summary = summariseCurve(curveWithReturn(31));
+
+		expect(summary.returnedPeriods).toEqual(["2026-07"]);
+		expect(summary.overduePeriods).toEqual([]);
+		expect(summary.pendingPeriods).toEqual([]);
+		expect(summary.oldestReturn).toMatchObject({ period: "2026-07", days: 31 });
+		expect(summary.staleReturnCount).toBe(1);
+	});
+
+	it("never counts as progress data", () => {
+		const points = curveWithReturn(31);
+		const point = july(points);
+
+		// The figure behind a returned report is not loaded and not plotted.
+		expect(point.actual).toBeNull();
+		expect(point.actualScaled).toBeNull();
+		expect(point.variance).toBeNull();
+		expect(point.reportId).toBeNull();
+
+		const summary = summariseCurve(points);
+		expect(summary.approvedCount).toBe(0);
+		expect(summary.latest).toBeNull();
+		expect(summary.variance).toBeNull();
+		// And it leaves no point on the actual curve to draw.
+		expect(curveSegments(points, "actual")).toEqual([]);
+	});
+
+	it("resubmission clears the state, the age and the tier", () => {
+		// `ReviewAction` is append-only, so the RETURN timestamp is still there.
+		// What changed is the report's status, and that is what decides.
+		const points = curveWithReturn(31, "SUBMITTED");
+		const point = july(points);
+
+		expect(point.state).toBe("PENDING_REVIEW");
+		expect(point.returnedAt).toBeNull();
+		expect(point.daysSinceReturn).toBeNull();
+		expect(point.returnIsStale).toBe(false);
+
+		const summary = summariseCurve(points);
+		expect(summary.returnedPeriods).toEqual([]);
+		expect(summary.oldestReturn).toBeNull();
+		expect(summary.staleReturnCount).toBe(0);
+		expect(summary.tier).not.toBe("returned");
+	});
+
+	it("approval clears it too, and only then does a figure appear", () => {
+		const points = buildCurve({
+			...schedule,
+			targets,
+			reports: new Map([
+				[
+					"2026-07",
+					[
+						report({
+							id: "r-1",
+							status: "RETURNED",
+							actual: null,
+							revisionNo: 1,
+							returnedAt: returnedDaysAgo(31),
+						}),
+						report({
+							id: "r-2",
+							status: "APPROVED",
+							actual: "58.00",
+							revisionNo: 2,
+						}),
+					],
+				],
+			]),
+		});
+		const point = july(points);
+
+		expect(point.state).toBe("APPROVED");
+		expect(point.daysSinceReturn).toBeNull();
+		expect(point.actual).toBe("58.00");
+		expect(summariseCurve(points).returnedPeriods).toEqual([]);
+	});
+
+	it("reports the longest wait when several periods are outstanding", () => {
+		const points = buildCurve({
+			startDate: utc("2026-06-01"),
+			targetCompletionDate: utc("2026-09-30"),
+			today: TODAY,
+			targets: new Map([
+				["2026-06", "40.00"],
+				["2026-07", "60.00"],
+			]),
+			reports: new Map([
+				[
+					"2026-06",
+					[report({ id: "a", status: "RETURNED", actual: null, returnedAt: returnedDaysAgo(9) })],
+				],
+				[
+					"2026-07",
+					[report({ id: "b", status: "RETURNED", actual: null, returnedAt: returnedDaysAgo(45) })],
+				],
+			]),
+		});
+		const summary = summariseCurve(points);
+
+		expect(summary.returnedPeriods).toEqual(["2026-06", "2026-07"]);
+		// The one the GM should chase, not simply the first found.
+		expect(summary.oldestReturn).toMatchObject({ period: "2026-07", days: 45 });
+		// Only the 45-day one is stale; 9 days is still a request in flight.
+		expect(summary.staleReturnCount).toBe(1);
+	});
+
+	it("puts the project in the returned tier, above behind and no-data", () => {
+		expect(summariseCurve(curveWithReturn(31)).tier).toBe("returned");
+	});
+
+	it("yields to overdue when the project is also reporting nothing at all", () => {
+		const points = buildCurve({
+			startDate: utc("2026-06-01"),
+			targetCompletionDate: utc("2026-09-30"),
+			today: TODAY,
+			targets: new Map([
+				["2026-06", "40.00"],
+				["2026-07", "60.00"],
+			]),
+			reports: new Map([
+				// 2026-06 ended with nothing submitted at all.
+				[
+					"2026-07",
+					[report({ status: "RETURNED", actual: null, returnedAt: returnedDaysAgo(31) })],
+				],
+			]),
+		});
+		const summary = summariseCurve(points);
+
+		expect(summary.overduePeriods).toEqual(["2026-06"]);
+		expect(summary.tier).toBe("overdue");
+		// The return is still aged and still reported; it just is not the headline.
+		expect(summary.oldestReturn?.days).toBe(31);
+		expect(summary.returnedPeriods).toEqual(["2026-07"]);
+	});
+
+	it("survives a return with no recorded timestamp", () => {
+		// Defensive: a RETURNED row whose ReviewAction is somehow unreadable is
+		// still a returned period, just one that cannot be aged.
+		const points = buildCurve({
+			...schedule,
+			targets,
+			reports: new Map([
+				["2026-07", [report({ status: "RETURNED", actual: null, returnedAt: null })]],
+			]),
+		});
+		const point = july(points);
+		const summary = summariseCurve(points);
+
+		expect(point.state).toBe("RETURNED");
+		expect(point.daysSinceReturn).toBeNull();
+		expect(point.returnIsStale).toBe(false);
+		expect(summary.returnedPeriods).toEqual(["2026-07"]);
+		expect(summary.oldestReturn).toBeNull();
+		expect(summary.tier).toBe("returned");
+	});
+});
+
+describe("days since", () => {
+	it("counts whole elapsed days and never goes negative", () => {
+		expect(daysSince(utc("2026-08-04"), utc("2026-08-04"))).toBe(0);
+		expect(daysSince(utc("2026-08-03"), utc("2026-08-04"))).toBe(1);
+		expect(daysSince(utc("2026-07-04"), utc("2026-08-04"))).toBe(31);
+		// A clock skew must not produce a negative wait.
+		expect(daysSince(utc("2026-08-10"), utc("2026-08-04"))).toBe(0);
+	});
+});
+
 describe("attention ordering", () => {
 	const row = (overrides: Partial<Parameters<typeof compareAttention>[0]>) => ({
 		tier: "on-track" as const,
 		overdueCount: 0,
+		returnAgeDays: null,
 		varianceScaled: null,
 		endedSinceLastApproved: 0,
 		targetCompletionDate: utc("2026-12-31"),
@@ -470,14 +710,37 @@ describe("attention ordering", () => {
 		...overrides,
 	});
 
-	it("puts silence above shortfall, and shortfall above everything else", () => {
+	it("puts both kinds of silence above shortfall, and shortfall above the rest", () => {
 		const rows = [
-			row({ tier: "on-track", name: "D" }),
-			row({ tier: "no-data", name: "C" }),
-			row({ tier: "behind", varianceScaled: -200, name: "B" }),
+			row({ tier: "on-track", name: "E" }),
+			row({ tier: "no-data", name: "D" }),
+			row({ tier: "behind", varianceScaled: -200, name: "C" }),
+			row({ tier: "returned", returnAgeDays: 3, name: "B" }),
 			row({ tier: "overdue", overdueCount: 1, name: "A" }),
 		].sort(compareAttention);
-		expect(rows.map((entry) => entry.name)).toEqual(["A", "B", "C", "D"]);
+		expect(rows.map((entry) => entry.name)).toEqual(["A", "B", "C", "D", "E"]);
+	});
+
+	it("ranks a longer-unanswered return first within the returned tier", () => {
+		const rows = [
+			row({ tier: "returned", returnAgeDays: 2, name: "fresh" }),
+			row({ tier: "returned", returnAgeDays: 40, name: "stale" }),
+			row({ tier: "returned", returnAgeDays: 9, name: "middling" }),
+		].sort(compareAttention);
+		expect(rows.map((entry) => entry.name)).toEqual([
+			"stale",
+			"middling",
+			"fresh",
+		]);
+	});
+
+	it("uses return age to separate two equally overdue projects", () => {
+		// Overdue AND ignoring a correction is worse than overdue alone.
+		const rows = [
+			row({ tier: "overdue", overdueCount: 2, returnAgeDays: null, name: "just-overdue" }),
+			row({ tier: "overdue", overdueCount: 2, returnAgeDays: 21, name: "also-ignoring" }),
+		].sort(compareAttention);
+		expect(rows[0].name).toBe("also-ignoring");
 	});
 
 	it("puts more overdue periods first within the overdue tier", () => {
