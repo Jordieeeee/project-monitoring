@@ -49,7 +49,9 @@ const { removeAttachment, uploadAttachment } = await import("../actions");
 const { getAttachmentDownloadUrl, getReportAttachments } = await import(
 	"../queries"
 );
-const { saveReport } = await import("@/lib/server/reports/actions");
+const { saveReport, startReport } = await import(
+	"@/lib/server/reports/actions",
+);
 const { approveReport } = await import("@/lib/server/review/actions");
 
 const PREFIX = "__itest5__";
@@ -622,5 +624,207 @@ describe("the evidence set freezes with the report", () => {
 		expect(panel.attachments).toHaveLength(1);
 		expect(panel.canManage).toBe(false);
 		expect(await getAttachmentDownloadUrl(attachmentId)).not.toBeNull();
+	});
+});
+
+describe("attaching to a brand-new report, with no prior save", () => {
+	/**
+	 * The point of the eager draft: the submitter arrives holding the file and
+	 * attaches it first. Its own project so the period cannot collide.
+	 */
+	let eagerProjectId: string;
+	let eagerReportId: string;
+
+	beforeAll(async () => {
+		const project = await prisma.project.create({
+			data: {
+				name: `${PREFIX} eager ${STAMP}`,
+				location: "Brgy. Bagumbayan, Tanauan City",
+				budget: "600000.00",
+				contractor: "South Luzon Water",
+				startDate: new Date(`${TODAY}-01T00:00:00.000Z`),
+				targetCompletionDate: new Date(`${TODAY}-28T00:00:00.000Z`),
+				createdById: admin.id,
+				targets: { create: [{ period: TODAY, plannedPercentage: "60.00" }] },
+			},
+			select: { id: true },
+		});
+		eagerProjectId = project.id;
+	});
+
+	it("accepts a file with nothing typed and no Save draft pressed", async () => {
+		actAs(slw);
+		const start = new FormData();
+		start.set("projectId", eagerProjectId);
+		start.set("period", TODAY);
+		await expect(startReport(EMPTY, start)).rejects.toThrow("NEXT_REDIRECT");
+
+		const draft = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: eagerProjectId, period: TODAY },
+			select: {
+				id: true,
+				status: true,
+				workAccomplished: true,
+				createdAt: true,
+				updatedAt: true,
+				submittedBy: { select: { orgId: true } },
+			},
+		});
+		eagerReportId = draft.id;
+
+		// Nothing has been typed: the row exists purely so the file has a parent.
+		expect(draft.status).toBe("DRAFT");
+		expect(draft.workAccomplished).toBe("");
+		expect(draft.updatedAt.getTime()).toBe(draft.createdAt.getTime());
+		// The parent report is owned by the submitter's organisation.
+		expect(draft.submittedBy.orgId).toBe(slw.orgId);
+
+		const panel = await getReportAttachments(eagerReportId);
+		expect(panel.canManage).toBe(true);
+		expect(panel.lockReason).toBeNull();
+
+		const uploaded = await uploadAttachment(
+			EMPTY,
+			uploadForm(eagerReportId, pdf("evidence-first.pdf")),
+		);
+		expect(uploaded.ok).toBe(true);
+
+		const row = await prisma.attachment.findFirstOrThrow({
+			where: { reportId: eagerReportId },
+			select: { id: true, storagePath: true, uploadedById: true },
+		});
+		expect(row.uploadedById).toBe(slw.id);
+		// Still scoped by the filing organisation and the report.
+		expect(row.storagePath.startsWith(`${slw.orgId}/${eagerProjectId}/${eagerReportId}/`)).toBe(
+			true,
+		);
+		expect(await objectExists(row.storagePath)).toBe(true);
+	});
+
+	it("hides the file from another organisation exactly as before", async () => {
+		const attachment = await prisma.attachment.findFirstOrThrow({
+			where: { reportId: eagerReportId },
+			select: { id: true },
+		});
+
+		actAs(otherSlw);
+		expect((await getReportAttachments(eagerReportId)).attachments).toEqual([]);
+		expect(await getAttachmentDownloadUrl(attachment.id)).toBeNull();
+		expect(
+			(await removeAttachment(attachment.id, EMPTY, new FormData())).ok,
+		).toBe(false);
+	});
+
+	it("leaves the report's own fields untouched when an upload fails", async () => {
+		// The rule the separate form exists to guarantee, checked server-side:
+		// a rejected upload changes nothing about the report itself.
+		actAs(slw);
+		const typed = new FormData();
+		typed.set("intent", "draft");
+		typed.set("reportId", eagerReportId);
+		typed.set("projectId", eagerProjectId);
+		typed.set("period", TODAY);
+		typed.set("actualPercentage", "37.50");
+		typed.set("workAccomplished", "Half-typed narrative that must survive.");
+		typed.set("issues", "");
+		typed.set("remarks", "");
+		const saved = await saveReport(EMPTY, typed);
+		expect(saved.ok).toBe(true);
+
+		const before = await prisma.progressReport.findUniqueOrThrow({
+			where: { id: eagerReportId },
+			select: {
+				actualPercentage: true,
+				workAccomplished: true,
+				issues: true,
+				remarks: true,
+				status: true,
+			},
+		});
+
+		const rejected = await uploadAttachment(
+			EMPTY,
+			uploadForm(
+				eagerReportId,
+				new File([new Uint8Array([1, 2, 3])], "nope.svg", {
+					type: "image/svg+xml",
+				}),
+			),
+		);
+		expect(rejected.ok).toBe(false);
+
+		const after = await prisma.progressReport.findUniqueOrThrow({
+			where: { id: eagerReportId },
+			select: {
+				actualPercentage: true,
+				workAccomplished: true,
+				issues: true,
+				remarks: true,
+				status: true,
+			},
+		});
+		expect(after.actualPercentage.toString()).toBe(
+			before.actualPercentage.toString(),
+		);
+		expect(after.workAccomplished).toBe("Half-typed narrative that must survive.");
+		expect({ ...after, actualPercentage: null }).toEqual({
+			...before,
+			actualPercentage: null,
+		});
+
+		// And no orphan: the rejected file reached neither store.
+		expect(
+			await prisma.attachment.count({ where: { reportId: eagerReportId } }),
+		).toBe(1);
+	});
+
+	it("freezes the file once the report is submitted and approved", async () => {
+		actAs(slw);
+		const submit = new FormData();
+		submit.set("intent", "submit");
+		submit.set("reportId", eagerReportId);
+		submit.set("projectId", eagerProjectId);
+		submit.set("period", TODAY);
+		submit.set("actualPercentage", "37.50");
+		submit.set("workAccomplished", "Half-typed narrative that must survive.");
+		submit.set("issues", "");
+		submit.set("remarks", "");
+		await expect(saveReport(EMPTY, submit)).rejects.toThrow("NEXT_REDIRECT");
+
+		const attachment = await prisma.attachment.findFirstOrThrow({
+			where: { reportId: eagerReportId },
+			select: { id: true },
+		});
+
+		actAs(slw);
+		expect(
+			(await uploadAttachment(EMPTY, uploadForm(eagerReportId, pdf("late.pdf"))))
+				.ok,
+		).toBe(false);
+		expect(
+			(await removeAttachment(attachment.id, EMPTY, new FormData())).ok,
+		).toBe(false);
+
+		actAs(gm);
+		await expect(
+			approveReport(eagerReportId, EMPTY, new FormData()),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		for (const user of [slw, admin]) {
+			actAs(user);
+			const upload = await uploadAttachment(
+				EMPTY,
+				uploadForm(eagerReportId, pdf("post-approval.pdf")),
+			);
+			expect(upload.ok).toBe(false);
+			expect(upload.formError).toContain("permanent record");
+			expect(
+				(await removeAttachment(attachment.id, EMPTY, new FormData())).ok,
+			).toBe(false);
+		}
+
+		expect(
+			await prisma.attachment.count({ where: { reportId: eagerReportId } }),
+		).toBe(1);
 	});
 });

@@ -1,6 +1,11 @@
 import "server-only";
 
-import type { Prisma, ReportStatus, UserRole } from "@prisma/client";
+import type {
+	Prisma,
+	ProjectStatus,
+	ReportStatus,
+	UserRole,
+} from "@prisma/client";
 
 import { getCurrentUser } from "@/lib/auth";
 import { comparePeriods, periodOf } from "@/lib/periods";
@@ -112,6 +117,19 @@ export async function getReport(id: string) {
 		previousApproved,
 		// One definition, shared with every attachment read and write.
 		canEdit: canEditReport(user, report),
+		/**
+		 * A draft `startReport` created that its author has not saved yet.
+		 *
+		 * `startReport` writes `createdAt` and `updatedAt` as one instant, and
+		 * every later write goes through `saveReport`, which bumps `updatedAt` via
+		 * `@updatedAt`. So equality here is exact, not a guess. The edit form uses
+		 * it to seed blank fields instead of the placeholder zero the non-null
+		 * `actualPercentage` column forced on the row.
+		 */
+		isUnfilled:
+			report.status === "DRAFT" &&
+			report.submittedAt === null &&
+			report.updatedAt.getTime() === report.createdAt.getTime(),
 	};
 }
 
@@ -238,10 +256,19 @@ export async function getNewReportContext(options: {
 				orderBy: { period: "asc" },
 				select: { period: true, plannedPercentage: true },
 			},
+			status: true,
 			// Every report, regardless of scope: a period already taken by another
 			// organisation's draft is still taken, and saying so beats a unique
-			// constraint error.
-			reports: { select: { period: true } },
+			// constraint error. `status` and the filing organisation are read only
+			// to decide whether THIS caller may resume the period — neither is
+			// returned to the screen.
+			reports: {
+				select: {
+					period: true,
+					status: true,
+					submittedBy: { select: { orgId: true } },
+				},
+			},
 		},
 	});
 
@@ -249,15 +276,48 @@ export async function getNewReportContext(options: {
 		? (projects.find((candidate) => candidate.id === options.projectId) ?? null)
 		: null;
 
-	const taken = new Set(project?.reports.map((report) => report.period));
+	/**
+	 * A period is offerable when nothing has been filed against it, or when what
+	 * has been filed is this caller's own to edit — `startReport` resumes the
+	 * latter rather than failing on the unique constraint. Anything else is
+	 * taken and stays off the list.
+	 */
+	function offerable(
+		candidate: {
+			status: ProjectStatus;
+			reports: {
+				period: string;
+				status: ReportStatus;
+				submittedBy: { orgId: string };
+			}[];
+		},
+		period: string,
+	): { offer: boolean; resumes: boolean } {
+		const existing = candidate.reports.find((report) => report.period === period);
+		if (!existing) return { offer: true, resumes: false };
+		const resumes = canEditReport(user, {
+			status: existing.status,
+			project: { status: candidate.status },
+			submittedBy: existing.submittedBy,
+		});
+		return { offer: resumes, resumes };
+	}
+
 	const openPeriods =
 		project?.targets
-			.filter((target) => !taken.has(target.period))
-			.map((target) => ({
-				period: target.period,
-				planned: target.plannedPercentage.toString(),
-				isFuture: comparePeriods(target.period, today) > 0,
-			})) ?? [];
+			.map((target) => {
+				const { offer, resumes } = offerable(project, target.period);
+				return offer
+					? {
+							period: target.period,
+							planned: target.plannedPercentage.toString(),
+							isFuture: comparePeriods(target.period, today) > 0,
+							/** An existing draft of the caller's, continued rather than started. */
+							resumes,
+						}
+					: null;
+			})
+			.filter((open) => open !== null) ?? [];
 
 	const period =
 		options.period && openPeriods.some((open) => open.period === options.period)
@@ -271,17 +331,12 @@ export async function getNewReportContext(options: {
 			id: candidate.id,
 			name: candidate.name,
 			openCount: candidate.targets.filter(
-				(target) =>
-					!candidate.reports.some((report) => report.period === target.period),
+				(target) => offerable(candidate, target.period).offer,
 			).length,
 		})),
 		project: project ? { id: project.id, name: project.name } : null,
 		openPeriods,
 		period,
 		planned: openPeriods.find((open) => open.period === period)?.planned ?? null,
-		previousApproved:
-			project && period
-				? await findPreviousApproved(prisma, project.id, period)
-				: null,
 	};
 }

@@ -61,6 +61,7 @@ export function ReportForm({
 	defaultValues,
 	reportId,
 	isResubmission,
+	isUnfilled = false,
 	cancelHref,
 }: {
 	context: ReportFormContext;
@@ -68,6 +69,12 @@ export function ReportForm({
 	reportId: string | null;
 	/** True when fixing a report TWD returned. */
 	isResubmission: boolean;
+	/**
+	 * The draft exists but nothing has been typed into it yet. The status line
+	 * says so rather than implying nothing has been stored: choosing the period
+	 * persisted this report, which is what makes the files panel usable.
+	 */
+	isUnfilled?: boolean;
 	cancelHref: string;
 }) {
 	const [state, formAction, pending] = useActionState(
@@ -336,7 +343,9 @@ export function ReportForm({
 							? "Unsaved changes — press Save draft to keep them."
 							: state.ok
 								? "Draft saved. Only your organisation can see it."
-								: "Drafts are private to your organisation until you submit."}
+								: isUnfilled
+									? "Draft started and saved. Nothing has been filled in yet, and only your organisation can see it."
+									: "Drafts are private to your organisation until you submit."}
 					</p>
 					<div className="flex items-center gap-2">
 						<LinkButton href={cancelHref} variant="ghost">

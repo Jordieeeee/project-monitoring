@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AccessNotice } from "@/components/access-notice";
 import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { formatPeriod } from "@/lib/periods";
-import { reportValuesFrom } from "@/lib/report-fields";
+import { BLANK_REPORT_VALUES, reportValuesFrom } from "@/lib/report-fields";
 import { getReport } from "@/lib/server/reports/queries";
 
 import { PageHeader, PageShell } from "../../../_components/page-shell";
@@ -52,6 +52,17 @@ export default async function EditReportPage({
 
 	const isResubmission = report.status === "RETURNED";
 
+	/**
+	 * A draft `startReport` created and nobody has typed into yet holds a
+	 * placeholder zero, because `actualPercentage` is a non-null decimal column.
+	 * Seed the form empty so that zero never shows up as a reported figure — and
+	 * so the live comparison reads "enter a figure" rather than announcing the
+	 * project is 60% behind plan before a single keystroke.
+	 */
+	const seedValues = report.isUnfilled
+		? BLANK_REPORT_VALUES
+		: reportValuesFrom(report);
+
 	return (
 		<PageShell width="narrow">
 			<PageHeader
@@ -71,12 +82,13 @@ export default async function EditReportPage({
 					returnComment: report.returnComment,
 				}}
 				defaultValues={{
-					...reportValuesFrom(report),
+					...seedValues,
 					isCorrection: report.isCorrection,
 					correctionReason: report.correctionReason ?? "",
 				}}
 				reportId={report.id}
 				isResubmission={isResubmission}
+				isUnfilled={report.isUnfilled}
 				cancelHref={`/reports/${report.id}`}
 			/>
 

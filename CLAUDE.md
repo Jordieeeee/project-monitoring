@@ -98,6 +98,18 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   planned baseline locks the moment a report exists.
 - Shared pure helpers: `lib/periods.ts` (the only place monthly reporting is assumed),
   `lib/money.ts` (peso strings, no float), `lib/constants.ts`, `lib/types/projects.ts`.
+- **Starting a report persists it.** Choosing a period on `/reports/new` POSTs to
+  `startReport` (`lib/server/reports/actions.ts`), which find-or-creates the `DRAFT` plus its
+  `ActivityLog` in one transaction and redirects to `/reports/{id}/edit` — so the attachments
+  panel is usable before anything is typed. It is a POST because Next prefetches `<Link>`
+  targets, and a prefetched GET that creates rows would mint drafts from a hover. The lookup
+  is unscoped (a period held by another org is taken either way) and `P2002` is caught and
+  resumed, so a race lands both callers on one row. `actualPercentage` is `NOT NULL` and
+  Prisma rejects an empty decimal, so a fresh draft stores `0`; `startReport` writes
+  `createdAt` and `updatedAt` as one instant, making `updatedAt === createdAt` an exact
+  "never modified" test, surfaced as `getReport().isUnfilled` and used by the edit page to
+  seed blank fields. Abandoned empty drafts are inert — invisible to TWD, and offered back as
+  "Continue draft" by `getNewReportContext`.
 - **Module 2, report submission**: SLW inbox, draft/edit, submit with confirmation,
   returned-report handling and ADMIN encode-on-behalf under `app/(app)/reports/`, with
   `lib/server/reports/{queries,actions,schema,lookups}.ts`. Reported fields are declared

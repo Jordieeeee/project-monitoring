@@ -2,8 +2,6 @@ import Link from "next/link";
 
 import { AccessNotice } from "@/components/access-notice";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatPeriod } from "@/lib/periods";
-import { BLANK_REPORT_VALUES, PRIMARY_METRIC } from "@/lib/report-fields";
 import {
 	canSubmitReports,
 	getNewReportContext,
@@ -12,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { PageHeader, PageShell } from "../../_components/page-shell";
 import { EmptyState } from "../../projects/_components/empty-state";
-import { ReportForm } from "../_components/report-form";
+import { PeriodChooser } from "../_components/period-chooser";
 
 export const metadata = { title: "New progress report" };
 
@@ -41,8 +39,6 @@ export default async function NewReportPage({
 			</PageShell>
 		);
 	}
-
-	const isAdmin = context.user.role === "ADMIN";
 
 	return (
 		<PageShell width="narrow">
@@ -107,76 +103,16 @@ export default async function NewReportPage({
 										report.
 									</p>
 								) : (
-									<ul className="flex flex-wrap gap-2">
-										{context.openPeriods.map((open) => {
-											const selected = open.period === context.period;
-											return (
-												<li key={open.period}>
-													<Link
-														href={`/reports/new?projectId=${context.project?.id}&period=${open.period}`}
-														aria-current={selected ? "true" : undefined}
-														className={cn(
-															"inline-flex flex-col rounded-lg border px-3 py-2 text-sm transition-colors",
-															"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-															selected
-																? "border-foreground/40 bg-muted font-medium"
-																: "hover:bg-muted/50",
-														)}
-													>
-														{formatPeriod(open.period)}
-														<span className="text-xs font-normal text-muted-foreground">
-															{open.isFuture
-																? "Not yet started"
-																: `Planned ${open.planned}${PRIMARY_METRIC.unit}`}
-														</span>
-													</Link>
-												</li>
-											);
-										})}
-									</ul>
+									<PeriodChooser
+										projectId={context.project.id}
+										options={context.openPeriods}
+										suggested={context.period}
+									/>
 								)}
 							</CardContent>
 						</Card>
 					)}
 
-					{context.project && context.period ? (
-						<>
-							{/*
-							  Uploads need a report to attach to, and a brand-new report has
-							  no id until it is saved. Saving the draft redirects to the edit
-							  screen, where the panel is. Saying so up front beats a disabled
-							  control the submitter has to work out for themselves.
-							*/}
-							<p className="rounded-lg border border-dashed bg-muted/20 px-4 py-3 text-sm text-muted-foreground text-pretty">
-								Supporting files are attached after the first save. Fill this in,
-								press <span className="font-medium">Save draft</span>, and the
-								upload panel appears beneath the form.
-							</p>
-							<ReportForm
-							context={{
-								projectId: context.project.id,
-								projectName: context.project.name,
-								period: context.period,
-								planned: context.planned,
-								previousApproved: context.previousApproved,
-								encodedOnBehalf: isAdmin,
-								returnComment: null,
-							}}
-							defaultValues={{
-								...BLANK_REPORT_VALUES,
-								isCorrection: false,
-								correctionReason: "",
-							}}
-								reportId={null}
-								isResubmission={false}
-								cancelHref="/reports"
-							/>
-						</>
-					) : (
-						<p className="text-sm text-muted-foreground">
-							Choose a project and a period to start the report.
-						</p>
-					)}
 				</>
 			)}
 		</PageShell>

@@ -32,8 +32,10 @@ vi.mock("next/headers", () => ({
 }));
 
 const { prisma } = await import("@/lib/prisma");
-const { saveReport } = await import("../actions");
-const { getReport, getReportInbox } = await import("../queries");
+const { saveReport, startReport } = await import("../actions");
+const { getNewReportContext, getReport, getReportInbox } = await import(
+	"../queries",
+);
 
 const PREFIX = "__itest2__";
 const NAME = `${PREFIX} submission ${Date.now()}`;
@@ -425,5 +427,198 @@ describe("the inbox", () => {
 		expect(
 			row?.reports.every((report) => report.status === "APPROVED"),
 		).toBe(true);
+	});
+});
+
+describe("starting a report before anything is typed", () => {
+	/**
+	 * Choosing a period persists the draft so the supporting files panel is
+	 * usable straight away. Its own project, so the periods these tests consume
+	 * cannot collide with the fixtures above.
+	 */
+	let startProjectId: string;
+
+	function startForm(period: string, projectId = startProjectId): FormData {
+		const formData = new FormData();
+		formData.set("projectId", projectId);
+		formData.set("period", period);
+		return formData;
+	}
+
+	beforeAll(async () => {
+		const project = await prisma.project.create({
+			data: {
+				name: `${PREFIX} eager start`,
+				location: "Brgy. Trapiche, Tanauan City",
+				budget: "900000.00",
+				contractor: "South Luzon Water",
+				startDate: new Date(`${P_APPROVED}-01T00:00:00.000Z`),
+				targetCompletionDate: new Date(`${P_FUTURE}-28T00:00:00.000Z`),
+				createdById: admin.id,
+				targets: {
+					create: [
+						{ period: P_APPROVED, plannedPercentage: "30.00" },
+						{ period: P_CURRENT, plannedPercentage: "60.00" },
+						{ period: P_FUTURE, plannedPercentage: "90.00" },
+					],
+				},
+			},
+			select: { id: true },
+		});
+		startProjectId = project.id;
+	});
+
+	it("persists a draft owned by the submitter's organisation, with its audit row", async () => {
+		actAs(slw);
+		await expect(
+			startReport({ ok: false }, startForm(P_CURRENT)),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		const draft = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: {
+				id: true,
+				status: true,
+				submittedAt: true,
+				revisionNo: true,
+				createdAt: true,
+				updatedAt: true,
+				submittedBy: { select: { orgId: true } },
+			},
+		});
+
+		expect(draft.status).toBe("DRAFT");
+		expect(draft.submittedAt).toBeNull();
+		expect(draft.revisionNo).toBe(1);
+		expect(draft.submittedBy.orgId).toBe(slw.orgId);
+		// The "never modified" signal the edit form seeds blank from.
+		expect(draft.updatedAt.getTime()).toBe(draft.createdAt.getTime());
+
+		const log = await prisma.activityLog.findFirst({
+			where: { entityType: "ProgressReport", entityId: draft.id },
+			select: { action: true, userId: true, orgId: true },
+		});
+		expect(log?.action).toBe("REPORT_STARTED");
+		expect(log?.userId).toBe(slw.id);
+		expect(log?.orgId).toBe(slw.orgId);
+	});
+
+	it("reads back as unfilled, so the form shows no figure", async () => {
+		actAs(slw);
+		const draft = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: { id: true },
+		});
+
+		const report = await getReport(draft.id);
+		expect(report?.isUnfilled).toBe(true);
+		expect(report?.canEdit).toBe(true);
+	});
+
+	it("resumes the same draft instead of hitting the unique constraint", async () => {
+		actAs(slw);
+		const before = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: { id: true },
+		});
+
+		// Same project and period again — the real duplicate-key risk.
+		await expect(
+			startReport({ ok: false }, startForm(P_CURRENT)),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		const rows = await prisma.progressReport.findMany({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: { id: true },
+		});
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe(before.id);
+
+		// Resuming is not a new start, so it writes no second audit entry.
+		expect(
+			await prisma.activityLog.count({
+				where: { entityId: before.id, action: "REPORT_STARTED" },
+			}),
+		).toBe(1);
+	});
+
+	it("offers the period back as a resumable one rather than hiding it", async () => {
+		actAs(slw);
+		const context = await getNewReportContext({
+			projectId: startProjectId,
+			period: P_CURRENT,
+		});
+
+		const option = context.openPeriods.find(
+			(open) => open.period === P_CURRENT,
+		);
+		expect(option).toBeDefined();
+		expect(option?.resumes).toBe(true);
+
+		// A period nobody has touched is still offered, as a fresh start.
+		expect(
+			context.openPeriods.find((open) => open.period === P_FUTURE)?.resumes,
+		).toBe(false);
+	});
+
+	it("keeps the started draft invisible to TWD until it is submitted", async () => {
+		const draft = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: { id: true },
+		});
+
+		actAs(gm);
+		expect(await getReport(draft.id)).toBeNull();
+		actAs(viewer);
+		expect(await getReport(draft.id)).toBeNull();
+	});
+
+	it("stops offering the period once the report is submitted, and refuses a restart", async () => {
+		actAs(slw);
+		const draft = await prisma.progressReport.findFirstOrThrow({
+			where: { projectId: startProjectId, period: P_CURRENT },
+			select: { id: true },
+		});
+
+		await expect(
+			saveReport(
+				{ ok: false },
+				form({
+					reportId: draft.id,
+					projectId: startProjectId,
+					period: P_CURRENT,
+					intent: "submit",
+					actualPercentage: "55.00",
+				}),
+			),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		const context = await getNewReportContext({ projectId: startProjectId });
+		expect(
+			context.openPeriods.some((open) => open.period === P_CURRENT),
+		).toBe(false);
+
+		const restart = await startReport({ ok: false }, startForm(P_CURRENT));
+		expect(restart.ok).toBe(false);
+		expect(restart.formError).toContain("already exists");
+	});
+
+	it("refuses a period held by an administrator's encode-on-behalf draft", async () => {
+		actAs(admin);
+		await expect(
+			startReport({ ok: false }, startForm(P_FUTURE)),
+		).rejects.toThrow("NEXT_REDIRECT");
+
+		// SLW cannot see that draft, and must not be able to start over it.
+		actAs(slw);
+		const result = await startReport({ ok: false }, startForm(P_FUTURE));
+		expect(result.ok).toBe(false);
+		expect(result.formError).toContain("already exists");
+
+		expect(
+			await prisma.progressReport.count({
+				where: { projectId: startProjectId, period: P_FUTURE },
+			}),
+		).toBe(1);
 	});
 });

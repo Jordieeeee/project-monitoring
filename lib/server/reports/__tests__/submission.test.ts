@@ -27,7 +27,8 @@ type Existing = {
 
 const world = {
 	existing: null as Existing,
-	clash: null as { status: string } | null,
+	/** A report already filed for this project and period, whoever filed it. */
+	clash: null as { status: string; submittedBy?: { orgId: string } } | null,
 	previousApproved: null as { period: string; actualPercentage: string } | null,
 	projectStatus: "ONGOING" as string | null,
 	hasTarget: true,
@@ -37,13 +38,24 @@ const world = {
 const reportFindFirst = vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
 	if (Array.isArray(where.AND)) return world.existing; // edit target, scoped
 	if (where.status === "APPROVED") return world.previousApproved; // backwards check
-	return world.clash; // duplicate project+period
+	// Duplicate project+period. `startReport` also reads the filing organisation
+	// and the project's status off this row to decide whether it may be resumed.
+	return world.clash
+		? {
+				id: "clash-1",
+				project: { status: world.projectStatus ?? "ONGOING" },
+				submittedBy: { orgId: SLW_ORG },
+				...world.clash,
+			}
+		: null;
 });
 
 const tx = {
 	progressReport: {
 		findFirst: reportFindFirst,
-		create: vi.fn(async () => ({ id: "new-report" })),
+		create: vi.fn(async (_args: { data: Record<string, unknown> }) => ({
+			id: "new-report",
+		})),
 		update: vi.fn(async () => ({})),
 	},
 	project: {
@@ -58,7 +70,9 @@ const tx = {
 			world.hasTarget ? { period: "2026-09" } : null,
 		),
 	},
-	activityLog: { create: vi.fn(async () => ({})) },
+	activityLog: {
+		create: vi.fn(async (_args: { data: Record<string, unknown> }) => ({})),
+	},
 };
 
 const transaction = vi.fn(async (callback: (client: typeof tx) => unknown) =>
@@ -83,7 +97,7 @@ vi.mock("next/headers", () => ({
 	headers: async () => ({ get: () => null }),
 }));
 
-const { saveReport } = await import("../actions");
+const { saveReport, startReport } = await import("../actions");
 const { reportScopeFor } = await import("../lookups");
 const { parseReportForm, checkAgainstPreviousApproved } = await import(
 	"../schema"
@@ -443,5 +457,168 @@ describe("read scope", () => {
 			project: { status: { not: "ARCHIVED" } },
 			OR: [{ status: { not: "DRAFT" } }, { submittedBy: { orgId: SLW_ORG } }],
 		});
+	});
+});
+
+describe("starting a report before anything is typed", () => {
+	/**
+	 * Choosing a period persists the draft so the supporting files panel is
+	 * usable immediately. These cover the rules; the live-database counterpart
+	 * covers resuming and the unique constraint actually firing.
+	 */
+	function startForm(overrides: Record<string, string> = {}): FormData {
+		const formData = new FormData();
+		formData.set("projectId", "project-1");
+		formData.set("period", "2026-09");
+		for (const [key, value] of Object.entries(overrides)) {
+			formData.set(key, value);
+		}
+		return formData;
+	}
+
+	it.each([
+		["GM", USERS.gm],
+		["TWD_VIEWER", USERS.viewer],
+	])("refuses %s — reviewing is not filing", async (_role, user) => {
+		signedInAs(user);
+
+		await expect(startReport({ ok: false }, startForm())).rejects.toThrow(
+			"Forbidden",
+		);
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
+	});
+
+	it("creates a draft and its audit entry in one transaction, then redirects", async () => {
+		signedInAs(USERS.slw);
+
+		await expect(startReport({ ok: false }, startForm())).rejects.toThrow(
+			"NEXT_REDIRECT",
+		);
+
+		expect(transaction).toHaveBeenCalledTimes(1);
+		expect(tx.progressReport.create).toHaveBeenCalledTimes(1);
+		expect(tx.activityLog.create).toHaveBeenCalledTimes(1);
+
+		const created = tx.progressReport.create.mock.calls[0][0] as {
+			data: {
+				status: string;
+				submittedById: string;
+				submittedAt: Date | null;
+				actualPercentage: string;
+				workAccomplished: string;
+				createdAt: Date;
+				updatedAt: Date;
+			};
+		};
+		expect(created.data.status).toBe("DRAFT");
+		expect(created.data.submittedById).toBe(USERS.slw.id);
+		expect(created.data.submittedAt).toBeNull();
+		// The non-null decimal column forces a placeholder; the form hides it.
+		expect(created.data.actualPercentage).toBe("0");
+		expect(created.data.workAccomplished).toBe("");
+		// One instant for both, so "never modified" is exact rather than a guess.
+		expect(created.data.updatedAt.getTime()).toBe(created.data.createdAt.getTime());
+
+		const logged = tx.activityLog.create.mock.calls[0][0] as {
+			data: { action: string; userId: string; entityType: string };
+		};
+		expect(logged.data.action).toBe("REPORT_STARTED");
+		expect(logged.data.entityType).toBe("ProgressReport");
+		expect(logged.data.userId).toBe(USERS.slw.id);
+	});
+
+	it("records an administrator's start as encoded on behalf, never as SLW", async () => {
+		signedInAs(USERS.admin);
+
+		await expect(startReport({ ok: false }, startForm())).rejects.toThrow(
+			"NEXT_REDIRECT",
+		);
+
+		const created = tx.progressReport.create.mock.calls[0][0] as {
+			data: { submittedById: string };
+		};
+		expect(created.data.submittedById).toBe(USERS.admin.id);
+
+		const logged = tx.activityLog.create.mock.calls[0][0] as {
+			data: { orgId: string; details: { encodedOnBehalf: boolean } };
+		};
+		expect(logged.data.orgId).toBe(TWD_ORG);
+		expect(logged.data.details.encodedOnBehalf).toBe(true);
+	});
+
+	it("resumes the caller's own draft instead of creating a second one", async () => {
+		signedInAs(USERS.slw);
+		world.clash = { status: "DRAFT", submittedBy: { orgId: SLW_ORG } };
+
+		await expect(startReport({ ok: false }, startForm())).rejects.toThrow(
+			"NEXT_REDIRECT",
+		);
+
+		// Resumed, not created: no new row and no second audit entry.
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
+		expect(tx.activityLog.create).not.toHaveBeenCalled();
+	});
+
+	it("resumes a report TWD returned, so a correction reopens where it left off", async () => {
+		signedInAs(USERS.slw);
+		world.clash = { status: "RETURNED", submittedBy: { orgId: SLW_ORG } };
+
+		await expect(startReport({ ok: false }, startForm())).rejects.toThrow(
+			"NEXT_REDIRECT",
+		);
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
+	});
+
+	it.each([["SUBMITTED"], ["APPROVED"]])(
+		"refuses a period already filed and locked (%s)",
+		async (status) => {
+			signedInAs(USERS.slw);
+			world.clash = { status, submittedBy: { orgId: SLW_ORG } };
+
+			const result = await startReport({ ok: false }, startForm());
+
+			expect(result.ok).toBe(false);
+			expect(result.formError).toContain("already exists");
+			expect(tx.progressReport.create).not.toHaveBeenCalled();
+		},
+	);
+
+	it("refuses a period held by another organisation's draft", async () => {
+		signedInAs(USERS.slw);
+		world.clash = { status: "DRAFT", submittedBy: { orgId: "org-other" } };
+
+		const result = await startReport({ ok: false }, startForm());
+
+		expect(result.ok).toBe(false);
+		expect(result.formError).toContain("already exists");
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
+	});
+
+	it("refuses an archived project and a period outside the baseline", async () => {
+		signedInAs(USERS.slw);
+
+		world.projectStatus = "ARCHIVED";
+		const archived = await startReport({ ok: false }, startForm());
+		expect(archived.ok).toBe(false);
+		expect(archived.formError).toContain("archived");
+
+		world.projectStatus = "ONGOING";
+		world.hasTarget = false;
+		const noTarget = await startReport({ ok: false }, startForm());
+		expect(noTarget.ok).toBe(false);
+		expect(noTarget.formError).toContain("planned baseline");
+
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
+	});
+
+	it("refuses a malformed period without touching the database", async () => {
+		signedInAs(USERS.slw);
+
+		const result = await startReport({ ok: false }, startForm({ period: "nope" }));
+
+		expect(result.ok).toBe(false);
+		expect(result.formError).toContain("reporting period");
+		expect(tx.project.findUnique).not.toHaveBeenCalled();
+		expect(tx.progressReport.create).not.toHaveBeenCalled();
 	});
 });

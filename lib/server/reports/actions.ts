@@ -2,7 +2,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -13,7 +13,9 @@ import { PRIMARY_METRIC } from "@/lib/report-fields";
 import { prisma } from "@/lib/prisma";
 import type { ActionState } from "@/lib/types/forms";
 
-import { findPreviousApproved, reportScopeFor } from "./lookups";
+import { isPeriod } from "@/lib/periods";
+
+import { canEditReport, findPreviousApproved, reportScopeFor } from "./lookups";
 import { checkAgainstPreviousApproved, parseReportForm } from "./schema";
 
 /** A rule violation the submitter can understand and act on. */
@@ -45,6 +47,155 @@ function toFailure(error: unknown): ActionState {
 
 function text(formData: FormData, key: string): string {
 	return String(formData.get(key) ?? "").trim();
+}
+
+/** What an eagerly created draft holds before its author types anything. */
+const BLANK_DRAFT = {
+	/**
+	 * `actualPercentage` is `DECIMAL(5,2) NOT NULL` and Prisma refuses an empty
+	 * decimal, so a placeholder is unavoidable. It never reaches a screen: the
+	 * edit form seeds blank fields while `getReport().isUnfilled` holds.
+	 */
+	actualPercentage: "0",
+	workAccomplished: "",
+} as const;
+
+/**
+ * Open the draft for one project and period, creating it if it does not exist.
+ *
+ * WHY THIS EXISTS. Attachments hang off a real `reportId`, so the supporting
+ * files panel used to be unreachable until the submitter pressed Save draft.
+ * That is a foreign key leaking into the experience: the file is often the
+ * first thing they have in hand. Choosing a period now persists the draft, and
+ * every screen after that point is editing something real.
+ *
+ * WHY IT IS A POST AND NOT A PAGE LOAD. Next prefetches `<Link>` targets on
+ * hover and in the viewport, and prefetching a dynamic route runs the server
+ * component — so creating the row while rendering `/reports/new` would mint
+ * drafts from a mouse passing over the period list. Creation is a mutation and
+ * travels as one.
+ *
+ * FIND-OR-CREATE, NOT CREATE. The lookup is deliberately UNSCOPED, the same way
+ * `getNewReportContext` counts taken periods: a period held by another
+ * organisation is taken whether or not this caller may see it, and saying so
+ * beats a unique-constraint error. A report this caller may edit is resumed.
+ */
+export async function startReport(
+	_prevState: ActionState,
+	formData: FormData,
+): Promise<ActionState> {
+	const user = await getCurrentUser();
+	assertRole(user, "SLW_SUBMITTER", "ADMIN");
+
+	const projectId = text(formData, "projectId");
+	const period = text(formData, "period");
+	const ipAddress = await clientIp();
+
+	let reportId: string;
+	try {
+		reportId = await prisma.$transaction(async (tx) => {
+			if (!isPeriod(period)) {
+				throw new ReportError("Choose a reporting period from the list.");
+			}
+
+			const project = await tx.project.findUnique({
+				where: { id: projectId },
+				select: { id: true, status: true },
+			});
+			if (!project) throw new ReportError("That project no longer exists.");
+			if (project.status === "ARCHIVED") {
+				throw new ReportError(
+					"This project has been archived. Progress reports can no longer be filed against it.",
+				);
+			}
+
+			const target = await tx.projectTarget.findUnique({
+				where: { projectId_period: { projectId, period } },
+				select: { period: true },
+			});
+			if (!target) {
+				throw new ReportError(
+					"That period is not part of this project's planned baseline. Choose a period from the list.",
+				);
+			}
+
+			/** Resume anything this caller may edit; refuse anything else. */
+			const resume = async () => {
+				const existing = await tx.progressReport.findFirst({
+					where: { projectId, period },
+					select: {
+						id: true,
+						status: true,
+						project: { select: { status: true } },
+						submittedBy: { select: { orgId: true } },
+					},
+				});
+				if (!existing) return null;
+				if (canEditReport(user, existing)) return existing.id;
+				throw new ReportError(
+					"A report already exists for this project and period. Open it from your reports list instead of starting a new one.",
+				);
+			};
+
+			const resumed = await resume();
+			if (resumed) return resumed;
+
+			// One instant for both, so `updatedAt === createdAt` is an exact
+			// "never modified since creation" signal for the form to seed from.
+			const now = new Date();
+
+			try {
+				const created = await tx.progressReport.create({
+					data: {
+						...BLANK_DRAFT,
+						projectId,
+						period,
+						status: "DRAFT",
+						submittedById: user.id,
+						submittedAt: null,
+						createdAt: now,
+						updatedAt: now,
+					},
+					select: { id: true },
+				});
+
+				await tx.activityLog.create({
+					data: {
+						userId: user.id,
+						orgId: user.orgId,
+						entityType: "ProgressReport",
+						entityId: created.id,
+						action: "REPORT_STARTED",
+						details: {
+							projectId,
+							period,
+							encodedOnBehalf: user.role === "ADMIN",
+						},
+						ipAddress,
+					},
+				});
+
+				return created.id;
+			} catch (error) {
+				// Two submitters raced for the same period. The unique constraint
+				// on (projectId, period, revisionNo) decided it; the loser resumes
+				// the winner's row rather than seeing a database error.
+				if (
+					error instanceof Prisma.PrismaClientKnownRequestError &&
+					error.code === "P2002"
+				) {
+					const raced = await resume();
+					if (raced) return raced;
+				}
+				throw error;
+			}
+		});
+	} catch (error) {
+		return toFailure(error);
+	}
+
+	revalidatePath("/reports");
+	redirect(`/reports/${reportId}/edit`);
 }
 
 /**
