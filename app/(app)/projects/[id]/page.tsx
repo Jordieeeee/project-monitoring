@@ -56,25 +56,31 @@ export default async function ProjectDetailPage({
 				title={project.name}
 				description={`${project.location} · ${project.contractor}`}
 				actions={
-					isAdmin ? (
-						<>
-							{canEdit && (
-								<LinkButton
-									href={`/projects/${project.id}/edit`}
-									variant="outline"
-								>
-									Edit
-								</LinkButton>
-							)}
-							{project.status !== "ARCHIVED" && (
-								<ArchiveProjectDialog
-									projectId={project.id}
-									projectName={project.name}
-									hasReports={project.hasReports}
-								/>
-							)}
-						</>
-					) : null
+					<>
+						{/* The registry holds the agreement; monitoring holds the record. */}
+						<LinkButton href={`/dashboard/${project.id}`} variant="outline">
+							Monitoring
+						</LinkButton>
+						{isAdmin ? (
+							<>
+								{canEdit && (
+									<LinkButton
+										href={`/projects/${project.id}/edit`}
+										variant="outline"
+									>
+										Edit
+									</LinkButton>
+								)}
+								{project.status !== "ARCHIVED" && (
+									<ArchiveProjectDialog
+										projectId={project.id}
+										projectName={project.name}
+										hasReports={project.hasReports}
+									/>
+								)}
+							</>
+						) : null}
+					</>
 				}
 			/>
 

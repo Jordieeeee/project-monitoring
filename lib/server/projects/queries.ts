@@ -17,8 +17,11 @@ import { prisma } from "@/lib/prisma";
  * the JV partner, so the meaningful boundary is administrative lifecycle, not
  * ownership — SLW reports against live projects and never sees the archive.
  * Budget stays visible: it is public procurement information.
+ *
+ * Exported so the monitoring dashboard scopes against the same definition
+ * rather than a second copy that could drift from it.
  */
-function projectScopeFor(role: UserRole): Prisma.ProjectWhereInput {
+export function projectScopeFor(role: UserRole): Prisma.ProjectWhereInput {
 	if (role === "SLW_SUBMITTER") return { status: { not: "ARCHIVED" } };
 	return {};
 }

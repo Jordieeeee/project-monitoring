@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 
 import { AccessNotice } from "@/components/access-notice";
+import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { formatPeriod } from "@/lib/periods";
 import { reportValuesFrom } from "@/lib/report-fields";
 import { getReport } from "@/lib/server/reports/queries";
 
 import { PageHeader, PageShell } from "../../../_components/page-shell";
+import { AttachmentPanel } from "../../_components/attachment-panel";
 import { ReportForm } from "../../_components/report-form";
 
 export const metadata = { title: "Edit progress report" };
@@ -18,6 +20,10 @@ export default async function EditReportPage({
 	const { id } = await params;
 	const report = await getReport(id);
 	if (!report) notFound();
+
+	// Scoped independently of the report read: the panel decides for itself
+	// whether this caller may change the evidence set.
+	const evidence = await getReportAttachments(id);
 
 	if (!report.canEdit) {
 		return (
@@ -72,6 +78,13 @@ export default async function EditReportPage({
 				reportId={report.id}
 				isResubmission={isResubmission}
 				cancelHref={`/reports/${report.id}`}
+			/>
+
+			<AttachmentPanel
+				reportId={report.id}
+				attachments={evidence.attachments}
+				canManage={evidence.canManage}
+				lockReason={evidence.lockReason}
 			/>
 		</PageShell>
 	);

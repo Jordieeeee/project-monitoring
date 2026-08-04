@@ -140,7 +140,19 @@ export default async function NewReportPage({
 					)}
 
 					{context.project && context.period ? (
-						<ReportForm
+						<>
+							{/*
+							  Uploads need a report to attach to, and a brand-new report has
+							  no id until it is saved. Saving the draft redirects to the edit
+							  screen, where the panel is. Saying so up front beats a disabled
+							  control the submitter has to work out for themselves.
+							*/}
+							<p className="rounded-lg border border-dashed bg-muted/20 px-4 py-3 text-sm text-muted-foreground text-pretty">
+								Supporting files are attached after the first save. Fill this in,
+								press <span className="font-medium">Save draft</span>, and the
+								upload panel appears beneath the form.
+							</p>
+							<ReportForm
 							context={{
 								projectId: context.project.id,
 								projectName: context.project.name,
@@ -155,10 +167,11 @@ export default async function NewReportPage({
 								isCorrection: false,
 								correctionReason: "",
 							}}
-							reportId={null}
-							isResubmission={false}
-							cancelHref="/reports"
-						/>
+								reportId={null}
+								isResubmission={false}
+								cancelHref="/reports"
+							/>
+						</>
 					) : (
 						<p className="text-sm text-muted-foreground">
 							Choose a project and a period to start the report.

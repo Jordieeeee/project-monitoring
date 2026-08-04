@@ -54,6 +54,8 @@
   --color-status-archived-foreground: var(--status-archived-foreground);
   --color-status-returned: var(--status-returned);
   --color-status-returned-foreground: var(--status-returned-foreground);
+  --color-status-overdue: var(--status-overdue);
+  --color-status-overdue-foreground: var(--status-overdue-foreground);
 }
 
 :root {
@@ -85,6 +87,11 @@
   /* Returned to the submitter: needs attention, is not an error. 6.7:1. */
   --status-returned: oklch(0.96 0.05 85);
   --status-returned-foreground: oklch(0.45 0.11 70);
+  /* Overdue: a period ended and nothing was submitted. The one state the
+     monitoring dashboard adds — silence outranks being behind, so it gets its
+     own hue rather than borrowing amber. Same lightness pair as the others. */
+  --status-overdue: oklch(0.96 0.04 25);
+  --status-overdue-foreground: oklch(0.45 0.16 27);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -128,6 +135,8 @@
   --status-archived-foreground: oklch(0.8 0 0);
   --status-returned: oklch(0.28 0.05 70);
   --status-returned-foreground: oklch(0.85 0.1 80);
+  --status-overdue: oklch(0.28 0.06 25);
+  --status-overdue-foreground: oklch(0.85 0.12 25);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);

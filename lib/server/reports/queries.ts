@@ -7,6 +7,7 @@ import { comparePeriods, periodOf } from "@/lib/periods";
 import { prisma } from "@/lib/prisma";
 
 import {
+	canEditReport,
 	findPlanned,
 	findPreviousApproved,
 	reportScopeFor,
@@ -109,11 +110,8 @@ export async function getReport(id: string) {
 		user,
 		planned,
 		previousApproved,
-		canEdit:
-			isEditableStatus(report.status) &&
-			canSubmitReports(user.role) &&
-			report.project.status !== "ARCHIVED" &&
-			(user.role === "ADMIN" || report.submittedBy.orgId === user.orgId),
+		// One definition, shared with every attachment read and write.
+		canEdit: canEditReport(user, report),
 	};
 }
 

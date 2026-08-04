@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ReviewTrail } from "@/components/review-trail";
@@ -15,6 +16,8 @@ import {
 	primaryMetricDelta,
 	reportValuesFrom,
 } from "@/lib/report-fields";
+import { AttachmentList } from "@/components/attachment-list";
+import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { getReport } from "@/lib/server/reports/queries";
 import { getReviewTrail } from "@/lib/server/review/queries";
 import { cn } from "@/lib/utils";
@@ -37,6 +40,7 @@ export default async function ReportDetailPage({
 	// Scoped to the same report: nobody reads a trail they cannot read the
 	// report behind.
 	const trail = await getReviewTrail(id);
+	const evidence = await getReportAttachments(id);
 	const values = reportValuesFrom(report);
 	const delta = report.planned
 		? primaryMetricDelta(values[PRIMARY_METRIC.name], report.planned)
@@ -138,6 +142,30 @@ export default async function ReportDetailPage({
 								{report.correctionReason}
 							</p>
 						</div>
+					)}
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>Supporting files</CardTitle>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					<AttachmentList
+						attachments={evidence.attachments}
+						emptyMessage="No supporting files were attached to this report."
+					/>
+					{evidence.canManage && (
+						<p className="text-sm text-muted-foreground">
+							Attach or remove files from the{" "}
+							<Link
+								href={`/reports/${report.id}/edit`}
+								className="rounded-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+							>
+								edit screen
+							</Link>
+							.
+						</p>
 					)}
 				</CardContent>
 			</Card>

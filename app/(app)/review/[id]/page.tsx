@@ -4,6 +4,7 @@ import {
 	EncodedOnBehalfBadge,
 	ReportStatusBadge,
 } from "@/components/report-status-badge";
+import { AttachmentList } from "@/components/attachment-list";
 import { ReviewTrail } from "@/components/review-trail";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/lib/constants";
@@ -15,6 +16,7 @@ import {
 	REPORT_FIELDS,
 	reportValuesFrom,
 } from "@/lib/report-fields";
+import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { getReportForReview } from "@/lib/server/review/queries";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +58,8 @@ export default async function ReviewReportPage({
 	// Not awaiting a decision, or not the reviewer's to take. The read-only
 	// record decides what this caller may see of it — including nothing.
 	if (!review) redirect(`/reports/${id}`);
+
+	const evidence = await getReportAttachments(id);
 
 	const { report, actual, planned, variance, trajectory, history } = review;
 	const values = reportValuesFrom(report);
@@ -180,6 +184,25 @@ export default async function ReviewReportPage({
 							</div>
 						))}
 					</dl>
+				</CardContent>
+			</Card>
+
+			{/* Evidence sits with the figures, above the decision — not behind a
+			    navigation step the reviewer has to come back from. */}
+			<Card>
+				<CardHeader>
+					<CardTitle>Supporting files</CardTitle>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					<AttachmentList
+						attachments={evidence.attachments}
+						emptyMessage="South Luzon Water attached no supporting files to this report. The figures stand on their own — weigh that in your decision."
+					/>
+					{evidence.attachments.length > 0 && (
+						<p className="text-xs text-muted-foreground">
+							Files open in a new tab, so your place on this screen is kept.
+						</p>
+					)}
 				</CardContent>
 			</Card>
 

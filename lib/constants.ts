@@ -51,6 +51,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	REPORT_RESUBMITTED: "Report resubmitted",
 	REPORT_APPROVED: "Report approved",
 	REPORT_RETURNED: "Report returned for correction",
+	ATTACHMENT_UPLOADED: "Supporting file attached",
+	ATTACHMENT_REMOVED: "Supporting file removed",
 };
 
 /** Field names as they appear in audit entries. */

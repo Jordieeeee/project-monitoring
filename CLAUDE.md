@@ -112,10 +112,43 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 - `reportScopeFor(TWD_VIEWER)` is `APPROVED` only — corrected in module 3, was
   `SUBMITTED`+`APPROVED`. A viewer reads the record, and a report is only record once
   approved.
+- **Module 4, monitoring dashboard**: portfolio + per-project drill-down under
+  `app/(app)/dashboard/`, with `lib/server/dashboard/queries.ts` (reads only — this feature
+  has no `actions.ts` and adds no mutation) and all pure rules in `lib/monitoring.ts`.
+  Variance, overdue detection, the S-curve and attention ordering are defined **once**, in
+  `lib/monitoring.ts`, on top of `primaryMetricDelta`, so review and dashboard can never
+  disagree on a figure. Every figure comes from an `APPROVED` report; unapproved rows are
+  read by a second query that selects **no** figures at all (`projectId, period, status,
+  revisionNo` only), which is what makes leaking one impossible rather than merely unlikely.
+  A period has ended iff `period < periodOf(now)`; overdue = ended + no `SUBMITTED`/`APPROVED`
+  report; `RETURNED` is its own state, not overdue. Gaps stay `null` and break the polyline —
+  nothing is interpolated. The chart is hand-built SVG in a server component (`_components/
+  s-curve.tsx`); no charting library is installed and none was added. `--status-overdue` is
+  the one new status token. `projectScopeFor` is now exported from
+  `lib/server/projects/queries.ts` so both features scope against one definition.
+- **Module 5, report attachments**: upload, scoped download and removal under
+  `lib/server/attachments/{storage,queries,actions}.ts`, with all pure rules — allowlist,
+  size cap, filename sanitisation, storage-path generation — in `lib/attachments.ts`.
+  Files live in the PRIVATE `report-attachments` bucket at
+  `{orgId}/{projectId}/{reportId}/{attachmentId}{ext}`; the client filename is display
+  metadata only and never reaches a path, and the extension comes from the validated MIME
+  type. Downloads go through `app/attachments/[id]/route.ts`, which authorizes against the
+  parent report and 302s to a 60-second signed URL — no storage path is ever rendered into
+  HTML. `canEditReport` / `editLockReason` in `lib/server/reports/lookups.ts` are now THE
+  definition of "still changeable"; `getReport().canEdit` and both attachment actions call
+  it, so evidence freezes at exactly the moment the figures do, for ADMIN too. Ordering is
+  chosen so every failure leaves an inert blob rather than a broken row: upload is
+  storage→database with a compensating delete, removal is database→storage.
+  `ATTACHMENT_UPLOADED` / `ATTACHMENT_REMOVED` audit entries keep the filename permanently,
+  which is why removal is a hard delete and needed no migration.
 - Tests: `npm test` (mocked, fast) and `npm run test:integration` (real database, rows
-  prefixed `__itest__`/`__itest2__`/`__itest3__`, cleaned up before and after) —
-  `lib/server/{projects,reports,review}/__tests__/`. The review integration test drives
-  the whole loop and races two approvals against the live database.
+  prefixed `__itest__`/`__itest2__`/`__itest3__`/`__itest4__`/`__itest5__`, cleaned up before
+  and after) — `lib/__tests__/{monitoring,attachments}.test.ts` plus
+  `lib/server/{projects,reports,review,dashboard,attachments}/__tests__/`. The review
+  integration test drives the whole loop and races two approvals against the live database;
+  the dashboard one builds a project with a deliberate reporting gap and a revised target
+  date; the attachment one hits real Storage and **fails loudly** if the bucket or
+  `SUPABASE_SECRET_KEY` is missing rather than skipping.
 - Users seeded: `admin@twd.test` (ADMIN), `gm@twd.test` (GM), `submitter@slw.test`
   (SLW_SUBMITTER). No `TWD_VIEWER` account exists yet.
 
@@ -124,14 +157,18 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 
 ### NOT STARTED
 - RLS policies as a checked-in migration — RLS was enabled outside `prisma/migrations/`, so it is not reproducible from this repo.
-- Attachments and the Supabase Storage bucket — no upload path exists in any module.
+- **Supabase setup for attachments is NOT done in this repo and cannot be**: the
+  `report-attachments` bucket must be created as PRIVATE in the Supabase dashboard, and
+  `SUPABASE_SECRET_KEY` added to `.env.local`. Verified 2026-08-04: zero buckets and zero
+  policies on `storage.objects` exist. Until both are done, uploads fail with a clear error
+  and the attachment integration test refuses to run.
 - Corrections after approval: `revisionNo` / `supersedesId` are still unused. Reversing a
   mistaken decision has no path — `ReviewAction` is append-only by design, so this is a
   new report, not an edit.
-- A browse screen for approved reports beyond the list on `/review`, and any per-project
-  report history for TWD roles.
-- Dashboard beyond the landing stub in `app/(app)/dashboard/page.tsx`.
-- Export (report generation) — no export code, no chosen format.
+- A browse screen for approved reports beyond the list on `/review` and the per-project
+  period table on `/dashboard/[projectId]`.
+- Export (report generation) — no export code, no chosen format. When it lands it must read
+  its figures from `lib/server/dashboard/queries.ts`, not recompute them.
 - Landing page: `app/page.tsx` and `app/layout.tsx` metadata are still create-next-app defaults.
 - Password reset, `/auth` callback route (the proxy already exempts `/auth`).
 - No `TWD_VIEWER` account, so that role's screens are untested by hand.
@@ -178,11 +215,21 @@ Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 
   primitives with the shadcn CLI rather than by hand.
 - **Env var naming:** the code reads `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (new Supabase
   naming), not `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Required names: `DATABASE_URL`, `DIRECT_URL`,
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. A service-role key is
-  **not** in use — do not introduce one without a stated reason.
-- *Unverified:* whether Supabase Storage is provisioned for this project (no storage code
-  exists yet), and whether `pg`'s pooled connection needs `prepare: false` under this pooler
-  config — confirm before assuming either.
+  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and — added by module 5
+  — `SUPABASE_SECRET_KEY` (legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback).
+- **The secret key is for Storage only**, read at call time in
+  `lib/server/attachments/storage.ts` (`server-only`) and nowhere else. It exists for the
+  same reason Prisma connects as `postgres`: authorization is decided in server code, and
+  both the tables and `storage.objects` are RLS-deny-all for the publishable key. Uploading
+  with the user's own session instead would need storage policies that re-derive report
+  ownership in SQL — a second, divergent copy of `lib/server/reports/lookups.ts`. Do not add
+  a third use of this key without the same kind of reason.
+- **Server Action bodies default to 1 MB.** `next.config.ts` raises
+  `experimental.serverActions.bodySizeLimit` above `MAX_ATTACHMENT_BYTES`, deriving it from
+  that one constant. Raising the file limit without it turns "file too large" into an opaque
+  request failure.
+- *Unverified:* whether `pg`'s pooled connection needs `prepare: false` under this pooler
+  config — confirm before assuming it.
 
 ---
 
