@@ -27,7 +27,7 @@ export function StatusFilter({
 
 	return (
 		<nav aria-label="Filter projects by status">
-			<ul className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1">
+			<ul className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/50 p-1">
 				{options.map((option) => {
 					const isActive = option.value === active;
 					return (
@@ -40,15 +40,15 @@ export function StatusFilter({
 								}
 								aria-current={isActive ? "true" : undefined}
 								className={cn(
-									"flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+									"flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors duration-(--duration-fast)",
 									"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 									isActive
-										? "bg-background font-medium text-foreground shadow-xs"
-										: "text-muted-foreground hover:text-foreground",
+										? "bg-card font-medium text-foreground ring-1 ring-foreground/10"
+										: "text-muted-foreground hover:bg-card/60 hover:text-foreground",
 								)}
 							>
 								{option.label}
-								<span className="font-mono text-xs tabular-nums opacity-70">
+								<span className="num text-xs opacity-70">
 									{counts[option.value] ?? 0}
 								</span>
 							</Link>

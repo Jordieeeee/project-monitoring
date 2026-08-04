@@ -9,8 +9,8 @@ export default function LoadingReports() {
 				<div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
 			</div>
 			<div className="h-5 w-40 animate-pulse rounded bg-muted" />
-			<div className="rounded-xl border">
-				<div className="h-10 border-b bg-muted/40" />
+			<div className="rounded-xl border bg-card">
+				<div className="h-9 border-b bg-muted/40" />
 				{[0, 1, 2].map((row) => (
 					<div
 						key={row}

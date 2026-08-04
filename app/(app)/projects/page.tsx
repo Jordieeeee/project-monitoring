@@ -1,13 +1,6 @@
 import Link from "next/link";
 
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+import { DataTable, RowTh, Td, Th } from "@/components/data-table";
 import { formatPeso } from "@/lib/money";
 import { formatDate } from "@/lib/periods";
 import {
@@ -103,64 +96,55 @@ export default async function ProjectsPage({
 					</p>
 				</EmptyState>
 			) : (
-				<div className="overflow-x-auto rounded-xl border">
-					<Table>
-						<TableHeader>
-							<TableRow className="bg-muted/40 hover:bg-muted/40">
-								<TableHead className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									Project
-								</TableHead>
-								<TableHead className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									Contractor
-								</TableHead>
-								<TableHead className="text-right text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									Contract budget
-								</TableHead>
-								<TableHead className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									Target completion
-								</TableHead>
-								<TableHead className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-									Status
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{projects.map((project) => (
-								<TableRow key={project.id} className="hover:bg-muted/30">
-									<TableCell className="max-w-sm py-3">
-										<Link
-											href={`/projects/${project.id}`}
-											className="rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-										>
-											{project.name}
-										</Link>
-										<div className="text-xs text-muted-foreground">
-											{project.location}
-										</div>
-									</TableCell>
-									<TableCell className="py-3 text-muted-foreground">
-										{project.contractor}
-									</TableCell>
-									<TableCell className="py-3 text-right font-mono tabular-nums">
-										{formatPeso(project.budget)}
-									</TableCell>
-									<TableCell className="py-3 whitespace-nowrap">
-										{formatDate(project.targetCompletionDate)}
-										{project.originalTargetCompletionDate && (
-											<div className="text-xs text-muted-foreground">
-												Revised from{" "}
-												{formatDate(project.originalTargetCompletionDate)}
-											</div>
-										)}
-									</TableCell>
-									<TableCell className="py-3">
-										<ProjectStatusBadge status={project.status} />
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+				<DataTable
+					caption="Every water infrastructure project monitored by Tanauan Water District, with its contractor, contract budget, target completion date and lifecycle status."
+					head={
+						<>
+							<Th>Project</Th>
+							<Th>Contractor</Th>
+							<Th align="right">Contract budget</Th>
+							<Th>Target completion</Th>
+							<Th>Status</Th>
+						</>
+					}
+				>
+					{projects.map((project) => (
+						<tr
+							key={project.id}
+							className="border-b transition-colors duration-(--duration-fast) last:border-b-0 hover:bg-muted/40"
+						>
+							<RowTh className="max-w-sm">
+								<Link
+									href={`/projects/${project.id}`}
+									className="rounded-sm font-medium text-balance underline-offset-4 transition-colors duration-(--duration-fast) hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+								>
+									{project.name}
+								</Link>
+								<span className="mt-0.5 block text-xs text-muted-foreground">
+									{project.location}
+								</span>
+							</RowTh>
+							<Td muted>{project.contractor}</Td>
+							<Td align="right" num className="font-medium">
+								{formatPeso(project.budget)}
+							</Td>
+							<Td num>
+								{formatDate(project.targetCompletionDate)}
+								{project.originalTargetCompletionDate && (
+									<span className="mt-0.5 block font-sans text-xs text-muted-foreground">
+										Revised from{" "}
+										<span className="num">
+											{formatDate(project.originalTargetCompletionDate)}
+										</span>
+									</span>
+								)}
+							</Td>
+							<Td>
+								<ProjectStatusBadge status={project.status} />
+							</Td>
+						</tr>
+					))}
+				</DataTable>
 			)}
 		</PageShell>
 	);

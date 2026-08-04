@@ -1,7 +1,11 @@
 import { AccessNotice } from "@/components/access-notice";
 import { getReviewQueue } from "@/lib/server/review/queries";
 
-import { PageHeader, PageShell } from "../_components/page-shell";
+import {
+	PageHeader,
+	PageShell,
+	SectionHeading,
+} from "../_components/page-shell";
 import { EmptyState } from "../projects/_components/empty-state";
 import { QueueTable } from "./_components/queue-table";
 
@@ -45,14 +49,11 @@ export default async function ReviewPage() {
 					</EmptyState>
 				) : (
 					<section aria-labelledby="queue-heading" className="space-y-3">
-						<h2 id="queue-heading" className="text-base font-medium">
-							Awaiting a decision
-							<span className="ml-2 text-sm font-normal text-muted-foreground">
-								{pending.length}{" "}
-								{pending.length === 1 ? "report" : "reports"}, oldest submission
-								first
-							</span>
-						</h2>
+						<SectionHeading
+							id="queue-heading"
+							title="Awaiting a decision"
+							meta={`${pending.length} ${pending.length === 1 ? "report" : "reports"}, oldest submission first`}
+						/>
 						<QueueTable
 							rows={pending}
 							variant="pending"
@@ -62,9 +63,15 @@ export default async function ReviewPage() {
 				))}
 
 			<section aria-labelledby="approved-heading" className="space-y-3">
-				<h2 id="approved-heading" className="text-base font-medium">
-					{isReviewer ? "Recently approved" : "The official record"}
-				</h2>
+				<SectionHeading
+					id="approved-heading"
+					title={isReviewer ? "Recently approved" : "The official record"}
+					meta={
+						approved.length > 0
+							? `${approved.length} ${approved.length === 1 ? "report" : "reports"}, most recent first`
+							: undefined
+					}
+				/>
 				{approved.length === 0 ? (
 					<EmptyState title="No reports have been approved yet">
 						<p>

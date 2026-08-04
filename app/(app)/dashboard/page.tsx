@@ -8,7 +8,11 @@ import {
 } from "@/lib/server/dashboard/queries";
 
 import { LinkButton } from "../_components/link-button";
-import { PageHeader, PageShell } from "../_components/page-shell";
+import {
+	PageHeader,
+	PageShell,
+	SectionHeading,
+} from "../_components/page-shell";
 import { EmptyState } from "../projects/_components/empty-state";
 import { WorkflowTag } from "./_components/period-state-badge";
 import { PortfolioSummary } from "./_components/portfolio-summary";
@@ -86,17 +90,16 @@ export default async function DashboardPage({
 						/>
 					)}
 
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<h2 className="text-base font-medium">
-							{rows.length === 1 ? "1 project" : `${rows.length} projects`}, most
-							in need of attention first
-						</h2>
-						<ScopeFilter includeArchived={includeArchived} />
-					</div>
+					<SectionHeading
+						id="portfolio-heading"
+						title={`${rows.length === 1 ? "1 project" : `${rows.length} projects`}`}
+						meta="most in need of attention first"
+						actions={<ScopeFilter includeArchived={includeArchived} />}
+					/>
 
 					<PortfolioTable rows={rows} />
 
-					<p className="text-xs text-muted-foreground text-pretty">
+					<p className="text-xs leading-normal text-muted-foreground text-pretty">
 						Ordering: projects with an ended {PERIOD_NOUN} and no submission
 						first, then projects behind their baseline by the
 						deepest shortfall, then projects with no approved record, then the
@@ -145,22 +148,16 @@ async function SubmitterIndex() {
 									</Link>
 								</CardTitle>
 							</CardHeader>
-							<CardContent className="space-y-3">
+							<CardContent className="space-y-4">
 								<p className="text-sm text-muted-foreground">{row.location}</p>
-								<dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+								<dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
 									<div>
-										<dt className="text-xs text-muted-foreground">
-											Latest approved
-										</dt>
-										<dd className="font-mono tabular-nums">
-											{row.latestLabel ?? "—"}
-										</dd>
+										<dt className="eyebrow">Latest approved</dt>
+										<dd className="num mt-1">{row.latestLabel ?? "—"}</dd>
 									</div>
 									<div>
-										<dt className="text-xs text-muted-foreground">
-											Target completion
-										</dt>
-										<dd className="font-mono tabular-nums">
+										<dt className="eyebrow">Target completion</dt>
+										<dd className="num mt-1">
 											{formatDate(row.targetCompletionDate)}
 										</dd>
 									</div>

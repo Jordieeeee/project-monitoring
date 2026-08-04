@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { Field } from "@/components/field";
+import { FormAlert } from "@/components/form-alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -60,22 +61,27 @@ export function ReviewDecision({
 	const formError = approveState.formError ?? returnState.formError;
 	const commentErrors = returnState.fieldErrors?.comments;
 
+	/**
+	 * What is about to become permanent, restated inside the dialog. The
+	 * reviewer has scrolled past the figures to reach this button, so the
+	 * confirmation repeats them rather than asking them to remember.
+	 */
 	const figures = (
-		<dl className="space-y-1">
-			<div className="flex justify-between gap-4">
+		<dl className="divide-y rounded-lg border bg-muted/30 px-3.5 text-sm">
+			<div className="flex justify-between gap-4 py-2">
 				<dt className="text-muted-foreground">Project</dt>
-				<dd className="text-right font-medium">{projectName}</dd>
+				<dd className="text-right font-medium text-balance">{projectName}</dd>
 			</div>
-			<div className="flex justify-between gap-4">
+			<div className="flex justify-between gap-4 py-2">
 				<dt className="text-muted-foreground">Period</dt>
-				<dd className="font-medium">{formatPeriod(period)}</dd>
+				<dd className="num font-medium">{formatPeriod(period)}</dd>
 			</div>
-			<div className="flex justify-between gap-4">
+			<div className="flex justify-between gap-4 py-2">
 				<dt className="text-muted-foreground">{PRIMARY_METRIC.label}</dt>
-				<dd className="text-right font-mono tabular-nums">
+				<dd className="num text-right font-semibold">
 					{formatReportValue(PRIMARY_METRIC, actual)}
 					{planned && (
-						<span className="text-muted-foreground">
+						<span className="font-normal text-muted-foreground">
 							{" "}
 							vs {formatReportValue(PRIMARY_METRIC, planned)} planned
 						</span>
@@ -83,7 +89,7 @@ export function ReviewDecision({
 				</dd>
 			</div>
 			{varianceText && (
-				<div className="flex justify-between gap-4">
+				<div className="flex justify-between gap-4 py-2">
 					<dt className="text-muted-foreground">Variance</dt>
 					<dd className="text-right font-medium">{varianceText}</dd>
 				</div>
@@ -94,31 +100,35 @@ export function ReviewDecision({
 	return (
 		<section
 			aria-labelledby="decision-heading"
-			className="rounded-xl border bg-card p-6 shadow-xs"
+			className="rounded-xl border-2 border-foreground/15 bg-card p-6"
 		>
-			<h2 id="decision-heading" className="text-base font-medium">
+			<h2
+				id="decision-heading"
+				className="text-lg font-semibold tracking-tight"
+			>
 				Your decision
 			</h2>
-			<p className="mt-1 text-sm text-muted-foreground">
-				Approve to accept this report into Tanauan Water District&rsquo;s official
-				record, or return it to {submitterOrg} with the correction they need to
-				make.
+			<p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty">
+				Approve to accept this report into Tanauan Water District&rsquo;s
+				official record, or return it to {submitterOrg} with the correction they
+				need to make.
 			</p>
 
-			{formError && (
-				<p
-					role="alert"
-					className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-				>
-					{formError}
-				</p>
-			)}
+			{formError && <FormAlert className="mt-4">{formError}</FormAlert>}
 
-			<div className="mt-5 flex flex-wrap items-start justify-between gap-6 border-t pt-5">
-				<div className="space-y-1">
+			{/*
+			  The two decisions sit at opposite ends of the panel with a hard gap
+			  between them. Approving is permanent and returning reaches another
+			  organisation, so neither is ever the accidental neighbour of the
+			  other — `gap-12` is the mis-click margin, not decoration.
+			*/}
+			<div className="mt-6 flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-t pt-6">
+				<div className="max-w-xs space-y-2">
 					<Dialog open={returnOpen} onOpenChange={setReturnOpen}>
 						<DialogTrigger
-							render={<Button variant="outline" disabled={pending} />}
+							render={
+								<Button variant="outline" size="lg" disabled={pending} />
+							}
 						>
 							Return for correction
 						</DialogTrigger>
@@ -155,7 +165,7 @@ export function ReviewDecision({
 
 								<div className="text-sm">
 									<p className="font-medium">What happens next</p>
-									<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+									<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 										<li>
 											The report goes back to {submitterOrg} as Returned, with
 											your comment.
@@ -189,15 +199,15 @@ export function ReviewDecision({
 							</form>
 						</DialogContent>
 					</Dialog>
-					<p className="max-w-xs text-xs text-muted-foreground">
+					<p className="text-xs leading-normal text-muted-foreground text-pretty">
 						Goes back to {submitterOrg} with a comment. They can correct it and
 						resubmit.
 					</p>
 				</div>
 
-				<div className="space-y-1 text-right">
+				<div className="max-w-xs space-y-2 text-right">
 					<Dialog open={approveOpen} onOpenChange={setApproveOpen}>
-						<DialogTrigger render={<Button disabled={pending} />}>
+						<DialogTrigger render={<Button size="lg" disabled={pending} />}>
 							Approve report
 						</DialogTrigger>
 						<DialogContent className="sm:max-w-md">
@@ -213,7 +223,7 @@ export function ReviewDecision({
 
 								<div className="text-sm">
 									<p className="font-medium">What approval means</p>
-									<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+									<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 										<li>
 											This report becomes part of Tanauan Water District&rsquo;s
 											official record of the works.
@@ -263,7 +273,7 @@ export function ReviewDecision({
 							</form>
 						</DialogContent>
 					</Dialog>
-					<p className="ml-auto max-w-xs text-xs text-muted-foreground">
+					<p className="ml-auto text-xs leading-normal text-muted-foreground text-pretty">
 						Permanent. The report becomes TWD&rsquo;s official record and can no
 						longer be edited.
 					</p>

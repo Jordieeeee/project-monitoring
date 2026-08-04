@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { StatusPill } from "@/components/status-pill";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatPercentage, formatPeso } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/periods";
@@ -24,12 +25,14 @@ function Metric({
 	note?: string;
 }) {
 	return (
-		<div className="space-y-1">
-			<dt className="text-xs tracking-wide text-muted-foreground uppercase">
-				{label}
-			</dt>
-			<dd className="text-lg font-medium tabular-nums">{value}</dd>
-			{note && <p className="text-xs text-muted-foreground">{note}</p>}
+		<div className="space-y-1.5">
+			<dt className="eyebrow">{label}</dt>
+			<dd className="num text-xl leading-none font-semibold">{value}</dd>
+			{note && (
+				<p className="text-xs leading-normal text-muted-foreground text-pretty">
+					{note}
+				</p>
+			)}
 		</div>
 	);
 }
@@ -87,14 +90,20 @@ export default async function ProjectDetailPage({
 			<div className="flex flex-wrap items-center gap-2">
 				<ProjectStatusBadge status={project.status} />
 				{project.datesRevised && (
-					<span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+					<StatusPill
+						tone="quiet"
+						title="The start or target completion date has been changed since registration; the original is kept on the record"
+					>
 						Schedule revised
-					</span>
+					</StatusPill>
 				)}
 				{project.hasReports && (
-					<span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+					<StatusPill
+						tone="quiet"
+						title="Progress reports have been filed against this baseline, so it can no longer be edited"
+					>
 						Baseline locked
-					</span>
+					</StatusPill>
 				)}
 			</div>
 
@@ -103,7 +112,7 @@ export default async function ProjectDetailPage({
 					<CardTitle>Plan at a glance</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<dl className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+					<dl className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
 						<Metric
 							label="Contract budget"
 							value={formatPeso(project.budget)}
@@ -148,18 +157,18 @@ export default async function ProjectDetailPage({
 					<CardTitle>Project details</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+					<dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
 						<div>
-							<dt className="text-xs text-muted-foreground">Location</dt>
-							<dd className="text-sm">{project.location}</dd>
+							<dt className="eyebrow">Location</dt>
+							<dd className="mt-1 text-sm">{project.location}</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">Contractor</dt>
-							<dd className="text-sm">{project.contractor}</dd>
+							<dt className="eyebrow">Contractor</dt>
+							<dd className="mt-1 text-sm">{project.contractor}</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">Start date</dt>
-							<dd className="text-sm">
+							<dt className="eyebrow">Start date</dt>
+							<dd className="mt-1 text-sm">
 								{formatDate(project.startDate)}
 								{project.originalStartDate && (
 									<span className="ml-2 text-xs text-muted-foreground">
@@ -169,10 +178,8 @@ export default async function ProjectDetailPage({
 							</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">
-								Target completion
-							</dt>
-							<dd className="text-sm">
+							<dt className="eyebrow">Target completion</dt>
+							<dd className="mt-1 text-sm">
 								{formatDate(project.targetCompletionDate)}
 								{project.originalTargetCompletionDate && (
 									<span className="ml-2 text-xs text-muted-foreground">
@@ -183,8 +190,8 @@ export default async function ProjectDetailPage({
 							</dd>
 						</div>
 						<div className="sm:col-span-2">
-							<dt className="text-xs text-muted-foreground">Registered by</dt>
-							<dd className="text-sm">
+							<dt className="eyebrow">Registered by</dt>
+							<dd className="mt-1 text-sm">
 								{project.createdBy.name} · {formatDate(project.createdAt)}
 							</dd>
 						</div>
@@ -218,13 +225,13 @@ export default async function ProjectDetailPage({
 										<tr className="border-b text-left">
 											<th
 												scope="col"
-												className="px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+												className="eyebrow px-3 py-2"
 											>
 												Period
 											</th>
 											<th
 												scope="col"
-												className="px-3 py-2 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
+												className="eyebrow px-3 py-2 text-right"
 											>
 												Planned cumulative
 											</th>
@@ -239,7 +246,7 @@ export default async function ProjectDetailPage({
 												>
 													{formatPeriod(target.period)}
 												</th>
-												<td className="px-3 py-1.5 text-right font-mono tabular-nums">
+												<td className="num px-3 py-1.5 text-right">
 													{formatPercentage(target.plannedPercentage)}
 												</td>
 											</tr>

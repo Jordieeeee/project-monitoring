@@ -23,8 +23,10 @@ export function AccessNotice({
 			<CardHeader>
 				<CardTitle>{title}</CardTitle>
 			</CardHeader>
-			<CardContent className="space-y-4">
-				<p className="text-sm text-muted-foreground">{body}</p>
+			<CardContent className="space-y-5">
+				<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
+					{body}
+				</p>
 				<LinkButton href={backHref} variant="outline">
 					{backLabel}
 				</LinkButton>

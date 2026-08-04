@@ -34,7 +34,9 @@ import { EMPTY_ACTION_STATE } from "@/lib/types/forms";
 import type { ReportFormContext, ReportFormValues } from "@/lib/types/reports";
 import { cn } from "@/lib/utils";
 
-import { Field } from "@/components/field";
+import { describedBy, Field } from "@/components/field";
+import { FormAlert } from "@/components/form-alert";
+import { MetricDeltaText } from "@/components/metric-delta";
 
 import { LinkButton } from "../../_components/link-button";
 import { ReturnedNotice } from "./returned-notice";
@@ -145,14 +147,7 @@ export function ReportForm({
 				/>
 				<input type="hidden" name="period" value={context.period} readOnly />
 
-				{state.formError && (
-					<div
-						role="alert"
-						className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-					>
-						{state.formError}
-					</div>
-				)}
+				{state.formError && <FormAlert>{state.formError}</FormAlert>}
 
 				{context.returnComment && (
 					<ReturnedNotice
@@ -197,52 +192,95 @@ export function ReportForm({
 									errors={fieldErrors[field.name]}
 								>
 									{field.control === "decimal" ? (
-										<div className="space-y-2">
-											<div className="flex flex-wrap items-center gap-3">
-												<Input
-													id={field.name}
-													name={field.name}
-													value={values[field.name]}
-													onChange={(event) =>
-														update(
-															field.name,
-															sanitiseDecimal(field, event.target.value),
-														)
-													}
-													inputMode="decimal"
-													autoComplete="off"
-													aria-invalid={
-														Boolean(fieldErrors[field.name]) || undefined
-													}
-													aria-describedby={
-														isPrimary ? `${field.name}-comparison` : undefined
-													}
-													className="w-32 text-right font-mono tabular-nums"
-												/>
-												{isPrimary && context.planned && (
-													<span className="text-sm text-muted-foreground">
-														Planned: {" "}
-														<span className="font-mono tabular-nums">
-															{context.planned}
-															{field.unit}
-														</span>
+										/*
+										  THE COMPARISON IS THE STAR. This is the one decision the
+										  submitter actually makes each month, so the figure being
+										  typed and the figure it is measured against sit side by
+										  side, at the same size, with the verdict underneath —
+										  rather than the plan being a note the submitter has to
+										  remember from the card header.
+
+										  `aria-live="polite"` on the verdict, so a screen reader
+										  hears the comparison update as the number is typed. The
+										  hint and error ids are wired by hand here because the
+										  child of `Field` is a composed block, not a single input.
+										*/
+										<div className="space-y-3">
+											<div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+												<div className="space-y-1.5">
+													<span
+														id={`${field.name}-entered-label`}
+														className="eyebrow block"
+													>
+														You are reporting
 													</span>
+													<div className="flex items-baseline gap-1.5">
+														<Input
+															id={field.name}
+															name={field.name}
+															value={values[field.name]}
+															onChange={(event) =>
+																update(
+																	field.name,
+																	sanitiseDecimal(field, event.target.value),
+																)
+															}
+															inputMode="decimal"
+															autoComplete="off"
+															aria-invalid={
+																Boolean(fieldErrors[field.name]) || undefined
+															}
+															aria-describedby={describedBy(field.name, {
+																hint: Boolean(field.hint),
+																error: Boolean(fieldErrors[field.name]),
+																extra: isPrimary
+																	? `${field.name}-comparison`
+																	: undefined,
+															})}
+															className="num h-11 w-28 text-right text-xl font-semibold"
+														/>
+														{field.unit && (
+															<span className="num text-xl font-semibold text-muted-foreground">
+																{field.unit}
+															</span>
+														)}
+													</div>
+												</div>
+
+												{isPrimary && (
+													<div className="space-y-1.5 border-l pl-8">
+														<span className="eyebrow block">
+															Planned for this period
+														</span>
+														<div className="num text-xl font-medium text-muted-foreground">
+															{context.planned ? (
+																<>
+																	{context.planned}
+																	{field.unit}
+																</>
+															) : (
+																"—"
+															)}
+														</div>
+													</div>
 												)}
 											</div>
+
 											{isPrimary && (
 												<p
 													id={`${field.name}-comparison`}
 													aria-live="polite"
-													className={cn(
-														"text-sm",
-														delta?.state === "behind"
-															? "font-medium text-status-returned-foreground"
-															: "text-muted-foreground",
-													)}
+													className="text-sm"
 												>
-													{delta
-														? delta.text
-														: "Enter a figure to compare it against the plan."}
+													{delta ? (
+														<MetricDeltaText delta={delta} />
+													) : (
+														<span className="text-muted-foreground">
+															{context.planned
+																? "Enter a figure to compare it against the plan."
+																: "This period has no planned figure, so there is nothing to compare against."}
+														</span>
+													)}
 												</p>
 											)}
 										</div>
@@ -282,15 +320,18 @@ export function ReportForm({
 							{belowPrevious && !values.isCorrection && (
 								<p
 									role="alert"
-									className="rounded-lg bg-status-returned px-3 py-2 text-sm text-status-returned-foreground"
+									className="rounded-lg border border-status-returned-foreground/25 bg-status-returned px-4 py-3 text-sm leading-relaxed font-medium text-status-returned-foreground text-pretty"
 								>
 									The figure entered is below the approved{" "}
-									{previous.value}
-									{PRIMARY_METRIC.unit}. Declare a correction below, or check
-									the figure before submitting.
+									<span className="num">
+										{previous.value}
+										{PRIMARY_METRIC.unit}
+									</span>
+									. Declare a correction below, or check the figure before
+									submitting.
 								</p>
 							)}
-							<div className="flex items-start gap-3">
+							<div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3.5">
 								<input
 									id="isCorrection"
 									name="isCorrection"
@@ -299,9 +340,12 @@ export function ReportForm({
 									onChange={(event) =>
 										update("isCorrection", event.target.checked)
 									}
-									className="mt-0.5 size-4 rounded-sm border-border accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+									className="mt-0.5 size-4 shrink-0 rounded-sm border-border accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
 								/>
-								<label htmlFor="isCorrection" className="text-sm">
+								<label
+									htmlFor="isCorrection"
+									className="text-sm leading-normal font-medium"
+								>
 									This report corrects a previously approved figure.
 								</label>
 							</div>
@@ -331,12 +375,20 @@ export function ReportForm({
 					</Card>
 				)}
 
-				<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+				{/*
+				  The action bar sticks to the bottom of the viewport. This form is
+				  filled in once a month by someone who is not in it often, and it
+				  is long enough to scroll: "Save draft" has to be reachable from
+				  wherever they happen to be, not only from the end.
+				*/}
+				<div className="sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-3 border-t bg-background/90 px-6 py-4 backdrop-blur-md lg:-mx-8 lg:px-8">
 					<p
 						aria-live="polite"
 						className={cn(
-							"text-sm",
-							dirty ? "text-status-returned-foreground" : "text-muted-foreground",
+							"max-w-md text-sm leading-normal text-pretty",
+							dirty
+								? "font-medium text-status-returned-foreground"
+								: "text-muted-foreground",
 						)}
 					>
 						{dirty
@@ -395,7 +447,7 @@ export function ReportForm({
 											<dt className="text-muted-foreground">
 												{PRIMARY_METRIC.label}
 											</dt>
-											<dd className="font-mono tabular-nums">
+											<dd className="num">
 												{actual || "—"}
 												{PRIMARY_METRIC.unit}
 												{context.planned && (
@@ -410,7 +462,7 @@ export function ReportForm({
 									</dl>
 									<div>
 										<p className="font-medium">What happens next</p>
-										<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+										<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 											<li>TWD reviews the report.</li>
 											<li>
 												You can no longer edit it. If TWD needs a change, they
@@ -448,7 +500,7 @@ export function ReportForm({
 				</div>
 
 				{!readyToSubmit && (
-					<p className="text-right text-xs text-muted-foreground">
+					<p className="text-right text-xs text-muted-foreground text-pretty">
 						{missingRequired.map((field) => field.label).join(" and ")} must be
 						filled in before this can be submitted.
 					</p>

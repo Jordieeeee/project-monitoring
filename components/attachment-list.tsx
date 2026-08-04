@@ -51,13 +51,13 @@ export function AttachmentList({
 	}
 
 	return (
-		<ul className="divide-y rounded-xl border">
+		<ul className="divide-y rounded-xl border bg-card">
 			{attachments.map((attachment) => {
 				const Icon = KIND_ICONS[kindFor(attachment.mimeType)];
 				return (
 					<li
 						key={attachment.id}
-						className="flex flex-wrap items-center gap-3 px-4 py-3"
+						className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors duration-(--duration-fast) hover:bg-muted/40"
 					>
 						<Icon
 							aria-hidden="true"
@@ -83,11 +83,11 @@ export function AttachmentList({
 							</a>
 							<p className="mt-0.5 text-xs text-muted-foreground">
 								{typeLabelFor(attachment.mimeType)} ·{" "}
-								<span className="font-mono tabular-nums">
+								<span className="num">
 									{formatFileSize(attachment.fileSize)}
 								</span>{" "}
 								· {attachment.uploadedByName} ({attachment.uploadedByOrg}) ·{" "}
-								<span className="font-mono tabular-nums">
+								<span className="num">
 									{formatDate(attachment.uploadedAt)}
 								</span>
 							</p>

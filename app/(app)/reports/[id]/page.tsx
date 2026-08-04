@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { MetricDeltaText } from "@/components/metric-delta";
 import { ReviewTrail } from "@/components/review-trail";
 import {
 	EncodedOnBehalfBadge,
@@ -20,7 +21,6 @@ import { AttachmentList } from "@/components/attachment-list";
 import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { getReport } from "@/lib/server/reports/queries";
 import { getReviewTrail } from "@/lib/server/review/queries";
-import { cn } from "@/lib/utils";
 
 import { LinkButton } from "../../_components/link-button";
 import { PageHeader, PageShell } from "../../_components/page-shell";
@@ -82,51 +82,42 @@ export default async function ReportDetailPage({
 					<CardTitle>Reported figures</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-6">
-					<div className="grid gap-6 sm:grid-cols-3">
-						<div className="space-y-1">
-							<div className="text-xs tracking-wide text-muted-foreground uppercase">
-								{PRIMARY_METRIC.label}
-							</div>
-							<div className="text-2xl font-medium tabular-nums">
+					{/*
+					  Same hierarchy as the review screen: the verdict first, then the
+					  two figures it rests on, reported heavier than planned. The
+					  submitter and the General Manager must never be looking at two
+					  differently-shaped versions of one report.
+					*/}
+					<MetricDeltaText
+						delta={delta}
+						size="headline"
+						fallback="No planned figure for this period, so there is nothing to compare against."
+					/>
+
+					<div className="grid gap-6 border-t pt-5 sm:grid-cols-2 sm:gap-10">
+						<div className="space-y-1.5">
+							<div className="eyebrow">{PRIMARY_METRIC.label} reported</div>
+							<div className="num text-4xl leading-none font-semibold tracking-tight">
 								{formatReportValue(PRIMARY_METRIC, values[PRIMARY_METRIC.name])}
 							</div>
 						</div>
-						<div className="space-y-1">
-							<div className="text-xs tracking-wide text-muted-foreground uppercase">
-								Planned this period
-							</div>
-							<div className="text-2xl font-medium tabular-nums">
+						<div className="space-y-1.5">
+							<div className="eyebrow">Planned this period</div>
+							<div className="num text-2xl leading-none font-medium text-muted-foreground">
 								{report.planned
 									? formatReportValue(PRIMARY_METRIC, report.planned)
 									: "—"}
 							</div>
 						</div>
-						<div className="space-y-1">
-							<div className="text-xs tracking-wide text-muted-foreground uppercase">
-								Variance
-							</div>
-							<div
-								className={cn(
-									"text-sm font-medium",
-									delta?.state === "behind"
-										? "text-status-returned-foreground"
-										: "text-muted-foreground",
-								)}
-							>
-								{delta ? delta.text : "—"}
-							</div>
-						</div>
 					</div>
 
-					<dl className="space-y-4">
+					<dl className="space-y-5 border-t pt-5">
 						{REPORT_FIELDS.filter(
 							(field) => field.name !== PRIMARY_METRIC.name,
 						).map((field) => (
 							<div key={field.name}>
-								<dt className="text-xs tracking-wide text-muted-foreground uppercase">
-									{field.label}
-								</dt>
-								<dd className="mt-1 text-sm whitespace-pre-line">
+								<dt className="eyebrow">{field.label}</dt>
+								<dd className="mt-1.5 max-w-prose text-sm leading-relaxed whitespace-pre-line text-pretty">
 									{formatReportValue(field, values[field.name])}
 								</dd>
 							</div>
@@ -191,30 +182,36 @@ export default async function ReportDetailPage({
 					<CardTitle>Record</CardTitle>
 				</CardHeader>
 				<CardContent>
-					<dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+					<dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
 						<div>
-							<dt className="text-xs text-muted-foreground">Filed by</dt>
-							<dd className="text-sm">
+							<dt className="eyebrow">Filed by</dt>
+							<dd className="mt-1 text-sm">
 								{report.submittedBy.name} ·{" "}
 								{ROLE_LABELS[report.submittedBy.role]},{" "}
 								{report.submittedBy.org.name}
 							</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">Submitted</dt>
-							<dd className="text-sm">
-								{report.submittedAt
-									? formatDate(report.submittedAt)
-									: "Not submitted yet"}
+							<dt className="eyebrow">Submitted</dt>
+							<dd className="mt-1 text-sm">
+								{report.submittedAt ? (
+									<span className="num">{formatDate(report.submittedAt)}</span>
+								) : (
+									"Not submitted yet"
+								)}
 							</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">Started</dt>
-							<dd className="text-sm">{formatDate(report.createdAt)}</dd>
+							<dt className="eyebrow">Started</dt>
+							<dd className="num mt-1 text-sm">
+								{formatDate(report.createdAt)}
+							</dd>
 						</div>
 						<div>
-							<dt className="text-xs text-muted-foreground">Last change</dt>
-							<dd className="text-sm">{formatDate(report.updatedAt)}</dd>
+							<dt className="eyebrow">Last change</dt>
+							<dd className="num mt-1 text-sm">
+								{formatDate(report.updatedAt)}
+							</dd>
 						</div>
 					</dl>
 				</CardContent>

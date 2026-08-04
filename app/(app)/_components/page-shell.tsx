@@ -9,7 +9,13 @@ const WIDTHS = {
 	narrow: "max-w-3xl", // forms
 } as const;
 
-/** Page container. One spacing rhythm for every screen in the app. */
+/**
+ * Page container. One spacing rhythm for every screen in the app.
+ *
+ * `space-y-6` between sections is the only vertical rhythm a page gets; a
+ * screen that needs a tighter or a looser gap is a screen that has not decided
+ * what its sections are.
+ */
 export function PageShell({
 	width = "wide",
 	children,
@@ -18,9 +24,7 @@ export function PageShell({
 	children: ReactNode;
 }) {
 	return (
-		<div
-			className={cn("mx-auto space-y-6 px-6 py-8 lg:px-8", WIDTHS[width])}
-		>
+		<div className={cn("mx-auto space-y-6 px-6 py-8 lg:px-8", WIDTHS[width])}>
 			{children}
 		</div>
 	);
@@ -39,28 +43,69 @@ export function PageHeader({
 	actions?: ReactNode;
 }) {
 	return (
-		<div className="space-y-2">
+		<div className="space-y-2.5">
 			{back && (
 				<Link
 					href={back.href}
-					className="inline-block rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+					className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-sm text-muted-foreground underline-offset-4 transition-colors duration-(--duration-fast) hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 				>
-					← {back.label}
+					<span aria-hidden="true">←</span>
+					{back.label}
 				</Link>
 			)}
-			<div className="flex flex-wrap items-start justify-between gap-4">
-				<div className="space-y-1">
-					<h1 className="text-2xl font-semibold tracking-tight text-balance">
+			<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+				<div className="space-y-1.5">
+					{/*
+					  The one h1 on the page. `text-balance` earns its place here:
+					  project names in this registry run long ("Replacement of 8-inch
+					  AC transmission main, Brgy. Darasa to Brgy. Sambat") and a
+					  ragged two-line title reads as an accident.
+					*/}
+					<h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
 						{title}
 					</h1>
 					{description && (
-						<p className="max-w-2xl text-sm text-muted-foreground">
+						<p className="max-w-2xl text-sm leading-relaxed text-muted-foreground text-pretty">
 							{description}
 						</p>
 					)}
 				</div>
-				{actions && <div className="flex items-center gap-2">{actions}</div>}
+				{actions && (
+					<div className="flex shrink-0 items-center gap-2">{actions}</div>
+				)}
 			</div>
+		</div>
+	);
+}
+
+/**
+ * A titled band inside a page. Used where a screen holds two or more lists that
+ * are not the same thing — the review queue and the approved record behind it,
+ * the portfolio rollup and the portfolio table.
+ */
+export function SectionHeading({
+	id,
+	title,
+	meta,
+	actions,
+}: {
+	id: string;
+	title: string;
+	/** One line of context: a count, an ordering, a scope. */
+	meta?: ReactNode;
+	actions?: ReactNode;
+}) {
+	return (
+		<div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+			<h2 id={id} className="text-base font-semibold tracking-tight">
+				{title}
+				{meta && (
+					<span className="ml-2 text-sm font-normal text-muted-foreground">
+						{meta}
+					</span>
+				)}
+			</h2>
+			{actions}
 		</div>
 	);
 }

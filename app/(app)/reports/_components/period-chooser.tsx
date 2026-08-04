@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 
+import { FormAlert } from "@/components/form-alert";
 import { formatPeriod } from "@/lib/periods";
 import { PRIMARY_METRIC } from "@/lib/report-fields";
 import { startReport } from "@/lib/server/reports/actions";
@@ -47,14 +48,7 @@ export function PeriodChooser({
 		<form action={formAction} className="space-y-3">
 			<input type="hidden" name="projectId" value={projectId} readOnly />
 
-			{state.formError && (
-				<p
-					role="alert"
-					className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-				>
-					{state.formError}
-				</p>
-			)}
+			{state.formError && <FormAlert>{state.formError}</FormAlert>}
 
 			<ul className="flex flex-wrap gap-2">
 				{options.map((option) => {
@@ -67,15 +61,16 @@ export function PeriodChooser({
 								value={option.period}
 								disabled={pending}
 								className={cn(
-									"inline-flex flex-col rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+									"press inline-flex flex-col gap-0.5 rounded-lg border px-3.5 py-2.5 text-left text-sm",
+									"transition-[color,background-color,border-color,transform] duration-(--duration-fast) ease-(--ease-out)",
 									"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 									"disabled:cursor-not-allowed disabled:opacity-50",
 									highlighted
 										? "border-foreground/40 bg-muted font-medium"
-										: "hover:bg-muted/50",
+										: "hover:border-foreground/20 hover:bg-muted/50",
 								)}
 							>
-								{formatPeriod(option.period)}
+								<span className="num">{formatPeriod(option.period)}</span>
 								<span className="text-xs font-normal text-muted-foreground">
 									{option.resumes
 										? "Continue draft"

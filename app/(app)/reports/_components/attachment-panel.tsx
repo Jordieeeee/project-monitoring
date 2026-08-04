@@ -203,8 +203,13 @@ export function AttachmentPanel({
 					accept(event.dataTransfer.files);
 				}}
 				className={cn(
-					"rounded-xl border border-dashed px-6 py-8 text-center transition-colors",
-					dragging ? "border-foreground bg-muted/50" : "bg-muted/20",
+					// Colour only, 120ms. The drop zone must acknowledge the drag
+					// instantly; it must not move, because a target that shifts while
+					// a file is hovering over it is a target you miss.
+					"rounded-xl border border-dashed px-6 py-8 text-center transition-colors duration-(--duration-fast) ease-(--ease-out)",
+					dragging
+						? "border-foreground bg-muted/60 ring-2 ring-ring/40"
+						: "bg-muted/20",
 					full && "opacity-60",
 				)}
 			>
@@ -277,7 +282,7 @@ export function AttachmentPanel({
 									{item.status === "done" && "Attached"}
 									{item.status === "error" && "Not attached"}
 									{" · "}
-									<span className="font-mono tabular-nums">
+									<span className="num">
 										{formatFileSize(item.size)}
 									</span>
 								</span>

@@ -1,27 +1,31 @@
+import type { ReactNode } from "react";
+
+import { StatusPill, type PillTone } from "@/components/status-pill";
 import {
 	PERIOD_STATE_LABELS,
 	PERIOD_STATE_MEANING,
 	type PeriodState,
 } from "@/lib/monitoring";
-import { cn } from "@/lib/utils";
 
 /**
- * Period state, on the established status tokens.
+ * Period state, on the shared pill.
  *
  * The dashboard adds exactly one colour to the system — `--status-overdue` —
- * because silence is a different problem from being behind and reusing amber
- * for both would erase the distinction. Everything else maps onto tokens the
- * project and report badges already use. The label always renders: colour is
- * reinforcement, never the only signal.
+ * because silence is a different problem from being behind, and reusing amber
+ * for both would erase the distinction. Everything else maps onto tones the
+ * project and report badges already use.
+ *
+ * `NOT_DUE` is the one state with no fill at all: a period that has not
+ * arrived yet is not news, and giving it a colour would put five pills of
+ * equal weight in a column where only two of them mean anything.
  */
-const STATE_CLASSES: Record<PeriodState, string> = {
-	APPROVED: "bg-status-completed text-status-completed-foreground",
-	PENDING_REVIEW: "bg-status-ongoing text-status-ongoing-foreground",
-	RETURNED: "bg-status-returned text-status-returned-foreground",
-	OVERDUE: "bg-status-overdue text-status-overdue-foreground",
-	DRAFT:
-		"bg-status-archived text-status-archived-foreground ring-1 ring-inset ring-border",
-	NOT_DUE: "bg-transparent text-muted-foreground ring-1 ring-inset ring-border",
+const STATE_TONES: Record<PeriodState, PillTone> = {
+	APPROVED: "completed",
+	PENDING_REVIEW: "ongoing",
+	RETURNED: "returned",
+	OVERDUE: "overdue",
+	DRAFT: "neutral",
+	NOT_DUE: "quiet",
 };
 
 export function PeriodStateBadge({
@@ -32,17 +36,20 @@ export function PeriodStateBadge({
 	className?: string;
 }) {
 	return (
-		<span
+		<StatusPill
+			tone={STATE_TONES[state]}
 			title={PERIOD_STATE_MEANING[state]}
-			className={cn(
-				"inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap",
-				STATE_CLASSES[state],
-				className,
-			)}
+			className={cnNotDue(state, className)}
 		>
 			{PERIOD_STATE_LABELS[state]}
-		</span>
+		</StatusPill>
 	);
+}
+
+/** NOT_DUE loses even the muted fill — an outline is enough for "not yet". */
+function cnNotDue(state: PeriodState, className?: string): string {
+	const base = state === "NOT_DUE" ? "bg-transparent" : "";
+	return [base, className].filter(Boolean).join(" ");
 }
 
 /**
@@ -56,24 +63,9 @@ export function WorkflowTag({
 	children,
 }: {
 	tone: "overdue" | "pending" | "returned" | "neutral";
-	children: React.ReactNode;
+	children: ReactNode;
 }) {
-	const classes = {
-		overdue: "bg-status-overdue text-status-overdue-foreground",
-		pending: "bg-status-ongoing text-status-ongoing-foreground",
-		returned: "bg-status-returned text-status-returned-foreground",
-		neutral:
-			"bg-muted text-muted-foreground ring-1 ring-inset ring-border",
-	}[tone];
-
-	return (
-		<span
-			className={cn(
-				"inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap",
-				classes,
-			)}
-		>
-			{children}
-		</span>
-	);
+	const pillTone: PillTone =
+		tone === "pending" ? "ongoing" : tone === "neutral" ? "quiet" : tone;
+	return <StatusPill tone={pillTone}>{children}</StatusPill>;
 }

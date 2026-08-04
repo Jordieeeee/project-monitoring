@@ -55,22 +55,22 @@ export default async function ProjectMonitoringPage({
 
 			{/* Answer first: on plan or behind, in words, before any table. */}
 			<Card>
-				<CardContent className="space-y-4 pt-6">
+				<CardContent className="space-y-5">
 					<div className="flex flex-wrap items-start justify-between gap-4">
-						<div className="space-y-1">
-							<p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+						<div className="space-y-2">
+							<p className="eyebrow">
 								{summary.latest
 									? `Latest approved period · ${summary.latest.label}`
 									: "Latest approved period"}
 							</p>
 							<VarianceHeadline variance={summary.variance} />
 							{summary.latest && (
-								<p className="text-sm text-muted-foreground">
-									<span className="font-mono tabular-nums">
+								<p className="text-sm leading-relaxed text-muted-foreground">
+									<span className="num font-medium text-foreground">
 										{formatReportValue(PRIMARY_METRIC, summary.latest.actual)}
 									</span>{" "}
 									approved against a planned{" "}
-									<span className="font-mono tabular-nums">
+									<span className="num">
 										{summary.latest.planned
 											? formatReportValue(PRIMARY_METRIC, summary.latest.planned)
 											: "—"}
@@ -83,8 +83,8 @@ export default async function ProjectMonitoringPage({
 					</div>
 
 					{/* Process, kept visibly apart from the figure above it. */}
-					<div className="flex flex-wrap items-center gap-2 border-t pt-4">
-						<span className="text-xs text-muted-foreground">Reporting:</span>
+					<div className="flex flex-wrap items-center gap-2 border-t pt-5">
+						<span className="eyebrow">Reporting</span>
 						{summary.overduePeriods.length > 0 && (
 							<WorkflowTag tone="overdue">
 								{summary.overduePeriods.length === 1
@@ -124,7 +124,7 @@ export default async function ProjectMonitoringPage({
 					</div>
 
 					{summary.overduePeriods.length > 0 && (
-						<p className="text-sm text-status-overdue-foreground text-pretty">
+						<p className="text-sm leading-relaxed font-medium text-status-overdue-foreground text-pretty">
 							No report has been submitted for{" "}
 							{summary.overduePeriods.map(formatPeriod).join(", ")}. Those
 							periods have ended.
@@ -137,12 +137,12 @@ export default async function ProjectMonitoringPage({
 					  period nobody reported: TWD read this one and said what was wrong.
 					*/}
 					{summary.oldestReturn && (
-						<p className="text-sm text-status-returned-foreground text-pretty">
+						<p className="text-sm leading-relaxed text-status-returned-foreground text-pretty">
 							Tanauan Water District returned{" "}
 							{summary.returnedPeriods.map(formatPeriod).join(", ")} for
 							correction. The longest,{" "}
 							{formatPeriod(summary.oldestReturn.period)}, was returned on{" "}
-							<span className="font-mono tabular-nums">
+							<span className="num">
 								{formatDate(summary.oldestReturn.returnedAt)}
 							</span>{" "}
 							and has been waiting {summary.oldestReturn.days}{" "}
@@ -191,28 +191,22 @@ export default async function ProjectMonitoringPage({
 								against both.
 							</p>
 						)}
-						<dl className="grid gap-3 border-t pt-4 text-sm sm:grid-cols-2">
+						<dl className="grid gap-x-6 gap-y-4 border-t pt-5 text-sm sm:grid-cols-2">
 							<div>
-								<dt className="text-xs text-muted-foreground">Contract budget</dt>
-								<dd className="font-mono tabular-nums">
-									{formatPeso(project.budget)}
-								</dd>
+								<dt className="eyebrow">Contract budget</dt>
+								<dd className="num mt-1">{formatPeso(project.budget)}</dd>
 							</div>
 							<div>
-								<dt className="text-xs text-muted-foreground">Contractor</dt>
-								<dd>{project.contractor}</dd>
+								<dt className="eyebrow">Contractor</dt>
+								<dd className="mt-1">{project.contractor}</dd>
 							</div>
 							<div>
-								<dt className="text-xs text-muted-foreground">Start</dt>
-								<dd className="font-mono tabular-nums">
-									{formatDate(project.startDate)}
-								</dd>
+								<dt className="eyebrow">Start</dt>
+								<dd className="num mt-1">{formatDate(project.startDate)}</dd>
 							</div>
 							<div>
-								<dt className="text-xs text-muted-foreground">
-									Target completion
-								</dt>
-								<dd className="font-mono tabular-nums">
+								<dt className="eyebrow">Target completion</dt>
+								<dd className="num mt-1">
 									{formatDate(project.targetCompletionDate)}
 								</dd>
 							</div>

@@ -170,6 +170,16 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   `SUPABASE_SECRET_KEY` is missing rather than skipping.
 - Users seeded: `admin@twd.test` (ADMIN), `gm@twd.test` (GM), `submitter@slw.test`
   (SLW_SUBMITTER). No `TWD_VIEWER` account exists yet.
+- **UI/UX pass (design engineering)** across the whole authenticated surface. No behaviour,
+  authorization, data rule or route changed. New shared components: `StatusPill` (the one
+  pill, replacing six near-identical copies), `DataTable`/`Th`/`Td`/`RowTh` (the one table
+  chrome, replacing four `HEAD_CELL` constants), `MetricDeltaText`, `FormAlert`,
+  `SectionHeading`, `ThemeToggle`. New `eyebrow` / `num` / `press` utilities in
+  `app/globals.css`. Dark theme is now actually wired (`lib/theme.ts` + pre-paint bootstrap)
+  rather than being ~90 lines of tokens nothing rendered. Fixed along the way:
+  `--font-sans` was self-referential so **Geist never applied**; `Field` rendered hint/error
+  ids it never attached to the control; the login page had no `<form>` (Enter did not
+  submit) and placeholder-only labels. See §10 for the resulting language.
 
 ### IN PROGRESS
 - Nothing is half-built in code.
@@ -189,7 +199,10 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   period table on `/dashboard/[projectId]`.
 - Export (report generation) — no export code, no chosen format. When it lands it must read
   its figures from `lib/server/dashboard/queries.ts`, not recompute them.
-- Landing page: `app/page.tsx` and `app/layout.tsx` metadata are still create-next-app defaults.
+- ~~Landing page: `app/page.tsx` and `app/layout.tsx` metadata are still create-next-app
+  defaults.~~ Both replaced in the UI/UX pass. Note `app/page.tsx` is only reachable by a
+  signed-in user trimming the URL — the proxy sends anonymous requests to `/login` — and it
+  is deliberately not a redirect, since routing was out of scope for a design pass.
 - Password reset, `/auth` callback route (the proxy already exempts `/auth`).
 - No `TWD_VIEWER` account, so that role's screens are untested by hand.
 
@@ -426,37 +439,126 @@ lib/review-rules.ts            pure, client-safe: parseReviewComment, MAX_REVIEW
 ## 10. Design language
 
 Formal, legible, restrained — a government record system, not a consumer dashboard. No
-gradients, no decorative animation, no charts that do not carry information. Match this
-rather than reinventing per module.
+gradients, no decorative animation, no charts that do not carry information. The output of
+this product reaches a board, LWUA and public transparency disclosure, so it should read
+closer to a well-set financial statement than to a SaaS dashboard. Match this rather than
+reinventing per module.
 
 **Layout.** `PageShell` (`app/(app)/_components/page-shell.tsx`) owns page padding and
-rhythm: `px-6 py-8 lg:px-8`, `space-y-6` between sections. Widths: `wide` (max-w-7xl) for
-tables, `medium` (max-w-5xl) for detail views, `narrow` (max-w-3xl) for forms. `PageHeader`
-renders back link, title, one line of context and actions. Related fields group into a
-`Card` per concern; `gap-5` inside, `sm:grid-cols-2`.
+rhythm: `px-6 py-8 lg:px-8`, `space-y-6` between sections — that gap is the only vertical
+rhythm a page gets. Widths: `wide` (max-w-7xl) for tables, `medium` (max-w-5xl) for detail
+views, `narrow` (max-w-3xl) for forms. `PageHeader` renders back link, title, one line of
+context and actions; `SectionHeading` titles a band within a page. Related fields group into
+a `Card` per concern (`--card-spacing` = `--spacing(5)`), `sm:grid-cols-2`.
 
-**Type.** Page title `text-2xl font-semibold tracking-tight`; card title via `CardTitle`;
-body `text-sm`; secondary `text-xs text-muted-foreground`; table column headers
-`text-xs font-medium uppercase tracking-wide text-muted-foreground`. Every number —
-money, percentage, date column — is `font-mono tabular-nums`.
+**Spacing scale.** One scale, used everywhere: `1.5` hairline (label→control), `2` tight,
+`3` within a group, `5` between fields and inside cards, `6` between page sections, `10`
+between columns of a definition list. Nothing else. Control heights: `h-9` default
+(button/input/select), `h-8` `sm` for in-row controls, `h-10` `lg` for decisions.
 
-**Alignment.** Text left, numbers right. Money always through `formatPeso` (`₱1,250,000.00`),
-dates always through `formatDate` (`30 Nov 2026` — never `11/30/26`), periods through
-`formatPeriod` (`Nov 2026`).
+**Type scale.** Applied, not just available:
 
-**Status colour.** One mapping, in `--status-*` tokens in `app/globals.css`, applied only by
-`ProjectStatusBadge` and `ReportStatusBadge`: Ongoing/Submitted = blue, Completed/Approved =
-green, Archived/Draft = neutral with a ring, Returned = amber. Every pair is ≥ 6.6:1 against
-its surface in both themes, and the label always renders — colour is never the only signal.
+| Role | Class |
+|---|---|
+| Page title (one `h1`) | `text-2xl font-semibold tracking-tight leading-tight text-balance` |
+| Verdict / answer-first line | `text-3xl font-semibold tracking-tight` |
+| Primary figure (the number under review) | `num text-4xl font-semibold tracking-tight` |
+| Reference figure (the plan it is measured against) | `num text-2xl font-medium text-muted-foreground` |
+| Section heading | `text-base font-semibold tracking-tight` |
+| Card title | `CardTitle` |
+| Body | `text-sm` (`leading-relaxed` for prose) |
+| Secondary | `text-xs text-muted-foreground` |
+| Label above a figure, table column header | `eyebrow` |
+
+**Two utilities carry the numbers**, both defined in `app/globals.css`:
+`eyebrow` (11px, 500, uppercase, `0.07em` tracking, muted) and `num` (Geist Mono,
+`tabular-nums`, slashed zero). **Every number goes through `num`** — money, percentage,
+variance, period key, date in a column. `TableHead` and `Th` already apply `eyebrow`; do not
+restate it. Geist is wired via `--font-geist-sans`/`--font-geist-mono`; `--font-sans` must
+point at those and never at itself.
+
+**Alignment.** Text left, numbers right, no exceptions. Money always through `formatPeso`
+(`₱1,250,000.00`), dates always through `formatDate` (`30 Nov 2026` — never `11/30/26`),
+periods through `formatPeriod` (`Nov 2026`).
+
+**Colour.** Warm-tinted institutional neutrals at hue 80, chroma 0.001–0.006 — paper and ink,
+not screen white and screen black. `--card` sits *above* `--background` in lightness so a card
+has presence without a shadow. There is no decorative colour and no accent beyond
+`--primary`; colour appears only where it means something.
+
+**Status tokens.** One mapping, in `--status-*` in `app/globals.css`, applied only through
+`StatusPill` (`components/status-pill.tsx`) — which is what `ProjectStatusBadge`,
+`ReportStatusBadge`, `PeriodStateBadge`, `WorkflowTag` and the review trail all render. Tones:
+`overdue` | `returned` | `ongoing` (submitted/pending) | `completed` (approved) | `neutral`
+(draft/archived) | `quiet` (a fact that qualifies a row without being a status).
+
+Lightness is staggered by **severity**, so the ladder survives greyscale — overdue is the
+darkest fill and darkest text in light theme, the brightest in dark. Measured contrast:
+
+| Pill | Light | Dark |
+|---|---|---|
+| overdue | 7.95:1 | 8.12:1 |
+| returned | 6.99:1 | 8.64:1 |
+| ongoing | 6.17:1 | 8.39:1 |
+| completed | 5.75:1 | 8.15:1 |
+| neutral (archived/draft) | 5.42:1 | 7.28:1 |
+
+Other measured pairs — light / dark: `foreground` on `background` 18.59 / 18.45,
+`muted-foreground` on `background` 5.39 / 7.73, on `card` 5.61 / 7.13, on `muted`
+5.06 / 6.00, `destructive` on `card` 5.42 / 6.23, status foregrounds as text on `card`
+6.23–9.80 / 9.29–11.81. Everything clears AA. **If any token changes, re-measure both
+themes** — the script used is straightforward oklch → sRGB → WCAG relative luminance.
+
+🔴 **Never green/red alone for variance direction.** ~8% of men have red-green colour
+blindness and this system's users cannot be pre-screened. Direction is carried by the words
+(`primaryMetricDelta` produces "8.00% behind plan"), reinforced by an `aria-hidden` ▲/▼/=
+glyph, and only then by tone. `MetricDeltaText` (`components/metric-delta.tsx`) and
+`VarianceFigure` are the only two places this is rendered.
+
+**Motion.** Tokens in `@theme`: `--ease-out` `cubic-bezier(0.23,1,0.32,1)`, `--ease-in-out`
+`cubic-bezier(0.77,0,0.175,1)`, `--ease-standard`; `--duration-press` 140ms, `--duration-fast`
+120ms, `--duration-enter` 180ms, `--duration-exit` 120ms. Nothing exceeds 220ms; `transform`
+and `opacity` only; `ease-out` for entrances; exits are faster than entrances. Declaring
+`--ease-out` in `@theme` overrides Tailwind's weak built-in `ease-out` everywhere.
+
+Motion exists in exactly four places, each earning it: **button press** (`scale(0.98)`,
+140ms — confirms the control heard the click), **dialogs** (fade + `zoom-in-96`, enter 180ms
+/ exit 120ms, origin centre because a modal belongs to the viewport not to a trigger),
+**select popovers** (already origin-aware via `var(--transform-origin)`), and **hover/focus
+colour changes** at 120ms.
+
+**Deliberately NOT animated**, and this list is a decision, not an oversight: table rows,
+dashboard figures, the S-curve (no draw-on — the GM checking variance before a board meeting
+must never wait on a curve), page transitions between authenticated routes, status pill
+appearance, the attention-tier rules, skeleton→content swap, the file drop zone's geometry.
+
+Reduced motion is handled in **one** place — the `@media (prefers-reduced-motion: reduce)`
+block in `app/globals.css`, which keeps colour and opacity transitions and removes every
+transform and looping animation. No component repeats it. Tailwind v4 already wraps `hover:`
+in `@media (hover: hover)`, so hover states need no extra gating.
+
+**Theme.** Light and dark both render. `lib/theme.ts` is the one definition; `THEME_BOOTSTRAP`
+runs in `<head>` before first paint so there is no flash; `ThemeToggle` in the app shell
+cycles System → Light → Dark and follows the OS when set to System. `color-scheme` is set
+alongside `.dark` so native controls and scrollbars follow.
 
 **States.** Empty states explain the concept and offer the primary action, and distinguish
 "nothing exists yet" from "nothing matches this filter". Loading states are skeletons that
-mirror the final layout (`loading.tsx` per route), never spinners. Server validation errors
-render under the offending field via `Field`; only authorization failures throw.
+mirror the final layout (`loading.tsx` per route), never spinners — **when a control height or
+table metric changes, update the matching skeleton in the same edit**. Field-level validation
+renders under the offending control via `Field`; whole-form failures use `FormAlert`
+(`components/form-alert.tsx`); only authorization failures throw.
+
+**Tables.** Hand-built data tables go through `DataTable` / `Th` / `Td` / `RowTh`
+(`components/data-table.tsx`) — one wrapper, one header treatment, one row height, `<th
+scope="row">` for the thing the row is about. The shadcn `Table` primitive remains for
+anything simple enough to use it.
 
 **Accessibility.** Real `<label>`s, `aria-invalid` on rejected inputs, `role="alert"` on
 errors, `aria-current` on active navigation, visible `focus-visible:ring-3` on every
 interactive element, skip link in the shell, `<caption class="sr-only">` on data tables.
+`Field` wires `aria-describedby` to its hint and error automatically for a single-element
+child; a composed control uses the exported `describedBy()` so there is one convention.
 Light-theme `--muted-foreground` is darkened from the shadcn default to clear AA on muted
 surfaces — do not revert it.
 

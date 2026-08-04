@@ -21,24 +21,27 @@ export function IssuesLog({ issues }: { issues: ProjectMonitoring["issues"] }) {
 	}
 
 	return (
-		<ul className="space-y-4">
+		<ul className="space-y-5">
 			{issues.map((issue) => (
-				<li key={issue.period} className="space-y-1">
+				<li
+					key={issue.period}
+					className="space-y-1.5 border-l-2 border-border pl-3.5"
+				>
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="font-mono text-xs tabular-nums text-muted-foreground">
-							{issue.label}
-						</span>
+						<span className="num text-xs font-medium">{issue.label}</span>
 						{issue.reportId && (
 							<Link
 								href={`/reports/${issue.reportId}`}
-								className="rounded-sm text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+								className="rounded-sm text-xs text-muted-foreground underline-offset-4 transition-colors duration-(--duration-fast) hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 							>
 								open report
 								<span className="sr-only"> for {issue.label}</span>
 							</Link>
 						)}
 					</div>
-					<p className="text-sm whitespace-pre-line text-pretty">{issue.text}</p>
+					<p className="text-sm leading-relaxed whitespace-pre-line text-pretty">
+						{issue.text}
+					</p>
 				</li>
 			))}
 		</ul>

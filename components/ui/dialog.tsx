@@ -31,7 +31,10 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        // Enter 180ms, exit 120ms. Dismissal is the system responding to a
+        // decision already made, so it gets out of the way faster than it
+        // arrived.
+        "fixed inset-0 isolate z-50 bg-foreground/15 ease-(--ease-out) supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-open:duration-(--duration-enter) data-closed:animate-out data-closed:fade-out-0 data-closed:duration-(--duration-exit)",
         className
       )}
       {...props}
@@ -53,7 +56,11 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // A modal keeps `transform-origin: center` — unlike a popover it is
+          // not anchored to a trigger, so it belongs to the viewport. It
+          // scales from 96%, never from 0: nothing in the real world appears
+          // out of nothing.
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-5 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 ease-(--ease-out) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-96 data-open:duration-(--duration-enter) data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-96 data-closed:duration-(--duration-exit)",
           className
         )}
         {...props}
@@ -102,7 +109,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-5 -mb-5 mt-1 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/60 p-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -122,7 +129,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-heading text-base leading-snug font-semibold tracking-tight text-balance",
         className
       )}
       {...props}

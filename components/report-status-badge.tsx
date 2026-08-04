@@ -1,19 +1,20 @@
 import type { ReportStatus } from "@prisma/client";
 
-import { REPORT_STATUS_LABELS } from "@/lib/constants";
-import { cn } from "@/lib/utils";
+import { StatusPill, type PillTone } from "@/components/status-pill";
+import { REPORT_STATUS_LABELS, REPORT_STATUS_MEANING } from "@/lib/constants";
 
 /**
- * One status colour mapping for reports, alongside the project mapping in
- * `project-status-badge.tsx`. Draft shares the neutral surface used for
+ * Report status, on the shared pill. Draft takes the neutral surface used for
  * archived projects: both mean "not in play". The label always renders —
- * colour is reinforcement, never the only signal.
+ * colour is reinforcement, never the only signal — and the one-line meaning
+ * from `REPORT_STATUS_MEANING` rides along as the title, so "Returned" can say
+ * what it wants from the reader without anything being opened.
  */
-const STATUS_CLASSES: Record<ReportStatus, string> = {
-	DRAFT: "bg-status-archived text-status-archived-foreground ring-1 ring-inset ring-border",
-	SUBMITTED: "bg-status-ongoing text-status-ongoing-foreground",
-	RETURNED: "bg-status-returned text-status-returned-foreground",
-	APPROVED: "bg-status-completed text-status-completed-foreground",
+const STATUS_TONES: Record<ReportStatus, PillTone> = {
+	DRAFT: "neutral",
+	SUBMITTED: "ongoing",
+	RETURNED: "returned",
+	APPROVED: "completed",
 };
 
 export function ReportStatusBadge({
@@ -24,29 +25,25 @@ export function ReportStatusBadge({
 	className?: string;
 }) {
 	return (
-		<span
-			className={cn(
-				"inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap",
-				STATUS_CLASSES[status],
-				className,
-			)}
+		<StatusPill
+			tone={STATUS_TONES[status]}
+			title={REPORT_STATUS_MEANING[status]}
+			className={className}
 		>
 			{REPORT_STATUS_LABELS[status]}
-		</span>
+		</StatusPill>
 	);
 }
 
 /** Shown when a TWD administrator encoded a report on SLW's behalf. */
 export function EncodedOnBehalfBadge({ className }: { className?: string }) {
 	return (
-		<span
-			className={cn(
-				"inline-flex h-5 shrink-0 items-center rounded-full bg-muted px-2 text-xs font-medium whitespace-nowrap text-muted-foreground ring-1 ring-inset ring-border",
-				className,
-			)}
+		<StatusPill
+			tone="quiet"
 			title="Encoded by Tanauan Water District on behalf of South Luzon Water"
+			className={className}
 		>
 			Encoded by TWD
-		</span>
+		</StatusPill>
 	);
 }

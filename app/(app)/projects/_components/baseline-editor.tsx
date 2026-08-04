@@ -1,5 +1,6 @@
 "use client";
 
+import { AlertCircle } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -148,46 +149,74 @@ export function BaselineEditor({
 		);
 	}
 
+	/**
+	 * Write a parsed column into the grid starting at `from`. Shared by the
+	 * paste-into-a-cell gesture and the explicit paste box below the table, so
+	 * both land the values the same way.
+	 */
+	function applyValuesFrom(from: number, values: string[]): number {
+		const applied = Math.min(values.length, value.length - from);
+		onChange(
+			value.map((row, index) =>
+				index >= from && values[index - from] !== undefined
+					? { ...row, plannedPercentage: values[index - from] }
+					: row,
+			),
+		);
+		return applied;
+	}
+
+	function noticeFor(applied: number, from: number): string {
+		return `Applied ${applied} ${applied === 1 ? PERIOD_NOUN : PERIOD_NOUN_PLURAL}, starting at ${formatPeriod(value[from].period)}.`;
+	}
+
 	function applyPaste() {
 		const values = parsePastedValues(pasted);
 		if (values.length === 0) {
 			setPasteNotice("No numbers found in the pasted text.");
 			return;
 		}
-		onChange(
-			value.map((row, index) => ({
-				...row,
-				plannedPercentage: values[index] ?? row.plannedPercentage,
-			})),
-		);
-		setPasteNotice(
-			`Applied ${Math.min(values.length, value.length)} of ${value.length} ${
-				value.length === 1 ? PERIOD_NOUN : PERIOD_NOUN_PLURAL
-			}.`,
-		);
+		setPasteNotice(noticeFor(applyValuesFrom(0, values), 0));
 		setPasted("");
+	}
+
+	/**
+	 * Pasting a column straight into a cell.
+	 *
+	 * The admin doing this has the schedule open in a spreadsheet. The gesture
+	 * they will try first is: copy the column, click the period it starts at,
+	 * Ctrl+V. Making that work is the difference between this screen taking one
+	 * minute and taking twenty. A single-value paste is left to the browser, so
+	 * correcting one cell still behaves normally.
+	 */
+	function handleCellPaste(
+		index: number,
+		event: React.ClipboardEvent<HTMLInputElement>,
+	) {
+		const values = parsePastedValues(event.clipboardData.getData("text"));
+		if (values.length < 2) return;
+		event.preventDefault();
+		setPasteNotice(noticeFor(applyValuesFrom(index, values), index));
 	}
 
 	if (locked) {
 		return (
-			<div className="space-y-3">
-				<p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-					<span className="font-medium">Locked.</span> Progress reports have
+			<div className="space-y-4">
+				<p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm leading-relaxed text-pretty">
+					<span className="font-semibold">Locked.</span> Progress reports have
 					been filed against this baseline, so it is the fixed basis every
 					actual is compared to. It cannot be edited or replaced. Extending the
 					schedule is done with the target completion date above, which is
 					recorded as a revision.
 				</p>
 				<BaselineChart rows={value} />
-				<ul className="grid gap-x-6 gap-y-1 rounded-lg border p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+				<ul className="grid gap-x-8 gap-y-1.5 rounded-lg border p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
 					{value.map((row) => (
 						<li key={row.period} className="flex justify-between gap-4">
 							<span className="text-muted-foreground">
 								{formatPeriod(row.period)}
 							</span>
-							<span className="font-mono tabular-nums">
-								{row.plannedPercentage}%
-							</span>
+							<span className="num">{row.plannedPercentage}%</span>
 						</li>
 					))}
 				</ul>
@@ -217,12 +246,18 @@ export function BaselineEditor({
 		<div className="space-y-4">
 			<BaselineChart rows={value} />
 
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<p className="text-sm text-muted-foreground">
-					{value.length} reporting{" "}
-					{value.length === 1 ? PERIOD_NOUN : PERIOD_NOUN_PLURAL}, pre-filled as
-					a straight line. Edit any {PERIOD_NOUN}; press Enter to move down.
-				</p>
+			<div className="flex flex-wrap items-start justify-between gap-3">
+				<div className="max-w-lg space-y-1">
+					<p className="text-sm leading-normal text-muted-foreground text-pretty">
+						{value.length} reporting{" "}
+						{value.length === 1 ? PERIOD_NOUN : PERIOD_NOUN_PLURAL}, pre-filled
+						as a straight line.
+					</p>
+					<p className="text-xs leading-normal text-muted-foreground text-pretty">
+						Enter or ↓ moves to the next {PERIOD_NOUN}, ↑ moves back. Paste a
+						column from a spreadsheet into any cell to fill from there down.
+					</p>
+				</div>
 				<Button
 					type="button"
 					variant="outline"
@@ -233,6 +268,14 @@ export function BaselineEditor({
 				</Button>
 			</div>
 
+			{/*
+			  One live region for the whole editor, so a paste — by either route —
+			  is announced once rather than twice or not at all.
+			*/}
+			<p role="status" aria-live="polite" className="sr-only">
+				{pasteNotice ?? ""}
+			</p>
+
 			<div className="max-h-96 overflow-y-auto rounded-lg border">
 				<table className="w-full text-sm">
 					<caption className="sr-only">
@@ -242,19 +285,19 @@ export function BaselineEditor({
 						<tr className="border-b text-left">
 							<th
 								scope="col"
-								className="px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+								className="eyebrow px-3 py-2"
 							>
 								Period
 							</th>
 							<th
 								scope="col"
-								className="px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+								className="eyebrow px-3 py-2"
 							>
 								Planned cumulative %
 							</th>
 							<th
 								scope="col"
-								className="px-3 py-2 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
+								className="eyebrow px-3 py-2 text-right"
 							>
 								Change
 							</th>
@@ -286,17 +329,34 @@ export function BaselineEditor({
 											onChange={(event) =>
 												setRow(index, sanitisePercentage(event.target.value))
 											}
+											/*
+											  A 24-row baseline is entered top to bottom in one
+											  sitting, so this column behaves like a spreadsheet
+											  column: Enter and Down move to the next period, Up
+											  moves back, and Enter never submits the form. Focus
+											  selects the existing value so typing replaces it
+											  rather than appending to it — the single biggest
+											  source of "why is it 8.508.50" in a pre-filled grid.
+											*/
+											onFocus={(event) => event.currentTarget.select()}
+											onPaste={(event) => handleCellPaste(index, event)}
 											onKeyDown={(event) => {
-												if (event.key !== "Enter") return;
+												const step =
+													event.key === "Enter" || event.key === "ArrowDown"
+														? 1
+														: event.key === "ArrowUp"
+															? -1
+															: 0;
+												if (step === 0) return;
 												event.preventDefault();
-												inputsRef.current[index + 1]?.focus();
+												inputsRef.current[index + step]?.focus();
 											}}
 											inputMode="decimal"
 											aria-invalid={invalid || undefined}
-											className="h-7 w-24 text-right font-mono tabular-nums"
+											className="num h-8 w-24 text-right"
 										/>
 									</td>
-									<td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-muted-foreground">
+									<td className="num px-3 py-1.5 text-right text-xs text-muted-foreground">
 										{formatDelta(
 											row.plannedPercentage,
 											index === 0 ? null : value[index - 1].plannedPercentage,
@@ -325,13 +385,18 @@ export function BaselineEditor({
 				</table>
 			</div>
 
-			<details className="rounded-lg border px-3 py-2 text-sm">
+			<details className="rounded-lg border px-3.5 py-2.5 text-sm">
 				<summary className="cursor-pointer rounded-sm text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-					Paste a column from a spreadsheet
+					Paste the whole column at once
 				</summary>
-				<div className="mt-3 space-y-2">
-					<label htmlFor={pasteId} className="block text-sm">
-						One value per period, in order. Extra values are ignored.
+				<div className="mt-3 space-y-2.5">
+					<label
+						htmlFor={pasteId}
+						className="block text-sm leading-normal text-pretty"
+					>
+						One value per {PERIOD_NOUN}, in order, starting at the first{" "}
+						{PERIOD_NOUN}. Extra values are ignored. Pasting into a cell in the
+						table above does the same thing from that row down.
 					</label>
 					<Textarea
 						id={pasteId}
@@ -339,14 +404,19 @@ export function BaselineEditor({
 						value={pasted}
 						onChange={(event) => setPasted(event.target.value)}
 						placeholder={"8.5\n17\n25.5"}
-						className="font-mono"
+						className="num"
 					/>
 					<div className="flex items-center gap-3">
-						<Button type="button" variant="outline" size="sm" onClick={applyPaste}>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={applyPaste}
+						>
 							Apply values
 						</Button>
 						{pasteNotice && (
-							<span role="status" className="text-xs text-muted-foreground">
+							<span className="text-xs text-muted-foreground">
 								{pasteNotice}
 							</span>
 						)}
@@ -355,21 +425,33 @@ export function BaselineEditor({
 			</details>
 
 			{firstDecreasing > 0 && (
-				<p role="alert" className="text-sm text-destructive">
-					{formatPeriod(value[firstDecreasing].period)} is lower than{" "}
-					{formatPeriod(value[firstDecreasing - 1].period)}. Cumulative
-					accomplishment cannot go down.
+				<p
+					role="alert"
+					className="flex items-start gap-1.5 text-sm text-destructive text-pretty"
+				>
+					<AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+					<span>
+						{formatPeriod(value[firstDecreasing].period)} is lower than{" "}
+						{formatPeriod(value[firstDecreasing - 1].period)}. Cumulative
+						accomplishment cannot go down — each {PERIOD_NOUN} is the total
+						achieved by its end, not the work done within it.
+					</span>
 				</p>
 			)}
 			{firstDecreasing < 0 && !endsAtHundred && (
-				<p className="text-sm text-muted-foreground">
-					The final period is {last || "empty"}%, not 100%. That is allowed —
-					confirm it matches the contract schedule.
+				<p className="text-sm leading-normal text-muted-foreground text-pretty">
+					The final {PERIOD_NOUN} is{" "}
+					<span className="num">{last || "empty"}%</span>, not 100%. That is
+					allowed — confirm it matches the contract schedule.
 				</p>
 			)}
 			{errors?.length ? (
-				<p role="alert" className="text-sm text-destructive">
-					{errors[0]}
+				<p
+					role="alert"
+					className="flex items-start gap-1.5 text-sm text-destructive text-pretty"
+				>
+					<AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+					<span>{errors[0]}</span>
 				</p>
 			) : null}
 

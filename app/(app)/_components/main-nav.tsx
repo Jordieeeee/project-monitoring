@@ -33,11 +33,11 @@ export function MainNav({ links }: { links: NavLink[] }) {
 						href={link.href}
 						aria-current={isActive ? "page" : undefined}
 						className={cn(
-							"flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors",
+							"flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors duration-(--duration-fast)",
 							"focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 							isActive
 								? "bg-muted font-medium text-foreground"
-								: "text-muted-foreground hover:text-foreground",
+								: "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
 						)}
 					>
 						{link.label}
@@ -45,7 +45,7 @@ export function MainNav({ links }: { links: NavLink[] }) {
 							<>
 								<span
 									aria-hidden="true"
-									className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-status-ongoing px-1.5 text-xs font-medium tabular-nums text-status-ongoing-foreground"
+									className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-status-ongoing px-1.5 text-[0.6875rem] font-semibold text-status-ongoing-foreground"
 								>
 									{count}
 								</span>

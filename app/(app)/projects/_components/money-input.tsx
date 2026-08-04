@@ -39,7 +39,7 @@ export function MoneyInput({
 				autoComplete="off"
 				placeholder="1,250,000.00"
 				aria-invalid={invalid || undefined}
-				className="pl-7 font-mono tabular-nums"
+				className="num pl-7"
 			/>
 		</div>
 	);

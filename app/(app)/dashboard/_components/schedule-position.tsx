@@ -28,20 +28,22 @@ export function SchedulePositionList({
 	className?: string;
 }) {
 	return (
-		<div className={cn("space-y-3", className)}>
+		<div className={cn("space-y-4", className)}>
 			{schedules.map((schedule) => (
-				<div key={schedule.which} className="space-y-1">
+				<div key={schedule.which} className="space-y-1.5">
 					<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 						<span className="text-sm font-medium">
-							{schedule.which === "revised" ? "Revised schedule" : "Original schedule"}
+							{schedule.which === "revised"
+								? "Revised schedule"
+								: "Original schedule"}
 						</span>
-						<span className="font-mono text-xs tabular-nums text-muted-foreground">
+						<span className="num text-xs text-muted-foreground">
 							{formatDate(schedule.startDate)} →{" "}
 							{formatDate(schedule.targetCompletionDate)}
 						</span>
 					</div>
 					<p className="text-sm">
-						<span className="font-mono tabular-nums">
+						<span className="num font-medium">
 							{schedule.elapsedText}
 							{PRIMARY_METRIC.unit}
 						</span>{" "}
@@ -61,13 +63,13 @@ export function SchedulePositionList({
 						)}
 					</p>
 					{schedule.isOverrun && (
-						<p className="text-xs text-status-overdue-foreground">
+						<p className="text-xs font-medium text-status-overdue-foreground">
 							The target completion date has passed.
 						</p>
 					)}
 				</div>
 			))}
-			<p className="text-xs text-muted-foreground text-pretty">
+			<p className="text-xs leading-normal text-muted-foreground text-pretty">
 				Time elapsed, not a planned target. The planned baseline is fixed to the
 				schedule it was drawn against and is never re-cut when dates move.
 			</p>

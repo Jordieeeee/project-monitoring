@@ -1,10 +1,49 @@
-import type { ReactNode } from "react";
+import { AlertCircle } from "lucide-react";
+import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 /**
- * One labelled form control with its server-side error rendered directly
- * beneath it. Errors are strings from the action result, never thrown.
+ * Id of the hint paragraph for a control. Exported so a caller that composes
+ * its own control — the report form's figure-plus-comparison block — can point
+ * `aria-describedby` at the same element this component renders, rather than
+ * inventing a second convention.
+ */
+export function hintId(htmlFor: string): string {
+	return `${htmlFor}-hint`;
+}
+
+export function errorId(htmlFor: string): string {
+	return `${htmlFor}-error`;
+}
+
+/**
+ * The ids a control should be described by, given what this Field is showing.
+ * Returns undefined when there is nothing to describe, so it can go straight
+ * onto `aria-describedby`.
+ */
+export function describedBy(
+	htmlFor: string,
+	options: { hint?: boolean; error?: boolean; extra?: string },
+): string | undefined {
+	const ids = [
+		options.hint ? hintId(htmlFor) : null,
+		options.error ? errorId(htmlFor) : null,
+		options.extra ?? null,
+	].filter(Boolean);
+	return ids.length > 0 ? ids.join(" ") : undefined;
+}
+
+/**
+ * One labelled form control with its hint and its server-side error rendered
+ * directly beneath it. Errors are strings from the action result, never thrown.
+ *
+ * The hint and the error are wired to the control with `aria-describedby`: a
+ * screen reader user has to hear "Required. South Luzon Water will see this
+ * comment" as part of the field, not as loose text somewhere after it. When the
+ * child is a single element this component attaches the ids itself and merges
+ * any `aria-describedby` already on it; a caller composing a more complicated
+ * control uses `describedBy()` above and wires it by hand.
  */
 export function Field({
 	label,
@@ -21,24 +60,53 @@ export function Field({
 	className?: string;
 	children: ReactNode;
 }) {
-	const errorId = `${htmlFor}-error`;
-	const hintId = `${htmlFor}-hint`;
 	const hasError = Boolean(errors?.length);
+	const description = describedBy(htmlFor, {
+		hint: Boolean(hint),
+		error: hasError,
+	});
+
+	// A single element child gets the ids attached for it. Anything else — a
+	// composed control, a fragment — is the caller's responsibility.
+	const only = Children.toArray(children);
+	const first = only[0];
+	const control =
+		description && only.length === 1 && isValidElement(first)
+			? cloneElement(first as React.ReactElement<Record<string, unknown>>, {
+					"aria-describedby": [
+						(first.props as Record<string, unknown>)["aria-describedby"],
+						description,
+					]
+						.filter(Boolean)
+						.join(" "),
+				})
+			: children;
 
 	return (
-		<div className={cn("space-y-1.5", className)}>
-			<label htmlFor={htmlFor} className="block text-sm font-medium">
+		<div className={cn("space-y-2", className)}>
+			<label
+				htmlFor={htmlFor}
+				className="block text-sm leading-none font-medium"
+			>
 				{label}
 			</label>
 			{hint && (
-				<p id={hintId} className="text-xs text-muted-foreground">
+				<p
+					id={hintId(htmlFor)}
+					className="text-xs leading-normal text-muted-foreground text-pretty"
+				>
 					{hint}
 				</p>
 			)}
-			{children}
+			{control}
 			{hasError && (
-				<p id={errorId} role="alert" className="text-sm text-destructive">
-					{errors?.[0]}
+				<p
+					id={errorId(htmlFor)}
+					role="alert"
+					className="flex items-start gap-1.5 text-sm text-destructive"
+				>
+					<AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+					<span className="text-pretty">{errors?.[0]}</span>
 				</p>
 			)}
 		</div>

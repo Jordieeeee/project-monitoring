@@ -1,15 +1,21 @@
 import { AccessNotice } from "@/components/access-notice";
+import { DataTable, RowTh, Td, Th } from "@/components/data-table";
 import {
 	EncodedOnBehalfBadge,
 	ReportStatusBadge,
 } from "@/components/report-status-badge";
+import { StatusPill } from "@/components/status-pill";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDate, formatPeriod } from "@/lib/periods";
 import { PRIMARY_METRIC } from "@/lib/report-fields";
 import { canSubmitReports, getReportInbox } from "@/lib/server/reports/queries";
 
 import { LinkButton } from "../_components/link-button";
-import { PageHeader, PageShell } from "../_components/page-shell";
+import {
+	PageHeader,
+	PageShell,
+	SectionHeading,
+} from "../_components/page-shell";
 import { EmptyState } from "../projects/_components/empty-state";
 import { ReturnedNotice } from "./_components/returned-notice";
 
@@ -106,59 +112,32 @@ export default async function ReportsPage() {
 				</EmptyState>
 			) : (
 				<section aria-labelledby="projects-heading" className="space-y-3">
-					<h2 id="projects-heading" className="text-base font-medium">
-						Your projects
-						{actionable.length > 0 && (
-							<span className="ml-2 text-sm font-normal text-muted-foreground">
-								{actionable.length} waiting for a report
-							</span>
-						)}
-					</h2>
+					<SectionHeading
+						id="projects-heading"
+						title="Your projects"
+						meta={
+							actionable.length > 0
+								? `${actionable.length} waiting for a report`
+								: undefined
+						}
+					/>
 
-					<div className="overflow-x-auto rounded-xl border">
-						<table className="w-full text-sm">
-							<caption className="sr-only">
-								Projects, the period currently due, and the status of its report
-							</caption>
-							<thead>
-								<tr className="border-b bg-muted/40 text-left">
-									<th
-										scope="col"
-										className="px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-									>
-										Project
-									</th>
-									<th
-										scope="col"
-										className="px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-									>
-										Current period
-									</th>
-									<th
-										scope="col"
-										className="px-4 py-2 text-right text-xs font-medium tracking-wide text-muted-foreground uppercase"
-									>
-										Planned
-									</th>
-									<th
-										scope="col"
-										className="px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-									>
-										Status
-									</th>
-									<th
-										scope="col"
-										className="px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-									>
-										Last submitted
-									</th>
-									<th scope="col" className="px-4 py-2">
-										<span className="sr-only">Action</span>
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{rows.map((row) => {
+					<DataTable
+						caption="Projects, the period currently due, and the status of its report"
+						head={
+							<>
+								<Th>Project</Th>
+								<Th>Current period</Th>
+								<Th align="right">Planned</Th>
+								<Th>Status</Th>
+								<Th>Last submitted</Th>
+								<Th>
+									<span className="sr-only">Action</span>
+								</Th>
+							</>
+						}
+					>
+						{rows.map((row) => {
 									const report = row.currentReport;
 									const href = report
 										? report.status === "DRAFT" || report.status === "RETURNED"
@@ -173,74 +152,74 @@ export default async function ReportsPage() {
 												: "View"
 										: "Start report";
 
-									return (
-										<tr key={row.project.id} className="border-b last:border-b-0">
-											<th
-												scope="row"
-												className="max-w-xs px-4 py-3 text-left font-normal"
-											>
-												<span className="font-medium">{row.project.name}</span>
-												<span className="block text-xs text-muted-foreground">
-													{row.project.location}
+								return (
+									<tr
+										key={row.project.id}
+										className="border-b last:border-b-0"
+									>
+										<RowTh>
+											<span className="font-medium text-balance">
+												{row.project.name}
+											</span>
+											<span className="mt-0.5 block text-xs text-muted-foreground">
+												{row.project.location}
+											</span>
+											{row.overduePeriods.length > 0 && (
+												<StatusPill tone="overdue" className="mt-1.5">
+													{row.overduePeriods.length} earlier{" "}
+													{row.overduePeriods.length === 1
+														? "period"
+														: "periods"}{" "}
+													never reported
+												</StatusPill>
+											)}
+										</RowTh>
+										<Td num>
+											{row.currentPeriod
+												? formatPeriod(row.currentPeriod)
+												: "—"}
+										</Td>
+										<Td align="right" num>
+											{row.plannedForCurrentPeriod
+												? `${row.plannedForCurrentPeriod}${PRIMARY_METRIC.unit}`
+												: "—"}
+										</Td>
+										<Td>
+											{report ? (
+												<span className="flex flex-wrap items-center gap-1.5">
+													<ReportStatusBadge status={report.status} />
+													{report.encodedOnBehalf && <EncodedOnBehalfBadge />}
 												</span>
-												{row.overduePeriods.length > 0 && (
-													<span className="mt-1 inline-flex items-center rounded-full bg-status-returned px-2 py-0.5 text-xs font-medium text-status-returned-foreground">
-														{row.overduePeriods.length} earlier{" "}
-														{row.overduePeriods.length === 1
-															? "period"
-															: "periods"}{" "}
-														never reported
-													</span>
-												)}
-											</th>
-											<td className="px-4 py-3 whitespace-nowrap">
-												{row.currentPeriod
-													? formatPeriod(row.currentPeriod)
-													: "—"}
-											</td>
-											<td className="px-4 py-3 text-right font-mono tabular-nums">
-												{row.plannedForCurrentPeriod
-													? `${row.plannedForCurrentPeriod}${PRIMARY_METRIC.unit}`
-													: "—"}
-											</td>
-											<td className="px-4 py-3">
-												{report ? (
-													<span className="flex flex-wrap items-center gap-1.5">
-														<ReportStatusBadge status={report.status} />
-														{report.encodedOnBehalf && <EncodedOnBehalfBadge />}
-													</span>
-												) : (
-													<span className="text-muted-foreground">
-														Not started
-													</span>
-												)}
-											</td>
-											<td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-												{row.lastSubmittedAt
-													? formatDate(row.lastSubmittedAt)
-													: "Never"}
-											</td>
-											<td className="px-4 py-3 text-right">
-												{row.currentPeriod && (
-													<LinkButton
-														href={href}
-														variant={
-															report && report.status !== "RETURNED"
-																? "outline"
-																: "default"
-														}
-														size="sm"
-													>
-														{label}
-													</LinkButton>
-												)}
-											</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
-					</div>
+											) : (
+												<span className="text-muted-foreground">
+													Not started
+												</span>
+											)}
+										</Td>
+										<Td num muted>
+											{row.lastSubmittedAt
+												? formatDate(row.lastSubmittedAt)
+												: "Never"}
+										</Td>
+										<Td align="right">
+											{row.currentPeriod && (
+												<LinkButton
+													href={href}
+													variant={
+														report && report.status !== "RETURNED"
+															? "outline"
+															: "default"
+													}
+													size="sm"
+												>
+													{label}
+												</LinkButton>
+											)}
+										</Td>
+									</tr>
+								);
+							})}
+					</DataTable>
 				</section>
 			)}
 		</PageShell>

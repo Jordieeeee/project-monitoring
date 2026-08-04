@@ -1,8 +1,8 @@
 import type { ReviewActionType, UserRole } from "@prisma/client";
 
+import { StatusPill, type PillTone } from "@/components/status-pill";
 import { REVIEW_ACTION_LABELS, ROLE_LABELS } from "@/lib/constants";
 import { formatDate } from "@/lib/periods";
-import { cn } from "@/lib/utils";
 
 export type ReviewTrailItem = {
 	id: string;
@@ -12,9 +12,9 @@ export type ReviewTrailItem = {
 	actedBy: { name: string; role: UserRole };
 };
 
-const ACTION_CLASSES: Record<ReviewActionType, string> = {
-	APPROVE: "bg-status-completed text-status-completed-foreground",
-	RETURN: "bg-status-returned text-status-returned-foreground",
+const ACTION_TONES: Record<ReviewActionType, PillTone> = {
+	APPROVE: "completed",
+	RETURN: "returned",
 };
 
 /**
@@ -35,25 +35,20 @@ export function ReviewTrail({
 	}
 
 	return (
-		<ol className="space-y-4">
+		<ol className="space-y-5">
 			{entries.map((entry) => (
 				<li key={entry.id} className="border-l-2 border-border pl-4">
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-						<span
-							className={cn(
-								"inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap",
-								ACTION_CLASSES[entry.action],
-							)}
-						>
+						<StatusPill tone={ACTION_TONES[entry.action]}>
 							{REVIEW_ACTION_LABELS[entry.action]}
-						</span>
+						</StatusPill>
 						<span className="text-xs text-muted-foreground">
 							{entry.actedBy.name} ({ROLE_LABELS[entry.actedBy.role]}) ·{" "}
-							{formatDate(entry.actedAt)}
+							<span className="num">{formatDate(entry.actedAt)}</span>
 						</span>
 					</div>
 					{entry.comments && entry.comments.trim() !== "" && (
-						<blockquote className="mt-2 border-l-2 border-border pl-3 text-sm whitespace-pre-line">
+						<blockquote className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-line">
 							{entry.comments}
 						</blockquote>
 					)}

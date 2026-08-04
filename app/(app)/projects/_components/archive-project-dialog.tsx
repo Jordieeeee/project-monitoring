@@ -12,6 +12,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import { FormAlert } from "@/components/form-alert";
 import { archiveProject } from "@/lib/server/projects/actions";
 import { EMPTY_ACTION_STATE } from "@/lib/types/projects";
 
@@ -51,10 +52,10 @@ export function ArchiveProjectDialog({
 					</DialogDescription>
 				</DialogHeader>
 
-				<div className="space-y-3 text-sm">
+				<div className="space-y-4 text-sm">
 					<div>
 						<p className="font-medium">What happens</p>
-						<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+						<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 							<li>The project moves out of the active registry.</li>
 							<li>It can no longer be edited.</li>
 							<li>South Luzon Water stops seeing it and cannot report on it.</li>
@@ -62,7 +63,7 @@ export function ArchiveProjectDialog({
 					</div>
 					<div>
 						<p className="font-medium">What does not happen</p>
-						<ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
+						<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 							<li>Nothing is deleted.</li>
 							<li>
 								The project, its baseline
@@ -76,11 +77,7 @@ export function ArchiveProjectDialog({
 					</div>
 				</div>
 
-				{state.formError && (
-					<p role="alert" className="text-sm text-destructive">
-						{state.formError}
-					</p>
-				)}
+				{state.formError && <FormAlert>{state.formError}</FormAlert>}
 
 				<DialogFooter>
 					<Button

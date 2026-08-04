@@ -18,18 +18,21 @@ export function ReturnedNotice({
 	return (
 		<section
 			aria-labelledby="returned-heading"
-			className={`rounded-xl border border-status-returned-foreground/30 bg-status-returned p-4 text-status-returned-foreground ${className ?? ""}`}
+			className={`rounded-xl border border-status-returned-foreground/25 bg-status-returned p-5 text-status-returned-foreground ${className ?? ""}`}
 		>
-			<h2 id="returned-heading" className="text-sm font-semibold">
+			<h2
+				id="returned-heading"
+				className="text-sm font-semibold tracking-tight"
+			>
 				Returned by TWD for correction
 			</h2>
-			<blockquote className="mt-2 border-l-2 border-current/30 pl-3 text-sm whitespace-pre-line">
+			<blockquote className="mt-3 border-l-2 border-current/30 pl-3.5 text-sm leading-relaxed whitespace-pre-line">
 				{comment.trim() === ""
 					? "No comment was recorded with the return."
 					: comment}
 			</blockquote>
-			<p className="mt-2 text-xs opacity-80">
-				{actedBy} · {formatDate(actedAt)}
+			<p className="mt-3 text-xs opacity-80">
+				{actedBy} · <span className="num">{formatDate(actedAt)}</span>
 			</p>
 		</section>
 	);

@@ -10,7 +10,7 @@ export default function LoadingProjectMonitoring() {
 				<div className="h-4 w-64 animate-pulse rounded bg-muted" />
 			</div>
 
-			<div className="space-y-4 rounded-xl border p-6">
+			<div className="space-y-4 rounded-xl border bg-card p-5">
 				<div className="h-3 w-56 animate-pulse rounded bg-muted" />
 				<div className="h-8 w-72 max-w-full animate-pulse rounded bg-muted" />
 				<div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
@@ -23,9 +23,9 @@ export default function LoadingProjectMonitoring() {
 			<div className="space-y-6 rounded-xl border p-6">
 				<div className="h-5 w-72 animate-pulse rounded bg-muted" />
 				<div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
-				<div className="aspect-[760/290] w-full animate-pulse rounded-xl border bg-muted/40" />
-				<div className="rounded-xl border">
-					<div className="h-10 border-b bg-muted/40" />
+				<div className="aspect-[800/320] w-full animate-pulse rounded-xl border bg-muted/40" />
+				<div className="rounded-xl border bg-card">
+					<div className="h-9 border-b bg-muted/40" />
 					{[0, 1, 2, 3, 4].map((row) => (
 						<div
 							key={row}

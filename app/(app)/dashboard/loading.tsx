@@ -16,13 +16,19 @@ export default function LoadingDashboard() {
 				<div className="h-3 w-56 animate-pulse rounded bg-muted" />
 				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					{[0, 1, 2, 3].map((tile) => (
-						<div key={tile} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
+						<div
+							key={tile}
+							className="h-32 animate-pulse rounded-xl border bg-muted/40"
+						/>
 					))}
 				</div>
 				<div className="h-3 w-52 animate-pulse rounded bg-muted" />
-				<div className="grid gap-3 rounded-xl border border-dashed p-3 sm:grid-cols-2">
-					{[0, 1].map((tile) => (
-						<div key={tile} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
+				<div className="grid gap-3 rounded-xl border border-dashed bg-muted/20 p-3 sm:grid-cols-3">
+					{[0, 1, 2].map((tile) => (
+						<div
+							key={tile}
+							className="h-32 animate-pulse rounded-xl border bg-muted/40"
+						/>
 					))}
 				</div>
 			</div>
@@ -32,8 +38,8 @@ export default function LoadingDashboard() {
 				<div className="h-9 w-64 animate-pulse rounded-lg bg-muted" />
 			</div>
 
-			<div className="rounded-xl border">
-				<div className="h-10 border-b bg-muted/40" />
+			<div className="rounded-xl border bg-card">
+				<div className="h-9 border-b bg-muted/40" />
 				{[0, 1, 2, 3].map((row) => (
 					<div
 						key={row}

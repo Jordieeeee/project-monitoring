@@ -4,12 +4,21 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* =============================================================================
+   DESIGN LANGUAGE — TWD Project Monitoring
+   The full rationale lives in CLAUDE.md §10. This file is the source of truth
+   for the values; that file is the source of truth for when to reach for them.
+   ============================================================================= */
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  /* These MUST point at the next/font variables declared in app/layout.tsx.
+     `--font-sans: var(--font-sans)` is circular and silently drops the family
+     back to the UA default — which is what this project shipped with. */
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-geist-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -56,103 +65,177 @@
   --color-status-returned-foreground: var(--status-returned-foreground);
   --color-status-overdue: var(--status-overdue);
   --color-status-overdue-foreground: var(--status-overdue-foreground);
+
+  /* MOTION. Three curves and four durations, and nothing else. A professional
+     register is crisp and fast: entrances are ease-out so the movement is
+     visible in the first frame, and nothing exceeds 220ms. CLAUDE.md §10. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-press: 140ms;
+  --duration-fast: 120ms;
+  --duration-enter: 180ms;
+  --duration-exit: 120ms;
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
+  /* BASE. Warm-tinted institutional neutrals at hue 80 — the chroma is
+     0.001–0.006, well below a perceptible cast, but enough that the greys read
+     as paper and ink rather than as screen white and screen black.
+     `--card` sits ABOVE `--background` in lightness so a card has presence
+     without needing a shadow: a document laid on a desk. */
+  --background: oklch(0.985 0.002 80);
+  --foreground: oklch(0.16 0.005 80);
+  --card: oklch(0.999 0.001 80);
+  --card-foreground: oklch(0.16 0.005 80);
+  --popover: oklch(0.999 0.001 80);
+  --popover-foreground: oklch(0.16 0.005 80);
+  --primary: oklch(0.215 0.006 80);
+  --primary-foreground: oklch(0.985 0.002 80);
+  --secondary: oklch(0.963 0.003 80);
+  --secondary-foreground: oklch(0.215 0.006 80);
+  --muted: oklch(0.963 0.003 80);
   /* Darkened from the shadcn default (0.556) so secondary text clears WCAG AA
-     on muted surfaces: 5.05:1 on --muted, 5.51:1 on --background. */
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  /* Project status palette. Every pair is >= 6.6:1 against its own surface.
-     Status is always accompanied by its label — never colour alone. */
-  --status-ongoing: oklch(0.96 0.03 240);
-  --status-ongoing-foreground: oklch(0.45 0.13 250);
-  --status-completed: oklch(0.96 0.04 155);
-  --status-completed-foreground: oklch(0.44 0.1 160);
-  --status-archived: oklch(0.96 0 0);
-  --status-archived-foreground: oklch(0.45 0 0);
-  /* Returned to the submitter: needs attention, is not an error. 6.7:1. */
-  --status-returned: oklch(0.96 0.05 85);
-  --status-returned-foreground: oklch(0.45 0.11 70);
-  /* Overdue: a period ended and nothing was submitted. The one state the
-     monitoring dashboard adds — silence outranks being behind, so it gets its
-     own hue rather than borrowing amber. Same lightness pair as the others. */
-  --status-overdue: oklch(0.96 0.04 25);
-  --status-overdue-foreground: oklch(0.45 0.16 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+     on muted surfaces: 5.06:1 on --muted, 5.39:1 on --background, 5.61:1 on
+     --card. Do not revert it. */
+  --muted-foreground: oklch(0.515 0.006 80);
+  --accent: oklch(0.963 0.003 80);
+  --accent-foreground: oklch(0.215 0.006 80);
+  --destructive: oklch(0.55 0.22 27);
+
+  /* STATUS PALETTE.
+     Two rules hold this together and both are load-bearing.
+
+     1. The label ALWAYS renders. Colour is reinforcement, never the only
+        carrier of meaning — see WCAG 1.4.1, and the ~8% of men with red-green
+        colour blindness who use this system unscreened.
+     2. Lightness is staggered by SEVERITY, so the ladder survives greyscale:
+        overdue is the darkest fill and the darkest text, archived the
+        lightest. Printed in black and white, or read by a monochromat, the
+        urgency ordering still comes through. Every pair is >= 5.4:1 against
+        its own fill and >= 5.9:1 as text on --background or --card. */
+  --status-overdue: oklch(0.94 0.045 25); /* 7.95:1 */
+  --status-overdue-foreground: oklch(0.4 0.17 27);
+  --status-returned: oklch(0.95 0.055 85); /* 6.99:1 */
+  --status-returned-foreground: oklch(0.435 0.115 70);
+  --status-ongoing: oklch(0.958 0.032 240); /* 6.17:1 */
+  --status-ongoing-foreground: oklch(0.465 0.135 250);
+  --status-completed: oklch(0.966 0.042 155); /* 5.75:1 */
+  --status-completed-foreground: oklch(0.478 0.105 160);
+  --status-archived: oklch(0.972 0.002 80); /* 5.42:1 */
+  --status-archived-foreground: oklch(0.505 0.005 80);
+
+  --border: oklch(0.912 0.004 80);
+  --input: oklch(0.9 0.004 80);
+  --ring: oklch(0.55 0.02 80);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0.002 80);
+  --sidebar-foreground: oklch(0.16 0.005 80);
+  --sidebar-primary: oklch(0.215 0.006 80);
+  --sidebar-primary-foreground: oklch(0.985 0.002 80);
+  --sidebar-accent: oklch(0.963 0.003 80);
+  --sidebar-accent-foreground: oklch(0.215 0.006 80);
+  --sidebar-border: oklch(0.912 0.004 80);
+  --sidebar-ring: oklch(0.55 0.02 80);
+
+  color-scheme: light;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.155 0.004 80);
+  --foreground: oklch(0.98 0.002 80);
+  --card: oklch(0.202 0.005 80);
+  --card-foreground: oklch(0.98 0.002 80);
+  --popover: oklch(0.202 0.005 80);
+  --popover-foreground: oklch(0.98 0.002 80);
+  --primary: oklch(0.922 0.003 80);
+  --primary-foreground: oklch(0.202 0.005 80);
+  --secondary: oklch(0.268 0.005 80);
+  --secondary-foreground: oklch(0.98 0.002 80);
+  --muted: oklch(0.268 0.005 80);
+  --muted-foreground: oklch(0.715 0.006 80);
+  --accent: oklch(0.268 0.005 80);
+  --accent-foreground: oklch(0.98 0.002 80);
   --destructive: oklch(0.704 0.191 22.216);
-  --status-ongoing: oklch(0.28 0.05 250);
-  --status-ongoing-foreground: oklch(0.85 0.09 250);
-  --status-completed: oklch(0.27 0.05 160);
-  --status-completed-foreground: oklch(0.86 0.1 160);
-  --status-archived: oklch(0.28 0 0);
-  --status-archived-foreground: oklch(0.8 0 0);
-  --status-returned: oklch(0.28 0.05 70);
-  --status-returned-foreground: oklch(0.85 0.1 80);
-  --status-overdue: oklch(0.28 0.06 25);
-  --status-overdue-foreground: oklch(0.85 0.12 25);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+
+  /* Same severity ladder, inverted: on a dark surface the URGENT state is the
+     brightest, so the greyscale ordering still runs overdue -> archived. */
+  --status-overdue: oklch(0.335 0.075 25); /* 8.12:1 */
+  --status-overdue-foreground: oklch(0.895 0.1 25);
+  --status-returned: oklch(0.305 0.06 70); /* 8.64:1 */
+  --status-returned-foreground: oklch(0.855 0.105 80);
+  --status-ongoing: oklch(0.275 0.055 250); /* 8.39:1 */
+  --status-ongoing-foreground: oklch(0.815 0.095 250);
+  --status-completed: oklch(0.248 0.05 160); /* 8.15:1 */
+  --status-completed-foreground: oklch(0.775 0.115 160);
+  --status-archived: oklch(0.225 0.004 80); /* 7.28:1 */
+  --status-archived-foreground: oklch(0.735 0.005 80);
+
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.62 0.01 80);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.202 0.005 80);
+  --sidebar-foreground: oklch(0.98 0.002 80);
+  --sidebar-primary: oklch(0.922 0.003 80);
+  --sidebar-primary-foreground: oklch(0.202 0.005 80);
+  --sidebar-accent: oklch(0.268 0.005 80);
+  --sidebar-accent-foreground: oklch(0.98 0.002 80);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.62 0.01 80);
+
+  color-scheme: dark;
+}
+
+/* =============================================================================
+   UTILITIES
+   Three patterns that were being retyped in a dozen files. Naming them is what
+   makes "the registry table and the review queue feel like the same product"
+   enforceable rather than aspirational.
+   ============================================================================= */
+
+/** Small-caps label above a figure, or a table column header. */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/**
+ * Every number in this product: money, percentages, variances, dates in a
+ * column, period keys. Monospaced and tabular so digits line up down a column
+ * and a figure does not reflow as it changes.
+ */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 1;
+  letter-spacing: -0.01em;
+}
+
+/**
+ * Press feedback. A subtle scale on :active, so a control confirms it heard
+ * the click. transform only — never layout — and the reduced-motion block
+ * below neutralises it.
+ */
+@utility press {
+  transition: transform var(--duration-press) var(--ease-out);
+  &:active {
+    transform: scale(0.98);
+  }
 }
 
 @layer base {
@@ -161,8 +244,30 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
   }
   html {
     @apply font-sans;
+  }
+
+  /*
+    A government register is read, not watched. Reduced motion here means
+    "gentler", not "nothing": colour and opacity still cross-fade, because
+    those transitions aid comprehension, while every transform, movement and
+    looping animation is removed. This is the ONE place reduced motion is
+    handled — no component repeats it.
+  */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-property: opacity, color, background-color, border-color,
+        outline-color, fill, stroke !important;
+      transition-duration: 120ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

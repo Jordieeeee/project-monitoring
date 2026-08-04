@@ -10,30 +10,33 @@ export default function LoadingReviewReport() {
 				<div className="h-5 w-64 max-w-full animate-pulse rounded bg-muted" />
 			</div>
 
-			<div className="space-y-4 rounded-xl border p-6">
+			{/* Verdict headline, then the two figures beneath it. */}
+			<div className="space-y-5 rounded-xl border bg-card p-5">
 				<div className="h-5 w-56 animate-pulse rounded bg-muted" />
-				<div className="grid gap-6 sm:grid-cols-3">
-					{[0, 1, 2].map((figure) => (
+				<div className="h-9 w-72 max-w-full animate-pulse rounded bg-muted" />
+				<div className="grid gap-6 border-t pt-5 sm:grid-cols-2 sm:gap-10">
+					{[0, 1].map((figure) => (
 						<div key={figure} className="space-y-2">
-							<div className="h-3 w-24 animate-pulse rounded bg-muted" />
-							<div className="h-8 w-28 animate-pulse rounded bg-muted" />
+							<div className="h-3 w-28 animate-pulse rounded bg-muted" />
+							<div className="h-10 w-32 animate-pulse rounded bg-muted" />
+							<div className="h-3 w-40 max-w-full animate-pulse rounded bg-muted" />
 						</div>
 					))}
 				</div>
 			</div>
 
 			{[0, 1].map((card) => (
-				<div key={card} className="space-y-4 rounded-xl border p-6">
+				<div key={card} className="space-y-4 rounded-xl border bg-card p-5">
 					<div className="h-5 w-48 animate-pulse rounded bg-muted" />
 					<div className="h-24 w-full animate-pulse rounded bg-muted" />
 				</div>
 			))}
 
-			<div className="space-y-4 rounded-xl border p-6">
+			<div className="space-y-4 rounded-xl border bg-card p-5">
 				<div className="h-5 w-32 animate-pulse rounded bg-muted" />
 				<div className="flex items-center justify-between gap-6 border-t pt-5">
-					<div className="h-9 w-44 animate-pulse rounded-lg bg-muted" />
-					<div className="h-9 w-36 animate-pulse rounded-lg bg-muted" />
+					<div className="h-10 w-44 animate-pulse rounded-lg bg-muted" />
+					<div className="h-10 w-36 animate-pulse rounded-lg bg-muted" />
 				</div>
 			</div>
 

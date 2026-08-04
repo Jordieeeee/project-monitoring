@@ -17,7 +17,18 @@ import { PRIMARY_METRIC } from "@/lib/report-fields";
  *
  * A period with no approved report is a GAP: the actual line stops and starts
  * again. Nothing is interpolated across it, because a figure nobody reported
- * and the General Manager never approved does not exist.
+ * and the General Manager never approved does not exist. Ended periods with no
+ * approved figure get a dotted vertical rule so the gap is a stated absence
+ * rather than a coincidence of the line ending.
+ *
+ * LABELLING. Both series are labelled at their own last point, so reading the
+ * chart never requires a trip to the legend and back. They are also
+ * distinguishable with no colour at all: planned is a thin dashed line, actual
+ * is a heavy solid line carrying a square marker on every reported period.
+ *
+ * NO DRAW-ON ANIMATION, deliberately. A General Manager checking variance
+ * thirty seconds before a board meeting must never wait for a curve to draw
+ * itself.
  *
  * ACCESSIBILITY. This chart is decorative in the strict sense — it carries no
  * value that is not also in the period table directly beneath it. That table is
@@ -27,12 +38,13 @@ import { PRIMARY_METRIC } from "@/lib/report-fields";
  * reader is never walked through hundreds of meaningless path nodes.
  */
 
-const WIDTH = 760;
-const HEIGHT = 290;
-const PAD_LEFT = 48;
-const PAD_RIGHT = 20;
-const PAD_TOP = 26;
-const PAD_BOTTOM = 46;
+const WIDTH = 800;
+const HEIGHT = 320;
+const PAD_LEFT = 52;
+/** Wide enough for the end-of-line series labels to sit inside the frame. */
+const PAD_RIGHT = 104;
+const PAD_TOP = 34;
+const PAD_BOTTOM = 48;
 const PLOT_WIDTH = WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_HEIGHT = HEIGHT - PAD_TOP - PAD_BOTTOM;
 
@@ -78,8 +90,12 @@ function summaryLabel(points: readonly CurvePoint[]): string {
 	return [
 		`Planned versus actual cumulative accomplishment across ${points.length} periods.`,
 		`Approved actual runs from ${first.actual}${PRIMARY_METRIC.unit ?? ""} in ${first.label} to ${last.actual}${PRIMARY_METRIC.unit ?? ""} in ${last.label}.`,
-		last.variance ? `At ${last.label} the project is ${last.variance.text.toLowerCase()}.` : "",
-		gaps ? "Periods without an approved report are left blank rather than joined up." : "",
+		last.variance
+			? `At ${last.label} the project is ${last.variance.text.toLowerCase()}.`
+			: "",
+		gaps
+			? "Periods without an approved report are left blank rather than joined up."
+			: "",
 		overdue.length > 0
 			? `${overdue.length} ended ${overdue.length === 1 ? "period has" : "periods have"} no submission at all.`
 			: "",
@@ -104,11 +120,13 @@ function LegendSwatch({ dashed }: { dashed: boolean }) {
 				x2="28"
 				y2="4"
 				className={dashed ? "stroke-muted-foreground" : "stroke-foreground"}
-				strokeWidth={dashed ? 2 : 2.5}
+				strokeWidth={dashed ? 1.5 : 2.5}
 				strokeDasharray={dashed ? "6 4" : undefined}
 				strokeLinecap="round"
 			/>
-			{!dashed && <rect x="12" y="1" width="6" height="6" className="fill-foreground" />}
+			{!dashed && (
+				<rect x="12" y="1" width="6" height="6" className="fill-foreground" />
+			)}
 		</svg>
 	);
 }
@@ -127,14 +145,25 @@ export function SCurve({
 	const actualSegments = curveSegments(points, "actual");
 	const lastActual = points.filter((point) => point.actual !== null).at(-1);
 	const lastPlanned = points.filter((point) => point.planned !== null).at(-1);
+	const lastActualIndex = points.findLastIndex((point) => point.actual !== null);
+	const lastPlannedIndex = points.findLastIndex(
+		(point) => point.planned !== null,
+	);
 
 	const labelStep = Math.max(1, Math.ceil(count / MAX_X_LABELS));
+
+	/** Ended periods carrying no approved figure — the gaps, stated as gaps. */
+	const gapIndexes = points.flatMap((point, index) =>
+		point.hasEnded && point.actualScaled === null ? [index] : [],
+	);
 
 	/**
 	 * Deadlines as vertical rules, not as extra curves. The planned baseline is
 	 * locked to the schedule it was drawn against (CLAUDE.md §4), so a revised
 	 * completion date moves the finish line, not the curve — two thin markers
-	 * say that without turning the chart into spaghetti.
+	 * say that without turning the chart into spaghetti. The two are told apart
+	 * by dash pattern AND by stacked label rows, so a revision that lands one
+	 * period away from the original does not produce overlapping text.
 	 */
 	const deadlines = [
 		originalTargetCompletionDate
@@ -143,13 +172,19 @@ export function SCurve({
 					label: "Original target",
 					date: originalTargetCompletionDate,
 					period: periodOf(originalTargetCompletionDate),
+					dash: "1 4",
+					row: 1,
 				}
 			: null,
 		{
 			key: "target",
-			label: originalTargetCompletionDate ? "Revised target" : "Target completion",
+			label: originalTargetCompletionDate
+				? "Revised target"
+				: "Target completion",
 			date: targetCompletionDate,
 			period: periodOf(targetCompletionDate),
+			dash: "5 3",
+			row: 0,
 		},
 	]
 		.filter((deadline) => deadline !== null)
@@ -163,25 +198,25 @@ export function SCurve({
 		<figure className="space-y-3">
 			<figcaption className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
 				<span className="flex items-center gap-2">
-					<LegendSwatch dashed />
-					<span className="text-muted-foreground">
-						Planned baseline
-						{lastPlanned && (
-							<span className="ml-1 font-mono tabular-nums">
-								(ends {lastPlanned.planned}
-								{PRIMARY_METRIC.unit})
+					<LegendSwatch dashed={false} />
+					<span className="font-medium">
+						Approved actual
+						{lastActual && (
+							<span className="num ml-1">
+								({lastActual.actual}
+								{PRIMARY_METRIC.unit} at {lastActual.label})
 							</span>
 						)}
 					</span>
 				</span>
 				<span className="flex items-center gap-2">
-					<LegendSwatch dashed={false} />
-					<span className="font-medium">
-						Approved actual
-						{lastActual && (
-							<span className="ml-1 font-mono tabular-nums">
-								({lastActual.actual}
-								{PRIMARY_METRIC.unit} at {lastActual.label})
+					<LegendSwatch dashed />
+					<span className="text-muted-foreground">
+						Planned baseline
+						{lastPlanned && (
+							<span className="num ml-1">
+								(ends {lastPlanned.planned}
+								{PRIMARY_METRIC.unit})
 							</span>
 						)}
 					</span>
@@ -189,7 +224,7 @@ export function SCurve({
 				<span className="flex items-center gap-2 text-muted-foreground">
 					<span
 						aria-hidden="true"
-						className="h-3 w-3 rounded-xs bg-status-overdue ring-1 ring-inset ring-status-overdue-foreground/30"
+						className="h-3 w-3 rounded-xs bg-status-overdue ring-1 ring-inset ring-status-overdue-foreground/40"
 					/>
 					Overdue period — nothing submitted
 				</span>
@@ -206,7 +241,10 @@ export function SCurve({
 					point.state === "OVERDUE" ? (
 						<rect
 							key={`overdue-${point.period}`}
-							x={xFor(index, count) - Math.min(14, PLOT_WIDTH / Math.max(count, 1) / 2)}
+							x={
+								xFor(index, count) -
+								Math.min(14, PLOT_WIDTH / Math.max(count, 1) / 2)
+							}
 							y={PAD_TOP}
 							width={Math.min(28, PLOT_WIDTH / Math.max(count, 1))}
 							height={PLOT_HEIGHT}
@@ -214,6 +252,24 @@ export function SCurve({
 						/>
 					) : null,
 				)}
+
+				{/*
+				  Every ended period with no approved figure, marked. The line
+				  breaking is the evidence; this rule is the statement that
+				  something was supposed to be there.
+				*/}
+				{gapIndexes.map((index) => (
+					<line
+						key={`gap-${points[index].period}`}
+						x1={xFor(index, count)}
+						y1={PAD_TOP}
+						x2={xFor(index, count)}
+						y2={PAD_TOP + PLOT_HEIGHT}
+						className="stroke-muted-foreground/35"
+						strokeWidth="1"
+						strokeDasharray="2 4"
+					/>
+				))}
 
 				{/* Y axis: horizontal rules and their labels. */}
 				{Y_TICKS.map((tick) => {
@@ -225,14 +281,14 @@ export function SCurve({
 								y1={y}
 								x2={WIDTH - PAD_RIGHT}
 								y2={y}
-								className={tick === 0 ? "stroke-border" : "stroke-border/60"}
+								className={tick === 0 ? "stroke-border" : "stroke-border/70"}
 								strokeWidth="1"
 							/>
 							<text
-								x={PAD_LEFT - 8}
+								x={PAD_LEFT - 10}
 								y={y + 4}
 								textAnchor="end"
-								className="fill-muted-foreground font-mono text-[11px]"
+								className="fill-muted-foreground font-mono text-[11px] tabular-nums"
 							>
 								{tick}
 								{PRIMARY_METRIC.unit}
@@ -241,28 +297,30 @@ export function SCurve({
 					);
 				})}
 
-				{/* Deadlines. */}
+				{/* Deadlines, on stacked label rows so two never collide. */}
 				{deadlines.map((deadline) => {
 					const x = xFor(deadline.index, count);
-					const anchor = x > WIDTH - 120 ? "end" : "start";
+					const anchor = x > WIDTH - PAD_RIGHT - 90 ? "end" : "start";
+					const y = PAD_TOP - 10 - deadline.row * 13;
 					return (
 						<g key={deadline.key}>
 							<line
 								x1={x}
-								y1={PAD_TOP - 8}
+								y1={y + 3}
 								x2={x}
 								y2={PAD_TOP + PLOT_HEIGHT}
-								className="stroke-foreground/40"
+								className="stroke-foreground/45"
 								strokeWidth="1"
-								strokeDasharray="2 3"
+								strokeDasharray={deadline.dash}
 							/>
 							<text
-								x={anchor === "end" ? x - 4 : x + 4}
-								y={PAD_TOP - 12}
+								x={anchor === "end" ? x - 5 : x + 5}
+								y={y}
 								textAnchor={anchor}
 								className="fill-muted-foreground text-[11px]"
 							>
 								{deadline.label}
+								<tspan className="font-mono"> · {formatDate(deadline.date)}</tspan>
 							</text>
 						</g>
 					);
@@ -276,14 +334,14 @@ export function SCurve({
 							x={xFor(index, count)}
 							y={PAD_TOP + PLOT_HEIGHT + 18}
 							textAnchor="middle"
-							className="fill-muted-foreground text-[11px]"
+							className="fill-muted-foreground font-mono text-[11px] tabular-nums"
 						>
 							{point.label}
 						</text>
 					) : null,
 				)}
 
-				{/* Planned: dashed, quiet. It is the agreement, not the news. */}
+				{/* Planned: thin, dashed, quiet. It is the agreement, not the news. */}
 				{plannedSegments.map((segment, index) =>
 					segment.length === 1 ? (
 						<circle
@@ -299,7 +357,7 @@ export function SCurve({
 							points={pointsAttr(segment, count)}
 							fill="none"
 							className="stroke-muted-foreground"
-							strokeWidth="2"
+							strokeWidth="1.5"
 							strokeDasharray="6 4"
 							strokeLinejoin="round"
 							strokeLinecap="round"
@@ -314,7 +372,7 @@ export function SCurve({
 						points={pointsAttr(segment, count)}
 						fill="none"
 						className="stroke-foreground"
-						strokeWidth="2.5"
+						strokeWidth="2.75"
 						strokeLinejoin="round"
 						strokeLinecap="round"
 					/>
@@ -332,6 +390,32 @@ export function SCurve({
 					),
 				)}
 
+				{/*
+				  DIRECT LABELS at the end of each series. This is what removes the
+				  legend round-trip: the reader's eye lands on the line and the line
+				  says what it is.
+				*/}
+				{lastPlannedIndex >= 0 &&
+					points[lastPlannedIndex].plannedScaled !== null && (
+						<text
+							x={xFor(lastPlannedIndex, count) + 8}
+							y={yFor(points[lastPlannedIndex].plannedScaled) + 4}
+							className="fill-muted-foreground text-[11px]"
+						>
+							Planned
+						</text>
+					)}
+				{lastActualIndex >= 0 &&
+					points[lastActualIndex].actualScaled !== null && (
+						<text
+							x={xFor(lastActualIndex, count) + 8}
+							y={yFor(points[lastActualIndex].actualScaled) + 4}
+							className="fill-foreground text-[11px] font-semibold"
+						>
+							Actual
+						</text>
+					)}
+
 				{/* Axis frame. */}
 				<line
 					x1={PAD_LEFT}
@@ -343,27 +427,35 @@ export function SCurve({
 				/>
 				<text
 					x={PAD_LEFT}
-					y={HEIGHT - 8}
+					y={HEIGHT - 10}
 					className="fill-muted-foreground text-[11px]"
 				>
 					Reporting period
 				</text>
 				<text
 					x={WIDTH - PAD_RIGHT}
-					y={HEIGHT - 8}
+					y={HEIGHT - 10}
 					textAnchor="end"
 					className="fill-muted-foreground text-[11px]"
 				>
 					Cumulative accomplishment ({PRIMARY_METRIC.unit})
-					{deadlines.length === 2 &&
-						` · target moved to ${formatDate(targetCompletionDate)}`}
 				</text>
 			</svg>
 
-			<p className="text-xs text-muted-foreground">
+			<p className="text-xs leading-normal text-muted-foreground text-pretty">
 				Only approved reports are plotted. Periods with no approved report are
-				left blank — the line is never joined across a figure nobody reported.
-				Every value shown here is listed in the period table below.
+				left blank and marked with a dotted rule — the line is never joined
+				across a figure nobody reported. Every value shown here is listed in the
+				period table below.
+				{deadlines.length === 2 && (
+					<>
+						{" "}
+						The target completion date was revised to{" "}
+						<span className="num">{formatDate(targetCompletionDate)}</span>; the
+						planned baseline is fixed to the schedule it was drawn against and
+						is not re-cut.
+					</>
+				)}
 			</p>
 		</figure>
 	);
@@ -389,8 +481,8 @@ export function SCurvePlaceholder({
 
 	return (
 		<div className="rounded-xl border border-dashed bg-muted/20 px-6 py-14 text-center">
-			<h3 className="text-base font-medium">{title}</h3>
-			<div className="mx-auto mt-2 max-w-lg space-y-2 text-sm text-muted-foreground text-pretty">
+			<h3 className="text-base font-semibold tracking-tight">{title}</h3>
+			<div className="mx-auto mt-2 max-w-lg space-y-2 text-sm leading-relaxed text-muted-foreground text-pretty">
 				{!hasBaseline ? (
 					<p>
 						The curve compares reported accomplishment against the planned

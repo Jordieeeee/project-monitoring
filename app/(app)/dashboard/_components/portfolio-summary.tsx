@@ -36,19 +36,22 @@ function Tile({
 
 	const body = (
 		<>
-			<span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-				{label}
-			</span>
+			<span className="eyebrow block">{label}</span>
+			{/*
+			  The figure, then its meaning. A zero is as informative as a five
+			  here — "0 behind plan" is the sentence the General Manager wants —
+			  so a zero is never dimmed away.
+			*/}
 			<span
 				className={cn(
-					"mt-1 block font-mono text-3xl leading-none font-semibold tabular-nums",
+					"num mt-1.5 block text-4xl leading-none font-semibold",
 					valueTone,
 				)}
 			>
 				{value}
 			</span>
 			{hint && (
-				<span className="mt-1.5 block text-xs text-muted-foreground text-pretty">
+				<span className="mt-2 block text-xs leading-normal text-muted-foreground text-pretty">
 					{hint}
 				</span>
 			)}
@@ -56,9 +59,9 @@ function Tile({
 	);
 
 	const className = cn(
-		"block rounded-xl border bg-card px-4 py-3.5",
+		"block rounded-xl border bg-card px-4 py-4",
 		href &&
-			"transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+			"press transition-colors duration-(--duration-fast) hover:border-foreground/20 hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 	);
 
 	return href ? (
@@ -82,7 +85,7 @@ export function PortfolioSummary({
 			<section aria-labelledby="performance-heading" className="space-y-2">
 				<h2
 					id="performance-heading"
-					className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+					className="eyebrow"
 				>
 					Against plan · from approved reports only
 				</h2>
@@ -115,7 +118,7 @@ export function PortfolioSummary({
 			<section aria-labelledby="process-heading" className="space-y-2">
 				<h2
 					id="process-heading"
-					className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+					className="eyebrow"
 				>
 					Reporting process · not progress figures
 				</h2>
