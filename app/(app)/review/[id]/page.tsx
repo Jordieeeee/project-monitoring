@@ -5,6 +5,7 @@ import {
 	ReportStatusBadge,
 } from "@/components/report-status-badge";
 import { AttachmentList } from "@/components/attachment-list";
+import { SlwAttribution } from "@/components/brand";
 import { MetricDeltaText } from "@/components/metric-delta";
 import { ReviewTrail } from "@/components/review-trail";
 import { StatusPill } from "@/components/status-pill";
@@ -65,6 +66,78 @@ function Figure({
 	);
 }
 
+/**
+ * The organisation whose submission is under review, stated plainly.
+ *
+ * When SLW filed it, SLW's own lockup sits beside the sentence — see the
+ * co-branding rule in `components/brand.tsx`. When a TWD administrator encoded
+ * it on SLW's behalf, the mark is deliberately withheld: the artwork would
+ * assert that SLW filed this, and they did not. That case gets words only, and
+ * the words say exactly what happened.
+ */
+function SubmitterAttribution({
+	name,
+	role,
+	orgName,
+	isSlw,
+	encodedOnBehalf,
+	submittedAt,
+	daysWaiting,
+}: {
+	name: string;
+	role: string;
+	orgName: string;
+	isSlw: boolean;
+	encodedOnBehalf: boolean;
+	submittedAt: Date | null;
+	daysWaiting: number | null;
+}) {
+	const timing = (
+		<>
+			{submittedAt && (
+				<>
+					{" Filed "}
+					<span className="num">{formatDate(submittedAt)}</span>
+					{daysWaiting !== null && daysWaiting > 0 && (
+						<>
+							{", waiting "}
+							{daysWaiting} {daysWaiting === 1 ? "day" : "days"} for a decision
+						</>
+					)}
+					.
+				</>
+			)}
+		</>
+	);
+
+	if (encodedOnBehalf) {
+		return (
+			<div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm leading-relaxed text-pretty">
+				Encoded by <span className="font-medium">{name}</span> ({role},{" "}
+				{orgName}) on South Luzon Water&rsquo;s behalf, because SLW could not
+				file it themselves. The figures are SLW&rsquo;s; the act of entering
+				them is recorded against {name.split(" ")[0]}.{timing}
+			</div>
+		);
+	}
+
+	if (!isSlw) {
+		return (
+			<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
+				Filed by <span className="font-medium text-foreground">{name}</span> (
+				{role}, {orgName}).{timing}
+			</p>
+		);
+	}
+
+	return (
+		<SlwAttribution>
+			Filed by <span className="font-medium">{name}</span>, {role} at{" "}
+			{orgName} — the joint-venture partner carrying out these works.{timing}
+		</SlwAttribution>
+	);
+}
+
 export default async function ReviewReportPage({
 	params,
 }: {
@@ -102,24 +175,24 @@ export default async function ReviewReportPage({
 						Resubmitted after return
 					</StatusPill>
 				)}
-				<span className="text-sm text-muted-foreground text-pretty">
-					Submitted by {report.submittedBy.name} ·{" "}
-					{ROLE_LABELS[report.submittedBy.role]}, {report.submittedBy.org.name}
-					{report.submittedAt && (
-						<>
-							{" · "}
-							<span className="num">{formatDate(report.submittedAt)}</span>
-						</>
-					)}
-					{review.daysWaiting !== null && review.daysWaiting > 0 && (
-						<>
-							{" "}
-							· waiting {review.daysWaiting}{" "}
-							{review.daysWaiting === 1 ? "day" : "days"}
-						</>
-					)}
-				</span>
 			</div>
+
+			{/*
+			  WHO FILED THIS. The General Manager is about to put a decision
+			  against a named organisation, so that organisation is named — with
+			  its own mark, because here SLW is the SUBJECT of the record rather
+			  than a co-owner of the system. This is the one screen where the SLW
+			  artwork earns its place; it never appears in the header.
+			*/}
+			<SubmitterAttribution
+				name={report.submittedBy.name}
+				role={ROLE_LABELS[report.submittedBy.role]}
+				orgName={report.submittedBy.org.name}
+				isSlw={report.submittedBy.org.type === "SLW"}
+				encodedOnBehalf={review.encodedOnBehalf}
+				submittedAt={report.submittedAt}
+				daysWaiting={review.daysWaiting}
+			/>
 
 			{/*
 			  ANSWER FIRST. The General Manager arrives here to decide, often with

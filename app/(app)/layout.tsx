@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
+import { TwdSeal } from "@/components/brand";
 import { getCurrentUser } from "@/lib/auth";
-import { APP_NAME, ROLE_LABELS } from "@/lib/constants";
+import { ROLE_LABELS } from "@/lib/constants";
 import { getReviewQueueCount } from "@/lib/server/review/queries";
 
 import { MainNav, type NavLink } from "./_components/main-nav";
@@ -59,16 +60,30 @@ export default async function AppLayout({
 				Skip to content
 			</a>
 
-			<header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md">
-				<div className="mx-auto flex h-15 max-w-7xl items-center gap-6 px-6 lg:px-8">
-					{/*
-					  The wordmark is the institution, not a button. It stays quiet:
-					  the loudest thing in this header is the count of reports waiting
-					  for a decision.
-					*/}
-					<span className="text-sm font-semibold tracking-tight whitespace-nowrap">
-						{APP_NAME}
-					</span>
+			{/*
+			  THE INSTITUTIONAL BAND. The seal of the District carries the
+			  application; it is the only logo in this header, and South Luzon
+			  Water's mark is deliberately absent from it. SLW is the party this
+			  system monitors, not its co-owner, and two marks side by side at the
+			  same size would say the opposite. The SLW mark appears where SLW is
+			  the subject of the record being read — see `components/brand.tsx`.
+
+			  `header-band` re-scopes the surface tokens for this subtree, so the
+			  nav, the theme toggle and the sign-out button need no special casing.
+			*/}
+			<header className="header-band sticky top-0 z-40 border-b">
+				<div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-6 lg:px-8">
+					<div className="flex items-center gap-3">
+						<TwdSeal size={34} priority />
+						<div className="hidden leading-tight whitespace-nowrap sm:block">
+							<div className="text-sm font-semibold tracking-tight">
+								Tanauan Water District
+							</div>
+							<div className="text-xs text-muted-foreground">
+								Project monitoring
+							</div>
+						</div>
+					</div>
 					<MainNav links={navLinksFor(user.role, reviewCount)} />
 					<div className="ml-auto flex items-center gap-2">
 						<div className="hidden text-right sm:block">
@@ -93,8 +108,8 @@ export default async function AppLayout({
 
 			<footer className="mt-4 border-t py-5">
 				<p className="mx-auto max-w-7xl px-6 text-xs text-muted-foreground lg:px-8">
-					Tanauan Water District · Project monitoring of South Luzon Water CAPEX
-					works
+					Tanauan Water District · Monitoring record of the water infrastructure
+					works carried out by South Luzon Water
 				</p>
 			</footer>
 		</div>

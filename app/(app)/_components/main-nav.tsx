@@ -43,9 +43,17 @@ export function MainNav({ links }: { links: NavLink[] }) {
 						{link.label}
 						{count > 0 && (
 							<>
+								{/*
+								  A COUNT, not a status. It takes the header's own
+								  foreground rather than a status token: on the
+								  institutional band a violet "submitted" pill would
+								  read as a status pinned to the navigation, and the
+								  status vocabulary has to mean one thing everywhere.
+								  White on navy, 16.05:1.
+								*/}
 								<span
 									aria-hidden="true"
-									className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-status-ongoing px-1.5 text-[0.6875rem] font-semibold text-status-ongoing-foreground"
+									className="num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-header-foreground px-1.5 text-[0.6875rem] font-semibold text-header"
 								>
 									{count}
 								</span>

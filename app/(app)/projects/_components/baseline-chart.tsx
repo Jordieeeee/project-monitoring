@@ -61,16 +61,16 @@ export function BaselineChart({
 					y1={HEIGHT / 2}
 					x2={WIDTH}
 					y2={HEIGHT / 2}
-					className="stroke-border"
+					className="stroke-chart-grid"
 					strokeWidth="1"
 					strokeDasharray="4 4"
 					vectorEffect="non-scaling-stroke"
 				/>
-				<polygon points={area} className="fill-foreground/5" />
+				<polygon points={area} className="fill-chart-planned/10" />
 				<polyline
 					points={line}
 					fill="none"
-					className="stroke-foreground/70"
+					className="stroke-chart-planned"
 					strokeWidth="2"
 					strokeLinejoin="round"
 					strokeLinecap="round"

@@ -66,6 +66,35 @@
   --color-status-overdue: var(--status-overdue);
   --color-status-overdue-foreground: var(--status-overdue-foreground);
 
+  /* THE INSTITUTIONAL BLUE SCALE. The client's supplied palette, verbatim, as
+     the one identity layer. Roles are documented in CLAUDE.md §10 — the short
+     version is that these own STRUCTURE (header, primary action, focus, chart
+     ink, selected rows) and never own STATUS. Three of them fail AA with white
+     text at normal size and are therefore never used as a text-bearing fill;
+     see the role table before reaching for one. */
+  --color-brand-900: var(--brand-900);
+  --color-brand-800: var(--brand-800);
+  --color-brand-600: var(--brand-600);
+  --color-brand-500: var(--brand-500);
+  --color-brand-400: var(--brand-400);
+  --color-brand-300: var(--brand-300);
+  --color-brand-200: var(--brand-200);
+
+  /* The header band. Identical in both themes, so it is measured once. */
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-muted: var(--header-muted);
+  --color-header-border: var(--header-border);
+
+  /* Chart ink, theme-aware. The blue that reads on paper is invisible on a
+     dark surface, so the two series are tokens rather than literals. */
+  --color-chart-actual: var(--chart-actual);
+  --color-chart-planned: var(--chart-planned);
+  --color-chart-grid: var(--chart-grid);
+
+  /** The selected/active row tint. A surface only — never carries text alone. */
+  --color-surface-selected: var(--surface-selected);
+
   /* MOTION. Three curves and four durations, and nothing else. A professional
      register is crisp and fast: entrances are ease-out so the movement is
      visible in the first frame, and nothing exceeds 220ms. CLAUDE.md §10. */
@@ -79,29 +108,64 @@
 }
 
 :root {
-  /* BASE. Warm-tinted institutional neutrals at hue 80 — the chroma is
-     0.001–0.006, well below a perceptible cast, but enough that the greys read
-     as paper and ink rather than as screen white and screen black.
+  /* ---------------------------------------------------------------------
+     THE INSTITUTIONAL BLUE SCALE — the client's supplied palette, unaltered.
+     These seven values are fixed; everything else in this file is derived.
+     Their measured contrast and the role each one is allowed to play are in
+     CLAUDE.md §10. Read that table before using one: --brand-600, -500 and
+     -400 CANNOT carry white text at normal size (4.80:1, 3.67:1, 2.81:1) and
+     are restricted to strokes, rules and dark-theme text.
+     --------------------------------------------------------------------- */
+  --brand-900: oklch(0.2275 0.0647 250); /* #001D39 */
+  --brand-800: oklch(0.3716 0.1025 252); /* #0A4174 */
+  --brand-600: oklch(0.5509 0.0813 247); /* #49769F */
+  --brand-500: oklch(0.6119 0.0722 220); /* #4E8EA2 */
+  --brand-400: oklch(0.6819 0.0604 220); /* #6EA2B3 */
+  --brand-300: oklch(0.7702 0.0913 238); /* #7BBDE8 */
+  --brand-200: oklch(0.8677 0.0373 235); /* #BDD8E9 */
+
+  /* THE HEADER BAND. The one saturated surface in the product, and the only
+     place the institution asserts itself. It is the SAME in both themes: the
+     District's seal has one correct backdrop, and a band that does not
+     re-render between themes is a band that is measured once and stays
+     right. White on --brand-900 is 16.05:1. */
+  --header: var(--brand-900);
+  --header-foreground: oklch(0.98 0.004 250);
+  --header-muted: oklch(0.795 0.045 245); /* 9.00:1 on the band */
+  --header-border: oklch(0.34 0.06 250);
+
+  /* BASE. Cool-tinted institutional neutrals at hue 250 — the chroma is
+     0.0015–0.012, below a perceptible cast, but enough that the greys belong
+     to the same family as the blues above rather than reading as a foreign
+     warm paper the navy was dropped onto. A saturated surface is deliberately
+     NOT used as the page: this is a dense table application and #BDD8E9
+     behind a column of figures costs legibility.
      `--card` sits ABOVE `--background` in lightness so a card has presence
      without needing a shadow: a document laid on a desk. */
-  --background: oklch(0.985 0.002 80);
-  --foreground: oklch(0.16 0.005 80);
-  --card: oklch(0.999 0.001 80);
-  --card-foreground: oklch(0.16 0.005 80);
-  --popover: oklch(0.999 0.001 80);
-  --popover-foreground: oklch(0.16 0.005 80);
-  --primary: oklch(0.215 0.006 80);
-  --primary-foreground: oklch(0.985 0.002 80);
-  --secondary: oklch(0.963 0.003 80);
-  --secondary-foreground: oklch(0.215 0.006 80);
-  --muted: oklch(0.963 0.003 80);
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.205 0.042 250); /* 17.15:1 on --background */
+  --card: oklch(0.999 0.0015 250);
+  --card-foreground: oklch(0.205 0.042 250);
+  --popover: oklch(0.999 0.0015 250);
+  --popover-foreground: oklch(0.205 0.042 250);
+
+  /* PRIMARY ACTION. #0A4174 — the one blue in the scale that carries white
+     text comfortably (9.95:1). Buttons, links, active navigation. */
+  --primary: var(--brand-800);
+  --primary-foreground: oklch(0.985 0.003 250);
+  --secondary: oklch(0.958 0.008 250);
+  --secondary-foreground: var(--brand-800);
+  --muted: oklch(0.958 0.008 250);
   /* Darkened from the shadcn default (0.556) so secondary text clears WCAG AA
-     on muted surfaces: 5.06:1 on --muted, 5.39:1 on --background, 5.61:1 on
+     on muted surfaces: 5.19:1 on --muted, 5.61:1 on --background, 5.84:1 on
      --card. Do not revert it. */
-  --muted-foreground: oklch(0.515 0.006 80);
-  --accent: oklch(0.963 0.003 80);
-  --accent-foreground: oklch(0.215 0.006 80);
-  --destructive: oklch(0.55 0.22 27);
+  --muted-foreground: oklch(0.505 0.024 250);
+  --accent: oklch(0.945 0.02 245);
+  --accent-foreground: oklch(0.3 0.09 252);
+  --destructive: oklch(0.505 0.2 27);
+
+  /** Selected / current row. Derived from #BDD8E9, used as a surface only. */
+  --surface-selected: oklch(0.93 0.03 240);
 
   /* STATUS PALETTE.
      Two rules hold this together and both are load-bearing.
@@ -112,86 +176,129 @@
      2. Lightness is staggered by SEVERITY, so the ladder survives greyscale:
         overdue is the darkest fill and the darkest text, archived the
         lightest. Printed in black and white, or read by a monochromat, the
-        urgency ordering still comes through. Every pair is >= 5.4:1 against
-        its own fill and >= 5.9:1 as text on --background or --card. */
+        urgency ordering still comes through. Every pair is >= 5.6:1 against
+        its own fill and >= 6.6:1 as text on --background or --card.
+
+     3. NEW, and the reason this block changed: STATUS IS NEVER BLUE. The blue
+        scale above now owns every structural surface in the product — the
+        header, the primary button, the focus ring, the active nav item, the
+        chart ink. A blue status pill in that company stops reading as a
+        status and starts reading as chrome. "Submitted / with TWD" was
+        oklch(...240), one hue-step from --brand-800, and has been moved to
+        violet 300. Red, amber, violet, green, grey: five hues that are told
+        apart at a glance and stay apart in greyscale. */
   --status-overdue: oklch(0.94 0.045 25); /* 7.95:1 */
   --status-overdue-foreground: oklch(0.4 0.17 27);
   --status-returned: oklch(0.95 0.055 85); /* 6.99:1 */
   --status-returned-foreground: oklch(0.435 0.115 70);
-  --status-ongoing: oklch(0.958 0.032 240); /* 6.17:1 */
-  --status-ongoing-foreground: oklch(0.465 0.135 250);
-  --status-completed: oklch(0.966 0.042 155); /* 5.75:1 */
-  --status-completed-foreground: oklch(0.478 0.105 160);
-  --status-archived: oklch(0.972 0.002 80); /* 5.42:1 */
-  --status-archived-foreground: oklch(0.505 0.005 80);
+  --status-ongoing: oklch(0.962 0.03 300); /* 7.28:1 */
+  --status-ongoing-foreground: oklch(0.445 0.16 300);
+  --status-completed: oklch(0.966 0.042 155); /* 6.36:1 */
+  --status-completed-foreground: oklch(0.455 0.1 160);
+  --status-archived: oklch(0.978 0.004 250); /* 5.62:1 */
+  --status-archived-foreground: oklch(0.5 0.02 250);
 
-  --border: oklch(0.912 0.004 80);
-  --input: oklch(0.9 0.004 80);
-  --ring: oklch(0.55 0.02 80);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* --border is a DECORATIVE hairline: card edges, table row rules, dividers.
+     It is not the boundary of any control, so WCAG 1.4.11's 3:1 does not
+     apply to it and forcing it there would put a grey cage around every table
+     in the product. --input IS a control boundary — for a text field with no
+     fill of its own it is the only thing saying "type here" — so it clears
+     3:1 in both themes (3.92:1 on --card, 3.77:1 on --background). That is a
+     deliberate departure from the shadcn default, which fails. */
+  --border: oklch(0.9 0.012 250);
+  --input: oklch(0.6 0.035 250);
+  --ring: var(--brand-600); /* 4.60:1 on --background */
+
+  /* Chart ink. Actual is the news and takes the strong navy; planned is the
+     agreement it is measured against and takes the mid blue. Both are also
+     distinguished by line weight and dash pattern — see lib note in
+     `s-curve.tsx`; colour here is the third signal, not the first. */
+  --chart-actual: var(--brand-800); /* 10.36:1 on --card */
+  --chart-planned: var(--brand-600); /* 4.78:1 on --card */
+  --chart-grid: oklch(0.9 0.012 250);
+
+  --chart-1: var(--brand-800);
+  --chart-2: var(--brand-600);
+  --chart-3: var(--brand-500);
+  --chart-4: var(--brand-400);
+  --chart-5: var(--brand-300);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.002 80);
-  --sidebar-foreground: oklch(0.16 0.005 80);
-  --sidebar-primary: oklch(0.215 0.006 80);
-  --sidebar-primary-foreground: oklch(0.985 0.002 80);
-  --sidebar-accent: oklch(0.963 0.003 80);
-  --sidebar-accent-foreground: oklch(0.215 0.006 80);
-  --sidebar-border: oklch(0.912 0.004 80);
-  --sidebar-ring: oklch(0.55 0.02 80);
+  --sidebar: oklch(0.985 0.003 250);
+  --sidebar-foreground: oklch(0.205 0.042 250);
+  --sidebar-primary: var(--brand-800);
+  --sidebar-primary-foreground: oklch(0.985 0.003 250);
+  --sidebar-accent: oklch(0.958 0.008 250);
+  --sidebar-accent-foreground: var(--brand-800);
+  --sidebar-border: oklch(0.9 0.012 250);
+  --sidebar-ring: var(--brand-600);
 
   color-scheme: light;
 }
 
 .dark {
-  --background: oklch(0.155 0.004 80);
-  --foreground: oklch(0.98 0.002 80);
-  --card: oklch(0.202 0.005 80);
-  --card-foreground: oklch(0.98 0.002 80);
-  --popover: oklch(0.202 0.005 80);
-  --popover-foreground: oklch(0.98 0.002 80);
-  --primary: oklch(0.922 0.003 80);
-  --primary-foreground: oklch(0.202 0.005 80);
-  --secondary: oklch(0.268 0.005 80);
-  --secondary-foreground: oklch(0.98 0.002 80);
-  --muted: oklch(0.268 0.005 80);
-  --muted-foreground: oklch(0.715 0.006 80);
-  --accent: oklch(0.268 0.005 80);
-  --accent-foreground: oklch(0.98 0.002 80);
-  --destructive: oklch(0.704 0.191 22.216);
+  /* The scale itself does not change — it is the client's identity, not a
+     theme. What changes is which end of it is reachable: --brand-800 is
+     2.02:1 on black and unusable here, so the dark theme's primary action,
+     focus ring and chart ink move up to --brand-300 / --brand-400. The header
+     band alone is inherited unchanged from :root. */
+  --background: oklch(0.168 0.018 250);
+  --foreground: oklch(0.975 0.004 250);
+  --card: oklch(0.212 0.022 250);
+  --card-foreground: oklch(0.975 0.004 250);
+  --popover: oklch(0.212 0.022 250);
+  --popover-foreground: oklch(0.975 0.004 250);
+  --primary: var(--brand-300); /* 9.04:1 with --primary-foreground */
+  --primary-foreground: oklch(0.19 0.04 250);
+  --secondary: oklch(0.278 0.022 250);
+  --secondary-foreground: oklch(0.975 0.004 250);
+  --muted: oklch(0.278 0.022 250);
+  --muted-foreground: oklch(0.735 0.022 250);
+  --accent: oklch(0.31 0.035 245);
+  --accent-foreground: oklch(0.975 0.004 250);
+  --destructive: oklch(0.71 0.175 25);
+
+  --surface-selected: oklch(0.305 0.045 243);
 
   /* Same severity ladder, inverted: on a dark surface the URGENT state is the
-     brightest, so the greyscale ordering still runs overdue -> archived. */
+     brightest, so the greyscale ordering still runs overdue -> archived. And
+     the same rule as in light — "submitted" is violet, not blue, because blue
+     is the chrome here too. */
   --status-overdue: oklch(0.335 0.075 25); /* 8.12:1 */
   --status-overdue-foreground: oklch(0.895 0.1 25);
   --status-returned: oklch(0.305 0.06 70); /* 8.64:1 */
   --status-returned-foreground: oklch(0.855 0.105 80);
-  --status-ongoing: oklch(0.275 0.055 250); /* 8.39:1 */
-  --status-ongoing-foreground: oklch(0.815 0.095 250);
-  --status-completed: oklch(0.248 0.05 160); /* 8.15:1 */
-  --status-completed-foreground: oklch(0.775 0.115 160);
-  --status-archived: oklch(0.225 0.004 80); /* 7.28:1 */
-  --status-archived-foreground: oklch(0.735 0.005 80);
+  --status-ongoing: oklch(0.3 0.055 300); /* 8.28:1 */
+  --status-ongoing-foreground: oklch(0.84 0.09 300);
+  --status-completed: oklch(0.26 0.05 160); /* 8.26:1 */
+  --status-completed-foreground: oklch(0.79 0.11 160);
+  --status-archived: oklch(0.245 0.02 250); /* 6.92:1 */
+  --status-archived-foreground: oklch(0.735 0.022 250);
 
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.62 0.01 80);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.202 0.005 80);
-  --sidebar-foreground: oklch(0.98 0.002 80);
-  --sidebar-primary: oklch(0.922 0.003 80);
-  --sidebar-primary-foreground: oklch(0.202 0.005 80);
-  --sidebar-accent: oklch(0.268 0.005 80);
-  --sidebar-accent-foreground: oklch(0.98 0.002 80);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.62 0.01 80);
+  /* Opaque rather than the previous white-at-12%: a translucent border over a
+     card that itself sits on the page produced two different hairlines for
+     the same token, and neither could be measured without knowing what was
+     behind it. --input again clears 3:1 (3.65:1 on --card). */
+  --border: oklch(0.34 0.025 250);
+  --input: oklch(0.55 0.045 250);
+  --ring: oklch(0.66 0.09 243);
+
+  --chart-actual: var(--brand-300); /* 8.63:1 on --card */
+  --chart-planned: var(--brand-400); /* 6.28:1 on --card */
+  --chart-grid: oklch(0.34 0.025 250);
+
+  --chart-1: var(--brand-300);
+  --chart-2: var(--brand-400);
+  --chart-3: var(--brand-500);
+  --chart-4: var(--brand-600);
+  --chart-5: var(--brand-800);
+  --sidebar: oklch(0.212 0.022 250);
+  --sidebar-foreground: oklch(0.975 0.004 250);
+  --sidebar-primary: var(--brand-300);
+  --sidebar-primary-foreground: oklch(0.19 0.04 250);
+  --sidebar-accent: oklch(0.31 0.035 245);
+  --sidebar-accent-foreground: oklch(0.975 0.004 250);
+  --sidebar-border: oklch(0.34 0.025 250);
+  --sidebar-ring: oklch(0.66 0.09 243);
 
   color-scheme: dark;
 }
@@ -202,6 +309,34 @@
    makes "the registry table and the review queue feel like the same product"
    enforceable rather than aspirational.
    ============================================================================= */
+
+/**
+ * THE HEADER BAND — the one saturated surface in the product.
+ *
+ * Rather than restyling every control that happens to sit on navy, this
+ * re-scopes the surface tokens for its subtree. `bg-muted`, `text-foreground`,
+ * `border` and `focus-visible:ring-ring` already resolve through those
+ * variables, so the existing nav links, the ghost theme toggle and the outline
+ * sign-out button render correctly on the band with no per-component override
+ * and no second copy of their styles to keep in sync.
+ *
+ * The band is identical in light and dark, so these pairs are measured once:
+ * label 16.05:1, secondary label 9.00:1, focus ring 8.33:1, active nav label
+ * on its own fill 11.50:1.
+ */
+@utility header-band {
+  background-color: var(--header);
+  --background: var(--header);
+  --foreground: var(--header-foreground);
+  --muted-foreground: var(--header-muted);
+  --muted: color-mix(in oklch, var(--header-foreground) 14%, transparent);
+  --accent: color-mix(in oklch, var(--header-foreground) 14%, transparent);
+  --accent-foreground: var(--header-foreground);
+  --border: var(--header-border);
+  --input: var(--header-border);
+  --ring: var(--brand-300);
+  color: var(--header-foreground);
+}
 
 /** Small-caps label above a figure, or a table column header. */
 @utility eyebrow {

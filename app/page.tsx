@@ -1,7 +1,7 @@
 import Link from "next/link";
 
+import { TwdSeal } from "@/components/brand";
 import { buttonVariants } from "@/components/ui/button";
-import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,9 +17,15 @@ export default function Home() {
 		<div className="flex flex-1 items-center justify-center px-6 py-16">
 			<main className="w-full max-w-2xl space-y-8">
 				<div className="space-y-3">
-					<p className="eyebrow">Tanauan Water District · Batangas</p>
+					<div className="flex items-center gap-3.5">
+						<TwdSeal size={64} priority />
+						<div className="leading-tight">
+							<div className="eyebrow">Tanauan Water District</div>
+							<div className="text-sm font-medium">Batangas, Philippines</div>
+						</div>
+					</div>
 					<h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance">
-						{APP_NAME}
+						Project Monitoring
 					</h1>
 					<p className="max-w-prose text-base leading-relaxed text-muted-foreground text-pretty">
 						The monitoring record for the water infrastructure works carried out

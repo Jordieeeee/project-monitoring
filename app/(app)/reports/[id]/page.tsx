@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { SlwAttribution } from "@/components/brand";
 import { MetricDeltaText } from "@/components/metric-delta";
 import { ReviewTrail } from "@/components/review-trail";
 import {
@@ -179,9 +180,22 @@ export default async function ReportDetailPage({
 
 			<Card>
 				<CardHeader>
-					<CardTitle>Record</CardTitle>
+					<CardTitle>Who filed this, and when</CardTitle>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="space-y-5">
+					{/*
+					  SLW as the SUBJECT of the record — the one context its mark
+					  belongs in. Withheld when a TWD administrator encoded the report
+					  on SLW's behalf, because the artwork would claim SLW filed it.
+					*/}
+					{report.submittedBy.org.type === "SLW" && !report.encodedOnBehalf && (
+						<SlwAttribution>
+							Filed by{" "}
+							<span className="font-medium">{report.submittedBy.name}</span>,{" "}
+							{ROLE_LABELS[report.submittedBy.role]} at{" "}
+							{report.submittedBy.org.name}.
+						</SlwAttribution>
+					)}
 					<dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
 						<div>
 							<dt className="eyebrow">Filed by</dt>

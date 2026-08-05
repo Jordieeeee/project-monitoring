@@ -55,7 +55,10 @@ export const REPORT_FIELDS: readonly ReportFieldDefinition[] = [
 		control: "decimal",
 		required: true,
 		unit: "%",
-		hint: "Cumulative physical accomplishment at the end of this period.",
+		// "Cumulative" is the single most misread word on this form: it invites
+		// the reader to enter the work done DURING the period. Say which one it
+		// is, in the sentence, rather than trusting the word.
+		hint: "How much of the whole project is finished as at the end of this period — the running total, not the work done during the period alone.",
 		min: 0,
 		max: 100,
 		decimals: 2,
@@ -80,7 +83,7 @@ export const REPORT_FIELDS: readonly ReportFieldDefinition[] = [
 		control: "textarea",
 		required: false,
 		unit: null,
-		hint: "Delays, obstructions, permits, weather. Leave blank if none.",
+		hint: "Anything holding the work back — delays, obstructions, permits, weather. Leave blank if there were none.",
 		rows: 4,
 		maxLength: 4000,
 	},
@@ -90,7 +93,7 @@ export const REPORT_FIELDS: readonly ReportFieldDefinition[] = [
 		control: "textarea",
 		required: false,
 		unit: null,
-		hint: "Anything else TWD should know when reviewing.",
+		hint: "Anything else TWD should know when reviewing this report. Optional.",
 		rows: 3,
 		maxLength: 4000,
 	},

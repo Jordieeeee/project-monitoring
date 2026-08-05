@@ -6,6 +6,7 @@ import {
 } from "@/components/report-status-badge";
 import { StatusPill } from "@/components/status-pill";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { REPORT_STATUS_MEANING } from "@/lib/constants";
 import { formatDate, formatPeriod } from "@/lib/periods";
 import { PRIMARY_METRIC } from "@/lib/report-fields";
 import { canSubmitReports, getReportInbox } from "@/lib/server/reports/queries";
@@ -52,8 +53,8 @@ export default async function ReportsPage() {
 				title="Progress reports"
 				description={
 					isAdmin
-						? `Encoding on behalf of South Luzon Water. Current period: ${formatPeriod(today)}.`
-						: `Report progress on each project. Current period: ${formatPeriod(today)}.`
+						? `Encoding on behalf of South Luzon Water. One report per project per period; ${formatPeriod(today)} is the period now due.`
+						: `File one report per project for each period. ${formatPeriod(today)} is the period now due — start it, save drafts as you go, then submit it to TWD.`
 				}
 				actions={
 					rows.length > 0 ? (
@@ -127,8 +128,8 @@ export default async function ReportsPage() {
 						head={
 							<>
 								<Th>Project</Th>
-								<Th>Current period</Th>
-								<Th align="right">Planned</Th>
+								<Th>Period due now</Th>
+								<Th align="right">Planned by end of period</Th>
 								<Th>Status</Th>
 								<Th>Last submitted</Th>
 								<Th>
@@ -186,14 +187,35 @@ export default async function ReportsPage() {
 										</Td>
 										<Td>
 											{report ? (
-												<span className="flex flex-wrap items-center gap-1.5">
-													<ReportStatusBadge status={report.status} />
-													{report.encodedOnBehalf && <EncodedOnBehalfBadge />}
-												</span>
+												<>
+													<span className="flex flex-wrap items-center gap-1.5">
+														<ReportStatusBadge status={report.status} />
+														{report.encodedOnBehalf && (
+															<EncodedOnBehalfBadge />
+														)}
+													</span>
+													{/*
+													  The meaning was previously carried only by the
+													  pill's `title`, which is a hover — invisible on a
+													  touch screen and to a keyboard user, and never
+													  seen by someone scanning the list. A status has to
+													  explain itself from the screen alone, so it says
+													  what the state means for the reader, in one line,
+													  right under the word.
+													*/}
+													<span className="mt-1 block max-w-56 text-xs leading-snug text-muted-foreground text-pretty">
+														{REPORT_STATUS_MEANING[report.status]}
+													</span>
+												</>
 											) : (
-												<span className="text-muted-foreground">
-													Not started
-												</span>
+												<>
+													<span className="text-muted-foreground">
+														Not started
+													</span>
+													<span className="mt-1 block max-w-56 text-xs leading-snug text-muted-foreground text-pretty">
+														Nothing has been entered for this period yet.
+													</span>
+												</>
 											)}
 										</Td>
 										<Td num muted>

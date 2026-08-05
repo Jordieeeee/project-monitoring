@@ -180,6 +180,20 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   `--font-sans` was self-referential so **Geist never applied**; `Field` rendered hint/error
   ids it never attached to the control; the login page had no `<form>` (Enter did not
   submit) and placeholder-only labels. See §10 for the resulting language.
+- **Branding + palette pass.** No behaviour, authorization, data rule or route changed; all
+  211 unit and 79 integration tests still pass. The client's seven-colour blue palette is
+  now the institutional layer (`--brand-*`, role table in §10), the app header is a navy
+  `--brand-900` band carrying the TWD seal, and `components/brand.tsx` is the one place
+  either logo renders — with the non-equal co-branding rule enforced in code (§10). Status
+  hues were kept semantic and "submitted" was moved **off blue to violet**, because blue now
+  means chrome. Neutrals moved from warm hue 80 to cool hue 250 to match. `--input` was
+  darkened to clear 3:1 as a control boundary; `--border` stays a hairline and §10 says why.
+  Every shipped pair is measured in both themes in §10 and both greyscale severity ladders
+  are monotonic. `--surface-selected` marks the current reporting period in the per-project
+  period table. Plain-language fixes: Supabase auth errors are mapped to sentences that name
+  the fix, report status meanings moved out of a hover-only `title` onto the reports table,
+  and "cumulative accomplishment" and "planned baseline" are explained where they first
+  appear.
 
 ### IN PROGRESS
 - Nothing is half-built in code.
@@ -444,6 +458,58 @@ this product reaches a board, LWUA and public transparency disclosure, so it sho
 closer to a well-set financial statement than to a SaaS dashboard. Match this rather than
 reinventing per module.
 
+**Branding — the two marks and the rule between them.** `components/brand.tsx` is the only
+file that renders either logo. Assets live in `public/brand/`, copied from `assets/logo/`.
+
+*What exists, verified 2026-08-05:* `twd-seal.png` (563×563, PNG with alpha, circular seal)
+and `slw-lockup.png` (750×731, PNG with alpha, stacked symbol over "SOUTH LUZON WATER" over
+a two-line subsidiary tagline). **There is no SVG, and no light/dark, horizontal or
+symbol-only variant of either.** Do not fabricate one — in particular, do not crop the SLW
+symbol out of its lockup.
+
+- 🔴 **TWD owns the application; SLW is the party it monitors. Never co-brand as equals.**
+  The TWD seal carries the app — header band, sign-in, landing page — and appears exactly
+  once per screen. The SLW lockup appears **only where SLW is the subject of the record
+  being read**: the "who filed this" block on `/review/[id]` and on `/reports/[id]`. It is
+  never a second header logo. Two marks at equal size would state a partnership of equals,
+  which misdescribes a government agency and its JV contractor.
+- 🔴 **`SlwAttribution` is withheld when a TWD admin encoded on SLW's behalf.** The artwork
+  would assert that SLW filed the report, and they did not. That case gets words only.
+- Never recolour, stretch, rotate, add effects to, or place a mark on a busy background.
+  Aspect ratio is preserved at every size; clear space is the `p-px` in `CLEAR_SPACE`.
+- Raster constraint: sizes are chosen so intrinsic pixels stay at or above 2×. The seal is
+  used at 34px (header), 52px (sign-in) and 64px (landing) — 8×–17×. **`SlwLockup` must not
+  go below `height={56}`**: the tagline inside the artwork stops being readable, which is
+  why the component's prop is typed `56 | 64 | 72` rather than `number`. Callers with less
+  room than that use the organisation's name as text.
+- `alt` names the organisation on both marks. Both sit only on plain card or on the navy
+  band, and the seal's white keyline holds it against the band in both themes.
+
+**App icon.** The browser-tab and home-screen icon is the TWD seal, via the Next 16 metadata
+file convention (`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/01-metadata/app-icons.md`)
+— Next emits the `<link>` tags, so nothing is declared in `app/layout.tsx`:
+
+| File | Emitted as | Notes |
+|---|---|---|
+| `app/icon.svg` | `rel="icon" type="image/svg+xml" sizes="any"` | Vector, crisp at any DPI. 218 KB — see the caveat below. |
+| `app/favicon.ico` | `rel="icon" sizes="16x16"` | Multi-size (16/32/48 PNG-in-ICO), 13 KB. Carries the tab in browsers that prefer `.ico`, and gives the small sizes explicitly rather than letting the browser downscale a detailed seal. |
+| `app/apple-icon.png` | `rel="apple-touch-icon" sizes="180x180"` | 🔴 **Opaque navy `#001D39` field, not transparent.** iOS composites transparency to black and masks to a rounded square, so the seal is inset with a margin the mask cannot clip. |
+
+🔴 **`public/twd-seal.svg` as originally supplied painted a black square.** It is an
+auto-trace of the PNG (711 paths), and the tracer converted the PNG's transparent corners
+into four opaque `fill="#000000"` paths anchored at the canvas corners — so the mark showed
+a black box on white *and* on the navy band. Those four paths were removed, coordinates
+rounded from 6 decimals to 1, and per-path `opacity="1"`/`stroke="none"` stripped: 448 KB →
+218 KB. The fix was written back to `public/twd-seal.svg` as well as to `app/icon.svg`, so
+the source file is not left as a trap. **If the seal is ever re-traced, check the corners
+first.**
+
+*Caveat worth revisiting:* 218 KB is heavy for a favicon and is the floor for this trace —
+the weight is 711 paths of near-identical blues (`#36367C`, `#363673`, `#333379`…), not
+metadata. A properly drawn vector seal would be a few KB. If that ever arrives, replace
+`app/icon.svg` and `public/twd-seal.svg` and consider switching `components/brand.tsx` off
+the PNG too.
+
 **Layout.** `PageShell` (`app/(app)/_components/page-shell.tsx`) owns page padding and
 rhythm: `px-6 py-8 lg:px-8`, `space-y-6` between sections — that gap is the only vertical
 rhythm a page gets. Widths: `wide` (max-w-7xl) for tables, `medium` (max-w-5xl) for detail
@@ -481,10 +547,47 @@ point at those and never at itself.
 (`₱1,250,000.00`), dates always through `formatDate` (`30 Nov 2026` — never `11/30/26`),
 periods through `formatPeriod` (`Nov 2026`).
 
-**Colour.** Warm-tinted institutional neutrals at hue 80, chroma 0.001–0.006 — paper and ink,
-not screen white and screen black. `--card` sits *above* `--background` in lightness so a card
-has presence without a shadow. There is no decorative colour and no accent beyond
-`--primary`; colour appears only where it means something.
+### Colour
+
+**The institutional blue scale.** The client's supplied palette, unaltered, declared once in
+`:root` as `--brand-*`. These seven values own **structure and identity**; everything else in
+`globals.css` is derived from them or from the neutrals. Three of them cannot carry white
+text at normal size, which is the single most important fact about this palette:
+
+| Token | Hex | vs white | vs black | Role |
+|---|---|---|---|---|
+| `--brand-900` | `#001D39` | 17.01:1 | 1.23:1 | The header band. Nothing else. |
+| `--brand-800` | `#0A4174` | 10.39:1 | 2.02:1 | `--primary` in light: buttons, links, active nav, actual-curve ink. |
+| `--brand-600` | `#49769F` | 4.80:1 | 4.38:1 | `--ring` and planned-curve ink in light. **Strokes and rules only — not a fill under white text.** |
+| `--brand-500` | `#4E8EA2` | 3.67:1 | 5.71:1 | 🔴 Fails AA on white. Chart series 3+ only. Never text on a light surface. |
+| `--brand-400` | `#6EA2B3` | 2.81:1 | 7.48:1 | 🔴 Fails AA on white. Planned-curve ink **in dark theme only**. |
+| `--brand-300` | `#7BBDE8` | 2.04:1 | 10.29:1 | `--primary` and actual-curve ink **in dark theme**; focus ring on the navy band. |
+| `--brand-200` | `#BDD8E9` | 1.48:1 | 14.16:1 | 🔴 Surface only, never text. Source of `--surface-selected`. |
+
+Reach for a semantic token (`--primary`, `--ring`, `--chart-actual`) rather than a
+`--brand-*` directly. The scale is the source; the semantic tokens are the interface, and
+they are what makes the dark theme correct without a second set of decisions.
+
+**The header band** (`--header`, the `header-band` utility) is the one saturated surface in
+the product and the only place the institution asserts itself. It is **identical in light and
+dark**, so it is measured once: label 16.05:1, secondary label 9.00:1, focus ring 8.33:1,
+active nav label on its own fill 11.50:1. `header-band` works by **re-scoping the surface
+tokens for its subtree** (`--background`, `--foreground`, `--muted`, `--border`, `--ring`),
+so the nav, theme toggle and sign-out button render correctly on navy with no per-component
+override. Add a control to the header and it inherits the right treatment for free.
+
+**Neutrals.** Cool-tinted at hue 250, chroma 0.0015–0.012 — below a perceptible cast, but
+enough that the greys belong to the same family as the blues rather than reading as a warm
+paper the navy was dropped onto. (They were hue 80 warm before the branding pass; the blues
+made that pairing look accidental.) `--card` sits *above* `--background` in lightness so a
+card has presence without a shadow. 🔴 **A saturated blue is never a page background** —
+this is a dense table application and `#BDD8E9` behind a column of figures costs legibility.
+
+**`--border` vs `--input`.** `--border` is a decorative hairline: card edges, row rules,
+dividers. It is not a control boundary, so WCAG 1.4.11's 3:1 does not apply and forcing it
+there would put a grey cage around every table. `--input` **is** a control boundary — for a
+text field with no fill of its own it is the only thing saying "type here" — so it clears
+3:1 in both themes. That is a deliberate departure from the shadcn default, which fails.
 
 **Status tokens.** One mapping, in `--status-*` in `app/globals.css`, applied only through
 `StatusPill` (`components/status-pill.tsx`) — which is what `ProjectStatusBadge`,
@@ -492,22 +595,40 @@ has presence without a shadow. There is no decorative colour and no accent beyon
 `overdue` | `returned` | `ongoing` (submitted/pending) | `completed` (approved) | `neutral`
 (draft/archived) | `quiet` (a fact that qualifies a row without being a status).
 
+🔴 **Status is never blue.** The blue scale owns every structural surface in the product, so
+a blue status pill stops reading as a status and starts reading as chrome. "Submitted / with
+TWD" used to be `oklch(… 240)`, one hue-step from `--brand-800`; it is now **violet 300**.
+Five hues — red, amber, violet, green, grey — told apart at a glance and still apart in
+greyscale. Do not reintroduce a blue status.
+
 Lightness is staggered by **severity**, so the ladder survives greyscale — overdue is the
-darkest fill and darkest text in light theme, the brightest in dark. Measured contrast:
+darkest fill and darkest text in light theme, the brightest in dark. Fill luminance is
+strictly monotonic in both themes (verified, not asserted): light 0.799 → 0.856 → 0.880 →
+0.916 → 0.936; dark 0.0347 → 0.0275 → 0.0257 → 0.0188 → 0.0148.
 
 | Pill | Light | Dark |
 |---|---|---|
 | overdue | 7.95:1 | 8.12:1 |
 | returned | 6.99:1 | 8.64:1 |
-| ongoing | 6.17:1 | 8.39:1 |
-| completed | 5.75:1 | 8.15:1 |
-| neutral (archived/draft) | 5.42:1 | 7.28:1 |
+| ongoing (violet) | 7.28:1 | 8.28:1 |
+| completed | 6.36:1 | 8.26:1 |
+| neutral (archived/draft) | 5.62:1 | 6.92:1 |
 
-Other measured pairs — light / dark: `foreground` on `background` 18.59 / 18.45,
-`muted-foreground` on `background` 5.39 / 7.73, on `card` 5.61 / 7.13, on `muted`
-5.06 / 6.00, `destructive` on `card` 5.42 / 6.23, status foregrounds as text on `card`
-6.23–9.80 / 9.29–11.81. Everything clears AA. **If any token changes, re-measure both
-themes** — the script used is straightforward oklch → sRGB → WCAG relative luminance.
+**Every shipped pair, measured — light / dark.** Body text on `background` 17.15 / 17.84, on
+`card` 17.84 / 16.40. `muted-foreground` on `background` 5.61 / 8.18, on `card` 5.84 / 7.52,
+on `muted` 5.19 / 6.26. `primary` as link text on `background` 9.95 / 9.39, on `card`
+10.36 / 8.63; button label on `primary` 9.95 / 9.04. `secondary-foreground` on `secondary`
+9.20 / 13.65. `accent-foreground` on `accent` 11.67 / 12.20. `foreground` on
+`surface-selected` 14.63 / 12.41. `destructive` on `card` 6.50 / 6.34, on `background`
+6.25 / 6.89. `ring` on `background` 4.60 / 6.23, on `card` 4.78 / 5.73. `input` on `card`
+3.92 / 3.65, on `background` 3.77 / 3.97. `chart-actual` on `card` 10.36 / 8.63,
+`chart-planned` on `card` 4.78 / 6.28. Header band as above. Status foregrounds as text on
+`card` 6.89–9.80 / 9.54–11.55.
+
+Everything clears AA — text at 4.5:1, strokes and control boundaries at 3:1. **If any token
+changes, re-measure both themes and re-check the greyscale ladder.** The method is
+straightforward oklch → sRGB → WCAG relative luminance; the ladder check is fill luminance
+monotonic across the five status tones.
 
 🔴 **Never green/red alone for variance direction.** ~8% of men have red-green colour
 blindness and this system's users cannot be pre-screened. Direction is carried by the words

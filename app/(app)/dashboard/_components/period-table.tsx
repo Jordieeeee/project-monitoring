@@ -17,6 +17,17 @@ import { VarianceFigure } from "./variance-figure";
  * in — and its status column says why.
  */
 export function PeriodTable({ points }: { points: CurvePoint[] }) {
+	/*
+	  YOU ARE HERE. A period has ended iff it is before the current one, so the
+	  first period that has not ended is the one being reported on now. In a
+	  schedule twenty-four rows long, that row is the reader's anchor: above it
+	  is record, below it is plan. Derived here for display only — no query and
+	  no rule depends on it — and marked with the selected-surface tint plus the
+	  words "current period", never by colour alone. When the whole schedule is
+	  in the past, nothing is marked.
+	*/
+	const currentIndex = points.findIndex((point) => !point.hasEnded);
+
 	return (
 		<DataTable
 			caption="Planned and approved actual accomplishment for every reporting period of this project, with the variance and the reporting status of each period. This table lists the same figures as the chart above it."
@@ -33,17 +44,24 @@ export function PeriodTable({ points }: { points: CurvePoint[] }) {
 				</>
 			}
 		>
-			{points.map((point) => (
+			{points.map((point, index) => (
 				<tr
 					key={point.period}
 					className={cn(
 						"border-b last:border-b-0",
-						point.state === "OVERDUE" &&
-							"bg-status-overdue/30 shadow-[inset_3px_0_0_0_var(--status-overdue-foreground)]",
+						// Overdue outranks "current": a period that ended with nothing
+						// submitted is the more urgent thing to say about the row.
+						point.state === "OVERDUE"
+							? "bg-status-overdue/30 shadow-[inset_3px_0_0_0_var(--status-overdue-foreground)]"
+							: index === currentIndex &&
+								"bg-surface-selected shadow-[inset_3px_0_0_0_var(--ring)]",
 					)}
 				>
 					<RowTh className="py-2.5 align-middle">
 						<span className="num">{point.label}</span>
+						{index === currentIndex && point.state !== "OVERDUE" && (
+							<span className="ml-2 text-xs font-medium">current period</span>
+						)}
 						{point.outsideSchedule && (
 							<span className="ml-2 text-xs text-muted-foreground">
 								outside schedule

@@ -170,10 +170,18 @@ export function ReportForm({
 						<CardTitle>
 							{context.projectName} · {formatPeriod(context.period)}
 						</CardTitle>
-						<CardDescription>
+						{/*
+						  This form is opened once a month by someone who does not live
+						  in it. "Planned baseline" is a term this system invents, so it
+						  is explained here — where it first appears — rather than in a
+						  help page nobody opens.
+						*/}
+						<CardDescription className="text-pretty">
+							Report where this project stands at the end of{" "}
+							{formatPeriod(context.period)}.{" "}
 							{context.planned
-								? `The planned baseline for this period is ${context.planned}%.`
-								: "This period has no planned figure in the baseline."}
+								? `The planned baseline — the schedule agreed when TWD registered this project — puts this period at ${context.planned}%.`
+								: "This period has no figure in the planned baseline, so there is nothing to measure it against."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-5">

@@ -119,13 +119,13 @@ function LegendSwatch({ dashed }: { dashed: boolean }) {
 				y1="4"
 				x2="28"
 				y2="4"
-				className={dashed ? "stroke-muted-foreground" : "stroke-foreground"}
+				className={dashed ? "stroke-chart-planned" : "stroke-chart-actual"}
 				strokeWidth={dashed ? 1.5 : 2.5}
 				strokeDasharray={dashed ? "6 4" : undefined}
 				strokeLinecap="round"
 			/>
 			{!dashed && (
-				<rect x="12" y="1" width="6" height="6" className="fill-foreground" />
+				<rect x="12" y="1" width="6" height="6" className="fill-chart-actual" />
 			)}
 		</svg>
 	);
@@ -281,7 +281,9 @@ export function SCurve({
 								y1={y}
 								x2={WIDTH - PAD_RIGHT}
 								y2={y}
-								className={tick === 0 ? "stroke-border" : "stroke-border/70"}
+								className={
+									tick === 0 ? "stroke-chart-grid" : "stroke-chart-grid/70"
+								}
 								strokeWidth="1"
 							/>
 							<text
@@ -349,14 +351,14 @@ export function SCurve({
 							cx={xFor(segment[0].index, count)}
 							cy={yFor(segment[0].value)}
 							r="3"
-							className="fill-muted-foreground"
+							className="fill-chart-planned"
 						/>
 					) : (
 						<polyline
 							key={`planned-${index}`}
 							points={pointsAttr(segment, count)}
 							fill="none"
-							className="stroke-muted-foreground"
+							className="stroke-chart-planned"
 							strokeWidth="1.5"
 							strokeDasharray="6 4"
 							strokeLinejoin="round"
@@ -371,7 +373,7 @@ export function SCurve({
 						key={`actual-${index}`}
 						points={pointsAttr(segment, count)}
 						fill="none"
-						className="stroke-foreground"
+						className="stroke-chart-actual"
 						strokeWidth="2.75"
 						strokeLinejoin="round"
 						strokeLinecap="round"
@@ -385,7 +387,7 @@ export function SCurve({
 							y={yFor(point.actualScaled) - 3.5}
 							width="7"
 							height="7"
-							className="fill-foreground"
+							className="fill-chart-actual"
 						/>
 					),
 				)}
@@ -400,7 +402,7 @@ export function SCurve({
 						<text
 							x={xFor(lastPlannedIndex, count) + 8}
 							y={yFor(points[lastPlannedIndex].plannedScaled) + 4}
-							className="fill-muted-foreground text-[11px]"
+							className="fill-chart-planned text-[11px] font-medium"
 						>
 							Planned
 						</text>
@@ -410,7 +412,7 @@ export function SCurve({
 						<text
 							x={xFor(lastActualIndex, count) + 8}
 							y={yFor(points[lastActualIndex].actualScaled) + 4}
-							className="fill-foreground text-[11px] font-semibold"
+							className="fill-chart-actual text-[11px] font-semibold"
 						>
 							Actual
 						</text>
