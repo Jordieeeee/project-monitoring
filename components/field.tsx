@@ -51,6 +51,7 @@ export function Field({
 	hint,
 	errors,
 	className,
+	subgrid = false,
 	children,
 }: {
 	label: string;
@@ -58,6 +59,24 @@ export function Field({
 	hint?: string;
 	errors?: string[];
 	className?: string;
+	/**
+	 * Share the parent grid's rows instead of stacking independently.
+	 *
+	 * Two Fields side by side in a `sm:grid-cols-2` normally each lay
+	 * themselves out, so a column whose hint is absent — or wraps to one line
+	 * where its neighbour wraps to two — puts its control on a different
+	 * baseline and the row reads as misaligned. With `subgrid` the label, hint,
+	 * control and error each occupy a row of the PARENT grid, so they line up
+	 * across columns whatever the copy does.
+	 *
+	 * The parent must declare four rows, e.g.
+	 * `grid sm:grid-cols-2 sm:grid-rows-[auto_auto_auto_auto]`.
+	 *
+	 * The hint and error placeholders render as empty divs when absent: an
+	 * omitted element would collapse the subgrid row mapping and put the
+	 * control back on the wrong row.
+	 */
+	subgrid?: boolean;
 	children: ReactNode;
 }) {
 	const hasError = Boolean(errors?.length);
@@ -81,6 +100,50 @@ export function Field({
 						.join(" "),
 				})
 			: children;
+
+	if (subgrid) {
+		return (
+			<div
+				className={cn(
+					"space-y-2 sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:gap-2 sm:space-y-0",
+					className,
+				)}
+			>
+				<label
+					htmlFor={htmlFor}
+					className="block text-sm leading-none font-medium"
+				>
+					{label}
+				</label>
+				<div>
+					{hint && (
+						<p
+							id={hintId(htmlFor)}
+							className="text-xs leading-normal text-muted-foreground text-pretty"
+						>
+							{hint}
+						</p>
+					)}
+				</div>
+				<div>{control}</div>
+				<div>
+					{hasError && (
+						<p
+							id={errorId(htmlFor)}
+							role="alert"
+							className="flex items-start gap-1.5 text-sm text-destructive"
+						>
+							<AlertCircle
+								aria-hidden="true"
+								className="mt-0.5 size-4 shrink-0"
+							/>
+							<span className="text-pretty">{errors?.[0]}</span>
+						</p>
+					)}
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className={cn("space-y-2", className)}>

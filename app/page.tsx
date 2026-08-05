@@ -1,73 +1,39 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { TwdSeal } from "@/components/brand";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/server";
 
 /**
- * The root route, and the only public page besides `/login`.
+ * The root route is a doorway, not a page.
  *
- * The proxy sends anonymous requests to `/login`, so in practice this is what a
- * signed-in user sees if they trim the URL back to the origin. It states what
- * the system is and points at the two doors — nothing else. Deliberately NOT a
- * redirect: routing behaviour is out of scope for a design pass.
+ * There is no public content in this system — every screen is either the
+ * sign-in form or a record that requires an account — so `/` has nothing of
+ * its own to say. It used to render a small landing page, which only a
+ * SIGNED-IN user ever saw (the proxy already sends anonymous requests to
+ * `/login`), and which duplicated what the sign-in screen now says on its own
+ * institutional panel. Typing the bare origin should simply put you where you
+ * belong.
+ *
+ * Where that is depends on who is asking:
+ *
+ *  - Not signed in  → `/login`. This is the case the proxy already covers; it
+ *    is repeated here so the rule survives any future change to the proxy's
+ *    matcher rather than depending on it.
+ *  - Signed in      → `/dashboard`, NOT `/login`. Showing a sign-in form to
+ *    someone who is already authenticated reads as "your session died" and
+ *    invites them to type credentials they do not need to type.
+ *
+ * No loop is possible: a session whose Supabase user has no `users` row is
+ * bounced from `/dashboard` back to `/login` by `getCurrentUser()`, and
+ * `/login` is outside this route.
+ *
+ * `redirect()` throws, so nothing after it runs and this component never
+ * renders anything.
  */
-export default function Home() {
-	return (
-		<div className="flex flex-1 items-center justify-center px-6 py-16">
-			<main className="w-full max-w-2xl space-y-8">
-				<div className="space-y-3">
-					<div className="flex items-center gap-3.5">
-						<TwdSeal size={64} priority />
-						<div className="leading-tight">
-							<div className="eyebrow">Tanauan Water District</div>
-							<div className="text-sm font-medium">Batangas, Philippines</div>
-						</div>
-					</div>
-					<h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance">
-						Project Monitoring
-					</h1>
-					<p className="max-w-prose text-base leading-relaxed text-muted-foreground text-pretty">
-						The monitoring record for the water infrastructure works carried out
-						by South Luzon Water under its joint venture with the District.
-						South Luzon Water files progress reports here; the General Manager
-						reviews, approves and exports them. Every submission, decision and
-						correction is recorded permanently.
-					</p>
-				</div>
+export default async function Home() {
+	const supabase = await createClient();
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
 
-				<dl className="grid gap-x-8 gap-y-5 border-t pt-6 sm:grid-cols-3">
-					<div>
-						<dt className="eyebrow">Submitted by</dt>
-						<dd className="mt-1 text-sm">South Luzon Water</dd>
-					</div>
-					<div>
-						<dt className="eyebrow">Reviewed by</dt>
-						<dd className="mt-1 text-sm">
-							The District&rsquo;s General Manager
-						</dd>
-					</div>
-					<div>
-						<dt className="eyebrow">Access</dt>
-						<dd className="mt-1 text-sm">By issued account only</dd>
-					</div>
-				</dl>
-
-				<div className="flex flex-wrap items-center gap-3">
-					<Link
-						href="/login"
-						className={cn(buttonVariants({ size: "lg" }))}
-					>
-						Sign in
-					</Link>
-					<Link
-						href="/dashboard"
-						className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-					>
-						Go to monitoring
-					</Link>
-				</div>
-			</main>
-		</div>
-	);
+	redirect(user ? "/dashboard" : "/login");
 }

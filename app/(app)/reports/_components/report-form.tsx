@@ -214,7 +214,18 @@ export function ReportForm({
 										  child of `Field` is a composed block, not a single input.
 										*/
 										<div className="space-y-3">
-											<div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+											{/*
+											  THE COMPARISON SURVIVES THE PHONE. On a wide screen
+											  the entered figure and the planned figure sit side by
+											  side, separated by a rule. At 375px there is no room
+											  for two columns of 20px numerals, so they stack and
+											  the rule becomes a horizontal one — the pairing is
+											  still explicit, still adjacent, still the loudest
+											  thing in the card. The input is `h-12` on touch (48px,
+											  above the 44px floor) and `text-xl`, which is well
+											  over the 16px iOS zoom threshold.
+											*/}
+											<div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:gap-x-8 sm:gap-y-3">
 												<div className="space-y-1.5">
 													<span
 														id={`${field.name}-entered-label`}
@@ -245,7 +256,7 @@ export function ReportForm({
 																	? `${field.name}-comparison`
 																	: undefined,
 															})}
-															className="num h-11 w-28 text-right text-xl font-semibold"
+															className="num h-12 w-32 text-right text-xl font-semibold sm:h-11 sm:w-28"
 														/>
 														{field.unit && (
 															<span className="num text-xl font-semibold text-muted-foreground">
@@ -256,7 +267,7 @@ export function ReportForm({
 												</div>
 
 												{isPrimary && (
-													<div className="space-y-1.5 border-l pl-8">
+													<div className="space-y-1.5 border-t pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-8">
 														<span className="eyebrow block">
 															Planned for this period
 														</span>
@@ -389,7 +400,14 @@ export function ReportForm({
 				  is long enough to scroll: "Save draft" has to be reachable from
 				  wherever they happen to be, not only from the end.
 				*/}
-				<div className="sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-3 border-t bg-background/90 px-6 py-4 backdrop-blur-md lg:-mx-8 lg:px-8">
+				{/*
+				  The gutters here must track PageShell's, which is now
+				  `px-4 sm:px-6 lg:px-8` — a fixed `-mx-6` left a 8px sliver of
+				  page showing down each side of the bar at phone widths.
+				  `pb-safe` keeps "Submit to TWD" clear of the iOS home
+				  indicator, which otherwise sits directly over it.
+				*/}
+				<div className="sticky bottom-0 -mx-4 flex flex-col gap-3 border-t bg-background/90 px-4 py-4 pb-safe backdrop-blur-md sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6 lg:-mx-8 lg:px-8">
 					<p
 						aria-live="polite"
 						className={cn(
@@ -407,8 +425,23 @@ export function ReportForm({
 									? "Draft started and saved. Nothing has been filled in yet, and only your organisation can see it."
 									: "Drafts are private to your organisation until you submit."}
 					</p>
-					<div className="flex items-center gap-2">
-						<LinkButton href={cancelHref} variant="ghost">
+					{/*
+					  🔴 CANCEL LEAVES THE BAR BELOW `sm`. Three controls plus the
+					  32px gutters need about 333px; a 320px device gives 288, and
+					  the overflow clipped "Cancel" off the left edge. Rather than
+					  shrink type or squeeze padding, the least important control
+					  steps out: leaving this screen is already offered by the
+					  "← Progress reports" back link at the top of the page, so
+					  nothing is lost, while "Save draft" and "Submit to TWD" —
+					  the two that change state — get the whole row and stay well
+					  above the 44px touch floor.
+					*/}
+					<div className="flex items-center gap-2 [&>*]:h-11 sm:[&>*]:h-9">
+						<LinkButton
+							href={cancelHref}
+							variant="ghost"
+							className="hidden shrink-0 sm:inline-flex"
+						>
 							Cancel
 						</LinkButton>
 						<Button
@@ -416,12 +449,18 @@ export function ReportForm({
 							variant="outline"
 							disabled={pending}
 							onClick={() => submitWith("draft")}
+							className="flex-1 sm:flex-none"
 						>
 							{pending ? "Saving…" : "Save draft"}
 						</Button>
 						<Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
 							<DialogTrigger
-								render={<Button disabled={pending || !readyToSubmit} />}
+								render={
+									<Button
+										disabled={pending || !readyToSubmit}
+										className="min-w-0 flex-1 sm:flex-none"
+									/>
+								}
 							>
 								{isResubmission ? "Resubmit to TWD" : "Submit to TWD"}
 							</DialogTrigger>

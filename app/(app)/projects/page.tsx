@@ -1,6 +1,13 @@
 import Link from "next/link";
 
-import { DataTable, RowTh, Td, Th } from "@/components/data-table";
+import {
+	DataTable,
+	RecordCard,
+	RecordCardList,
+	RowTh,
+	Td,
+	Th,
+} from "@/components/data-table";
 import { formatPeso } from "@/lib/money";
 import { formatDate } from "@/lib/periods";
 import {
@@ -96,6 +103,57 @@ export default async function ProjectsPage({
 					</p>
 				</EmptyState>
 			) : (
+				<>
+				{/* Registry on a phone. Same records, same order, same status pill. */}
+				<RecordCardList label="Every water infrastructure project monitored by Tanauan Water District">
+					{projects.map((project) => (
+						<RecordCard
+							key={project.id}
+							title={
+								<Link
+									href={`/projects/${project.id}`}
+									className="rounded-sm underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+								>
+									{project.name}
+								</Link>
+							}
+							subtitle={project.location}
+							badges={<ProjectStatusBadge status={project.status} />}
+							fields={[
+								{
+									label: "Contract budget",
+									wide: true,
+									value: (
+										<span className="num font-medium">
+											{formatPeso(project.budget)}
+										</span>
+									),
+								},
+								{ label: "Contractor", value: project.contractor },
+								{
+									label: "Target completion",
+									value: (
+										<span className="num">
+											{formatDate(project.targetCompletionDate)}
+										</span>
+									),
+								},
+							]}
+							note={
+								project.originalTargetCompletionDate ? (
+									<>
+										Target completion revised from{" "}
+										<span className="num">
+											{formatDate(project.originalTargetCompletionDate)}
+										</span>
+										.
+									</>
+								) : undefined
+							}
+						/>
+					))}
+				</RecordCardList>
+
 				<DataTable
 					caption="Every water infrastructure project monitored by Tanauan Water District, with its contractor, contract budget, target completion date and lifecycle status."
 					head={
@@ -145,6 +203,7 @@ export default async function ProjectsPage({
 						</tr>
 					))}
 				</DataTable>
+				</>
 			)}
 		</PageShell>
 	);

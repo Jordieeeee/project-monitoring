@@ -230,9 +230,34 @@ export function SCurve({
 				</span>
 			</figcaption>
 
+			{/*
+			  RESPONSIVE STRATEGY: SCROLL, DO NOT SHRINK.
+
+			  An SVG scaled to 375px renders its 11px axis labels at about 5px —
+			  the period keys, the tick values and the two series labels all become
+			  an unreadable smear, which is worse than not drawing the chart at
+			  all. So below `sm` the figure keeps its drawn width and scrolls
+			  sideways inside its own container: the type stays at its designed
+			  size and the reader swipes along the time axis, which is the axis
+			  they actually want to travel.
+
+			  This is the one horizontal scroller in the product, and it is
+			  legitimate precisely because the thing being scrolled is a
+			  continuous axis rather than a set of columns — nothing is hidden,
+			  the same curve simply continues. The scroll container is keyboard
+			  focusable so it can be panned without a pointer, and the period
+			  table underneath carries every figure for anyone who would rather
+			  not scroll at all.
+			*/}
+			<div
+				tabIndex={0}
+				role="group"
+				aria-label="Scrollable chart. The same figures are listed in the period table below."
+				className="-mx-4 overflow-x-auto px-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:mx-0 sm:overflow-visible sm:px-0"
+			>
 			<svg
 				viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-				className="w-full rounded-xl border bg-card"
+				className="w-full min-w-[36rem] rounded-xl border bg-card sm:min-w-0"
 				role="img"
 				aria-label={summaryLabel(points)}
 			>
@@ -443,6 +468,12 @@ export function SCurve({
 					Cumulative accomplishment ({PRIMARY_METRIC.unit})
 				</text>
 			</svg>
+			</div>
+
+			<p className="text-xs leading-normal text-muted-foreground text-pretty sm:hidden">
+				Swipe the chart sideways to follow the whole schedule, or read the same
+				figures in the table below.
+			</p>
 
 			<p className="text-xs leading-normal text-muted-foreground text-pretty">
 				Only approved reports are plotted. Periods with no approved report are

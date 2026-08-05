@@ -194,6 +194,15 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   the fix, report status meanings moved out of a hover-only `title` onto the reports table,
   and "cumulative accomplishment" and "planned baseline" are explained where they first
   appear.
+- **Responsive pass + login design.** No behaviour, authorization, data rule or route
+  changed; 211 unit and 79 integration tests still pass. Every screen now works 320px up —
+  strategy, breakpoint meanings and the per-screen decisions are in §10 under *Responsive*,
+  which **supersedes** the old "mobile is not a target" rule. New: `RecordCard` /
+  `RecordCardList` (the mobile half of every table), `MobileNav`, `pb-safe`/`px-safe`
+  utilities, `viewport` export. Login rebuilt as a split institutional layout. 🔴 Fixed a
+  real security regression from the branding pass: sign-in errors distinguished "email not
+  confirmed" from a bad password, which allowed account enumeration — all credential
+  failures now return one sentence.
 
 ### IN PROGRESS
 - Nothing is half-built in code.
@@ -214,9 +223,16 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 - Export (report generation) — no export code, no chosen format. When it lands it must read
   its figures from `lib/server/dashboard/queries.ts`, not recompute them.
 - ~~Landing page: `app/page.tsx` and `app/layout.tsx` metadata are still create-next-app
-  defaults.~~ Both replaced in the UI/UX pass. Note `app/page.tsx` is only reachable by a
+  defaults.~~ Both replaced in the UI/UX pass. ~~Note `app/page.tsx` is only reachable by a
   signed-in user trimming the URL — the proxy sends anonymous requests to `/login` — and it
-  is deliberately not a redirect, since routing was out of scope for a design pass.
+  is deliberately not a redirect, since routing was out of scope for a design pass.~~
+  **`app/page.tsx` is now a redirect, not a page**: `/` sends a signed-in caller to
+  `/dashboard` and everyone else to `/login`. There is no public content in this system, so
+  the root has nothing of its own to say, and the landing copy it used to render duplicated
+  the sign-in screen's institutional panel. A signed-in caller is deliberately NOT sent to
+  `/login` — showing a sign-in form to someone already authenticated reads as a dead
+  session. The anonymous case is also covered by the proxy; it is repeated in the page so
+  the rule survives a change to the proxy's matcher.
 - Password reset, `/auth` callback route (the proxy already exempts `/auth`).
 - No `TWD_VIEWER` account, so that role's screens are untested by hand.
 
@@ -664,11 +680,16 @@ cycles System → Light → Dark and follows the OS when set to System. `color-s
 alongside `.dark` so native controls and scrollbars follow.
 
 **States.** Empty states explain the concept and offer the primary action, and distinguish
-"nothing exists yet" from "nothing matches this filter". Loading states are skeletons that
-mirror the final layout (`loading.tsx` per route), never spinners — **when a control height or
-table metric changes, update the matching skeleton in the same edit**. Field-level validation
-renders under the offending control via `Field`; whole-form failures use `FormAlert`
-(`components/form-alert.tsx`); only authorization failures throw.
+"nothing exists yet" from "nothing matches this filter". ~~Loading states are skeletons that
+mirror the final layout (`loading.tsx` per route), never spinners — when a control height or
+table metric changes, update the matching skeleton in the same edit.~~ **Superseded: every
+`loading.tsx` in the app now renders `BrandedLoader` — one treatment on every route and for
+every role.** See *Loading* below for the rule and the trade that was accepted. A consequence
+worth knowing: skeletons no longer need updating when a control height or table metric
+changes, which removes a standing maintenance obligation but also removes the layout
+stability they bought. Field-level validation renders under the offending control via
+`Field`; whole-form failures use `FormAlert` (`components/form-alert.tsx`); only
+authorization failures throw.
 
 **Tables.** Hand-built data tables go through `DataTable` / `Th` / `Td` / `RowTh`
 (`components/data-table.tsx`) — one wrapper, one header treatment, one row height, `<th
@@ -683,8 +704,176 @@ child; a composed control uses the exported `describedBy()` so there is one conv
 Light-theme `--muted-foreground` is darkened from the shadcn default to clear AA on muted
 surfaces — do not revert it.
 
-**Responsive.** 1280px and above is the design target; layouts degrade to one column on
-tablet. Mobile is not a target for admin screens.
+### Responsive
+
+⚠️ **This supersedes the previous rule ("1280px and above is the design target; mobile is not
+a target for admin screens"). Every screen must now work on every device, 320px up.** But
+"works on mobile" is not "the desktop layout, squeezed" — a data-dense screen gets a
+deliberate small-screen design.
+
+**Breakpoints are Tailwind's defaults, unchanged.** No custom screens, no media-query soup.
+What each one means here:
+
+| Token | Width | What changes |
+|---|---|---|
+| *(base)* | 320–639 | The phone. One column. Tables are card lists. Page gutter 16px. |
+| `sm` | ≥ 640 | Large phone / phone landscape. Side-by-side figure pairs return; page gutter 24px; the S-curve stops scrolling. |
+| `md` | ≥ 768 | **Tablet — the table breakpoint.** `DataTable` appears, `RecordCardList` disappears, the desktop nav replaces the hamburger, the baseline grid returns. |
+| `lg` | ≥ 1024 | Laptop. Page gutter 32px; login splits into two panels; the header shows the signed-in identity block. |
+| `xl` | ≥ 1280 | The density the tables were designed at. |
+
+**Mobile-first, always.** The un-prefixed class is the phone; breakpoint prefixes only ever
+add. A `md:hidden` that undoes a desktop-first rule is a bug in this codebase.
+
+**The table contract.** Below `md` every data table becomes a list of `RecordCard`
+(`components/data-table.tsx`); at `md` and above the `DataTable` renders. **A screen that
+renders one must render the other** — they are two shapes of the same records, and
+`DataTable` is `hidden md:block` while `RecordCardList` is `md:hidden`, so exactly one is
+visible at any width. Applied to the portfolio, the review queue (both halves), the reports
+inbox, the project registry and the period table, so they stay one product.
+
+🔴 **Not horizontal scroll, and not priority columns.** Both hide the last columns, and in
+this product the last columns — variance, reporting state, status — are the answer the
+reader came for. The one legitimate horizontal scroller is the S-curve, because what scrolls
+there is a continuous time axis rather than a set of columns.
+
+**Per-screen strategy.**
+
+- **Shell** — `MobileNav` (`app/(app)/_components/mobile-nav.tsx`) below `md`: a disclosure,
+  not a modal, so there is no focus trap or scroll lock to get wrong. 🔴 The review count
+  rides on the closed hamburger and in its accessible name, because a report awaiting the
+  GM must never be invisible at any width. The signed-in name, role and org move into the
+  panel rather than being dropped.
+- **S-curve** — scrolls, does not shrink. Scaled to 375px its 11px labels render at ~5px.
+  Below `sm` it keeps its drawn width inside a focusable `overflow-x-auto`; the period table
+  beneath is the full text alternative.
+- **Submission form** — one column throughout. The planned-vs-entered comparison stacks with
+  a horizontal rule instead of a vertical one and stays the loudest thing on the screen.
+  Input is 48px tall and `text-xl`. The action bar's gutters track `PageShell`'s and it
+  carries `pb-safe`. 🔴 Below `sm` "Cancel" leaves the bar — three controls need ~333px and a
+  320px device has 288 — leaving Save draft and Submit to TWD the full row; the back link at
+  the top of the page is the escape.
+- **Baseline editor** — 🔴 **the honest one.** Below `md` the grid becomes one stacked block
+  per period, full-width 48px input, fill-down intact. It *works* on a phone. It is not
+  *good* on a phone and the screen says so in a visible note: a phone cannot show the curve
+  and the figure being typed at once, and the paste-a-column path — the thing that turns
+  twenty minutes into one — has no phone equivalent. Admins are a desktop audience a few
+  times a year; that is the right trade, stated rather than hidden.
+- **Review decision** — stacked at 375px with **40px of dead space** between Return and
+  Approve (up from the desktop 24px) and full-width 48px triggers. One of the two outcomes
+  is irreversible and the GM is deciding one-handed. The confirmation dialogs are unchanged.
+- **Attachments** — `accept` already includes `image/jpeg|png|webp`, so a phone's picker
+  offers Take Photo alongside the file browser. `capture` is deliberately **not** set: it
+  would force the camera and remove the file-picker option.
+
+**Mobile fundamentals.** `viewport-fit=cover` in `app/layout.tsx` (and no `maximumScale` —
+capping zoom fails WCAG 1.4.4). `pb-safe` / `px-safe` utilities for anything pinned to an
+edge. Touch targets ≥ 44px. Inputs are `text-base` below `md`, which is what stops iOS
+Safari zooming on focus — **do not drop `Input` to `text-sm` at the base breakpoint.**
+Tailwind already wraps `hover:` in `@media (hover: hover)`, so hover is never the only
+affordance. `min-h-dvh` rather than `min-h-screen` on full-height layouts.
+
+### Login page
+
+Split at `lg`, stacked below it. Left: the institution on the same `header-band` navy the
+signed-in header uses, so the first screen and every screen after it are one system. Right:
+the form on plain paper — legibility of the fields beats visual interest, so the identity
+panel never sits behind the inputs. Below `lg` the navy becomes a compact strip *above* the
+form; it never disappears, because an auditor on a phone still has to know whose system this
+is before typing. No photography, no gradient, no feature list. One entrance animation
+(`animate-in fade-in slide-in-from-bottom-2`, 180ms, `ease-out`) on the form column only.
+
+**Sign out asks first.** `SignOutButton` opens the same confirmation dialog used for
+archiving a project, approving/returning a report and removing an attachment — one
+primitive, one shape, safe option on the left worded as an action ("Stay signed in") rather
+than a dismissal. It is not ceremony: the control sits inches from the nav on every screen
+and inside the mobile nav panel, and an SLW submitter is usually part-way through the one
+report they file each month, held in React state until "Save draft" is pressed. The dialog
+names that specific loss and reassures about what is *not* lost. Both buttons render inside
+the `<form>` so `useFormStatus` governs both — the cancel button disables itself while the
+sign-out is in flight rather than offering an escape that no longer exists.
+
+**Footer.** `app/(app)/_components/app-footer.tsx`. A footer here is for ATTRIBUTION, not
+navigation — the header already navigates, and there is no public content to link to, so
+there are no links at all (an outbound link from a government record system is also a
+referrer leak). Three bands: seal + institution + what the system holds; a definition list
+of the product's three actual rules (who files, who decides, what makes a figure official);
+then a hairline with the ownership and attributability statement. It should read like the
+foot of a printed statement — someone printing a screen for a board folder needs the
+institution on the page.
+
+**Loading — one treatment, every route, every role.** All ten `loading.tsx` files render
+`components/branded-loader.tsx`: the eight route skeletons were replaced, plus
+`app/(app)/loading.tsx` for the forms and `app/loading.tsx` for the pre-shell hop through
+`/` and `/login`. 🔴 This was a deliberate trade and the losing side should be stated: a
+skeleton conveys the shape of what is coming and holds the layout still, which a centred
+indicator cannot. It was made for consistency — a user never has to work out whether a
+half-drawn screen is loading or broken — and the skeletons are recoverable from git if that
+proves wrong in use. **Do not reintroduce a skeleton on one route alone**; the value here is
+that every route matches. Labels are route-specific ("Loading the review queue…") while the
+visual is identical. `loading.tsx` is a route boundary resolved before any query runs and
+before `getCurrentUser()`, so ADMIN, GM, SLW_SUBMITTER and TWD_VIEWER all get the same
+thing on the same routes — there is no per-role loading state and none should be added. The District's seal sits centred and **static**; a single ring
+sweeps around it at 1.1s linear, `transform` only. This is the one looping animation in the
+product and it earns it: an indicator that does not move cannot be told apart from a frozen
+page. The seal never rotates — it carries the District's name, and a spinning government
+seal is undignified as well as unreadable. The ring has a visible static gap so it still
+reads as a progress ring once `prefers-reduced-motion` neutralises the sweep.
+
+### Register / edit project
+
+**Location is a searchable list, not free text** (`_components/location-select.tsx`, Base UI
+Combobox, `filter={null}` because `matchesBarangay` does the filtering — Base UI's own
+matcher is contiguous and drops multi-term hits like "pob 3"). The 48 barangays live in
+`lib/tanauan.ts`; matching folds accents and is order-independent. 🔴 A stored value not in
+the list — the registry already holds "Brgy.Ople, Tanauan City Batangas" and "Brgy. Bsu" —
+is kept as a labelled legacy option and posted back unchanged, so opening an old project
+never silently rewrites its location. The posted field is still a plain string under
+`location`; `lib/server/projects/schema.ts` is untouched.
+
+**Dates use a hand-built calendar** (`_components/date-field.tsx` + `lib/calendar.ts`),
+because `<input type="date">` delegates its picker to the OS and cannot show *why* a day is
+unselectable. No new dependency: grid maths is ours, the popup is Base UI's Popover — the
+same call made for the S-curve.
+
+🔴 **`lib/calendar.ts` works in "YYYY-MM-DD" strings and never in `Date`.** The rest of the
+product stores UTC midnight, and `new Date().toISOString().slice(0,10)` — which is what
+`toDateInputValue` does, correctly, for the UTC dates it is given — returns **yesterday** for
+a user in Manila before 08:00. `todayIso()` reads the local wall clock instead. "Today" is
+also resolved on the *client* after mount, never during render, because the deploy runtime is
+UTC; a server-rendered today would be wrong by a day for every Philippine user.
+
+🔴 **The past-date floor is a UI affordance, not a data rule.** It is deliberately not
+enforced in the schema: the registry holds projects starting in 2005 and an admin must be
+able to open and re-save them. `DateField` therefore relaxes its floor to whatever value the
+field already holds — verified: on a 2005 project, 14 Jul 2005 is selectable and 13 Jul is
+not. **If TWD ever needs to register a project that started last month, remove `minIso` from
+the start-date field** — that one prop is the whole rule.
+
+**Field alignment.** `Field` takes a `subgrid` prop: two Fields side by side each laid
+themselves out, so a column without a hint put its control on a different baseline from its
+neighbour. With `subgrid` both share the parent's row track (`grid-rows-subgrid`), so labels,
+controls and errors line up whatever the copy does. The parent must declare four rows.
+
+**Password reveal.** `app/login/_components/password-input.tsx` — an eye toggle inside the
+password field. NIST SP 800-63B says verifiers SHOULD allow the secret to be displayed while
+being typed; hiding it unconditionally makes people pick shorter passwords, not safer ones.
+Non-obvious requirements, all of which have a failure mode behind them: the `type` flips on
+**one element that is never remounted** (remounting loses the value and breaks password
+managers); `autoComplete="current-password"` stays in both states; the trigger is
+`type="button"` (a bare button in a form submits it); focus and caret are restored in a
+**`useLayoutEffect` keyed on the visible state, never `requestAnimationFrame`** — rAF races
+React's commit and the type change then clears the selection, which is exactly the bug the
+first version shipped with; and Edge's native `::-ms-reveal` is suppressed in `globals.css`
+so there are not two eyes. The button is 44×44 and its state is announced through a live
+region, because an icon swap is silent to a screen reader.
+
+🔴 **Sign-in failures are deliberately indistinguishable.** Wrong password, no such account,
+unconfirmed, deactivated — one sentence for all four. Distinguishing them turns the form into
+an oracle for "does gm@tanauanwd.gov.ph exist?". Only rate-limiting and loss of connectivity
+get their own message, because neither says anything about the account. A previous revision
+regressed this by giving "Email not confirmed" its own text; see the comment in
+`app/login/page.tsx`.
 
 ---
 

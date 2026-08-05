@@ -121,9 +121,18 @@ export function ReviewDecision({
 			  between them. Approving is permanent and returning reaches another
 			  organisation, so neither is ever the accidental neighbour of the
 			  other — `gap-12` is the mis-click margin, not decoration.
+
+			  🔴 ON TOUCH that margin has to be bigger, not smaller. Stacked at
+			  375px the two controls would otherwise end up 24px apart, which is
+			  inside the range of a mis-tap for a GM deciding one-handed between
+			  meetings — and one of these two outcomes is irreversible. So the
+			  mobile gap is 40px of dead space, each trigger is a full-width
+			  48px target, and the explanation of what each does stays attached
+			  to its own button. The confirmation dialogs are unchanged: neither
+			  decision is ever one tap.
 			*/}
-			<div className="mt-6 flex flex-wrap items-start justify-between gap-x-12 gap-y-6 border-t pt-6">
-				<div className="max-w-xs space-y-2">
+			<div className="mt-6 flex flex-col gap-y-10 border-t pt-6 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-12 sm:gap-y-6">
+				<div className="space-y-2 sm:max-w-xs [&_button]:w-full [&_button]:sm:w-auto">
 					<Dialog open={returnOpen} onOpenChange={setReturnOpen}>
 						<DialogTrigger
 							render={
@@ -205,7 +214,7 @@ export function ReviewDecision({
 					</p>
 				</div>
 
-				<div className="max-w-xs space-y-2 text-right">
+				<div className="space-y-2 sm:max-w-xs sm:text-right [&_button]:w-full [&_button]:sm:w-auto">
 					<Dialog open={approveOpen} onOpenChange={setApproveOpen}>
 						<DialogTrigger render={<Button size="lg" disabled={pending} />}>
 							Approve report

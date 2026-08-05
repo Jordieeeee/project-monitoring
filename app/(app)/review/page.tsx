@@ -7,7 +7,7 @@ import {
 	SectionHeading,
 } from "../_components/page-shell";
 import { EmptyState } from "../projects/_components/empty-state";
-import { QueueTable } from "./_components/queue-table";
+import { QueueCards, QueueTable } from "./_components/queue-table";
 
 export const metadata = { title: "Review" };
 
@@ -54,6 +54,11 @@ export default async function ReviewPage() {
 							title="Awaiting a decision"
 							meta={`${pending.length} ${pending.length === 1 ? "report" : "reports"}, oldest submission first`}
 						/>
+						<QueueCards
+							rows={pending}
+							variant="pending"
+							caption="Progress reports submitted by South Luzon Water and waiting for a decision, oldest first"
+						/>
 						<QueueTable
 							rows={pending}
 							variant="pending"
@@ -81,11 +86,18 @@ export default async function ReviewPage() {
 						</p>
 					</EmptyState>
 				) : (
-					<QueueTable
-						rows={approved}
-						variant="approved"
-						caption="Progress reports approved by the General Manager, most recently approved first"
-					/>
+					<>
+						<QueueCards
+							rows={approved}
+							variant="approved"
+							caption="Progress reports approved by the General Manager, most recently approved first"
+						/>
+						<QueueTable
+							rows={approved}
+							variant="approved"
+							caption="Progress reports approved by the General Manager, most recently approved first"
+						/>
+					</>
 				)}
 			</section>
 

@@ -1,10 +1,18 @@
 import Link from "next/link";
 
-import { DataTable, RowTh, Td, Th } from "@/components/data-table";
+import {
+	DataTable,
+	RecordCard,
+	RecordCardList,
+	RowTh,
+	Td,
+	Th,
+} from "@/components/data-table";
 import type { CurvePoint } from "@/lib/monitoring";
 import { formatReportValue, PRIMARY_METRIC } from "@/lib/report-fields";
 import { cn } from "@/lib/utils";
 
+import { LinkButton } from "../../_components/link-button";
 import { PeriodStateBadge } from "./period-state-badge";
 import { VarianceFigure } from "./variance-figure";
 
@@ -29,6 +37,100 @@ export function PeriodTable({ points }: { points: CurvePoint[] }) {
 	const currentIndex = points.findIndex((point) => !point.hasEnded);
 
 	return (
+		<>
+		{/*
+		  Below `md` the period history is a card list. This table is the
+		  S-curve's text alternative, so it is the one table in the product that
+		  absolutely must stay readable at 375px — the chart above it is harder
+		  to read on a phone, not easier.
+		*/}
+		<RecordCardList label="Planned and approved actual accomplishment for every reporting period of this project">
+			{points.map((point, index) => (
+				<RecordCard
+					key={point.period}
+					accent={
+						point.state === "OVERDUE"
+							? "shadow-[inset_3px_0_0_0_var(--status-overdue-foreground)]"
+							: index === currentIndex
+								? "shadow-[inset_3px_0_0_0_var(--ring)]"
+								: undefined
+					}
+					fill={point.state === "OVERDUE" ? "bg-status-overdue/25" : undefined}
+					title={
+						<span className="flex flex-wrap items-center gap-2">
+							<span className="num">{point.label}</span>
+							{index === currentIndex && point.state !== "OVERDUE" && (
+								<span className="text-xs font-medium">current period</span>
+							)}
+							{point.outsideSchedule && (
+								<span className="text-xs font-normal text-muted-foreground">
+									outside schedule
+								</span>
+							)}
+						</span>
+					}
+					badges={<PeriodStateBadge state={point.state} />}
+					fields={[
+						{
+							label: "Planned",
+							value: (
+								<span className="num text-muted-foreground">
+									{point.planned
+										? formatReportValue(PRIMARY_METRIC, point.planned)
+										: "—"}
+								</span>
+							),
+						},
+						{
+							label: "Actual (approved)",
+							value: point.actual ? (
+								<span className="num font-semibold">
+									{formatReportValue(PRIMARY_METRIC, point.actual)}
+								</span>
+							) : (
+								<span className="num text-muted-foreground">—</span>
+							),
+						},
+						{
+							label: "Variance",
+							wide: true,
+							value: (
+								<VarianceFigure
+									variance={point.variance}
+									fallback={point.actual ? "No baseline" : "—"}
+								/>
+							),
+						},
+					]}
+					note={
+						point.daysSinceReturn !== null ? (
+							<span
+								className={
+									point.returnIsStale
+										? "font-medium text-status-returned-foreground"
+										: undefined
+								}
+							>
+								Returned {point.daysSinceReturn}{" "}
+								{point.daysSinceReturn === 1 ? "day" : "days"} ago, not yet
+								resubmitted.
+							</span>
+						) : undefined
+					}
+					action={
+						point.reportId ? (
+							<LinkButton
+								href={`/reports/${point.reportId}`}
+								variant="outline"
+								size="sm"
+							>
+								View {point.label} report
+							</LinkButton>
+						) : undefined
+					}
+				/>
+			))}
+		</RecordCardList>
 		<DataTable
 			caption="Planned and approved actual accomplishment for every reporting period of this project, with the variance and the reporting status of each period. This table lists the same figures as the chart above it."
 			head={
@@ -126,5 +228,6 @@ export function PeriodTable({ points }: { points: CurvePoint[] }) {
 				</tr>
 			))}
 		</DataTable>
+		</>
 	);
 }

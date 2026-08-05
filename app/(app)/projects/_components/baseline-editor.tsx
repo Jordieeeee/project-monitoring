@@ -276,7 +276,79 @@ export function BaselineEditor({
 				{pasteNotice ?? ""}
 			</p>
 
-			<div className="max-h-96 overflow-y-auto rounded-lg border">
+			{/*
+			  🔴 THE HONEST NOTE. This grid is the heaviest data entry in the
+			  product — twenty-four periods, entered in one sitting, a few times a
+			  year, by an administrator who is at a desk. It is made to WORK on a
+			  phone below (the row becomes a stacked block, the input goes
+			  full-width and 48px tall, fill-down stays reachable), but a phone
+			  cannot show the shape of the curve you are committing to and the
+			  number you are typing at the same time, and the paste-a-column path
+			  — the thing that turns twenty minutes into one — has no equivalent
+			  on a phone keyboard. Saying so is more useful than pretending.
+			*/}
+			<p className="rounded-lg border border-dashed bg-muted/30 px-4 py-3 text-sm leading-relaxed text-pretty md:hidden">
+				<span className="font-medium">Better on a larger screen.</span> You can
+				enter the baseline here, one period at a time. On a tablet or desktop
+				you also get the curve beside the figures and can paste a whole column
+				from a spreadsheet at once.
+			</p>
+
+			{/* Stacked, one period per block. Below `md` only. */}
+			<ul className="space-y-3 md:hidden">
+				{value.map((row, index) => {
+					const invalid =
+						toCentiPercent(row.plannedPercentage) === null ||
+						index === firstDecreasing;
+					return (
+						<li key={row.period} className="rounded-lg border p-3.5">
+							<div className="flex items-baseline justify-between gap-3">
+								<span className="text-sm font-medium">
+									{formatPeriod(row.period)}
+								</span>
+								<span className="num text-xs text-muted-foreground">
+									{formatDelta(
+										row.plannedPercentage,
+										index === 0 ? null : value[index - 1].plannedPercentage,
+									)}{" "}
+									on the period before
+								</span>
+							</div>
+							<div className="mt-2.5 flex items-center gap-2">
+								<Input
+									aria-label={`Planned cumulative percentage for ${formatPeriod(row.period)}`}
+									value={row.plannedPercentage}
+									onChange={(event) =>
+										setRow(index, sanitisePercentage(event.target.value))
+									}
+									onFocus={(event) => event.currentTarget.select()}
+									onPaste={(event) => handleCellPaste(index, event)}
+									inputMode="decimal"
+									aria-invalid={invalid || undefined}
+									className="num h-12 flex-1 text-right text-base"
+								/>
+								<span className="num text-sm text-muted-foreground">%</span>
+								{index < value.length - 1 && (
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => fillToEnd(index)}
+										className="h-12 shrink-0"
+									>
+										Fill down
+										<span className="sr-only">
+											{" "}
+											from {formatPeriod(row.period)} to every later period
+										</span>
+									</Button>
+								)}
+							</div>
+						</li>
+					);
+				})}
+			</ul>
+
+			<div className="hidden max-h-96 overflow-y-auto rounded-lg border md:block">
 				<table className="w-full text-sm">
 					<caption className="sr-only">
 						Planned cumulative accomplishment for each reporting period

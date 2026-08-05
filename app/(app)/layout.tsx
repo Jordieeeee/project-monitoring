@@ -5,7 +5,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/constants";
 import { getReviewQueueCount } from "@/lib/server/review/queries";
 
+import { AppFooter } from "./_components/app-footer";
 import { MainNav, type NavLink } from "./_components/main-nav";
+import { MobileNav } from "./_components/mobile-nav";
 import { SignOutButton } from "./_components/sign-out-button";
 import { ThemeToggle } from "./_components/theme-toggle";
 
@@ -71,33 +73,61 @@ export default async function AppLayout({
 			  `header-band` re-scopes the surface tokens for this subtree, so the
 			  nav, the theme toggle and the sign-out button need no special casing.
 			*/}
-			<header className="header-band sticky top-0 z-40 border-b">
-				<div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-6 lg:px-8">
-					<div className="flex items-center gap-3">
+			{/*
+			  `relative` so the mobile disclosure panel can anchor to the band with
+			  `top-full`; `px-safe` so the seal is not tucked under a landscape
+			  notch. The band keeps one height at every width — a header that
+			  changes height between breakpoints makes the sticky offset a moving
+			  target for every screen beneath it.
+			*/}
+			<header className="header-band sticky top-0 z-40 border-b relative">
+				<div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 px-safe sm:gap-6 sm:px-6 lg:px-8">
+					<div className="flex min-w-0 items-center gap-3">
 						<TwdSeal size={34} priority />
-						<div className="hidden leading-tight whitespace-nowrap sm:block">
+						{/*
+						  The full institution name needs room. Below `sm` it would
+						  crowd the nav toggle off the band, so it steps down to the
+						  initials — still the District, still not a logo-only header.
+						*/}
+						<div className="leading-tight whitespace-nowrap">
 							<div className="text-sm font-semibold tracking-tight">
-								Tanauan Water District
+								<span className="hidden sm:inline">Tanauan Water District</span>
+								<span className="sm:hidden">TWD</span>
 							</div>
 							<div className="text-xs text-muted-foreground">
 								Project monitoring
 							</div>
 						</div>
 					</div>
-					<MainNav links={navLinksFor(user.role, reviewCount)} />
-					<div className="ml-auto flex items-center gap-2">
-						<div className="hidden text-right sm:block">
-							<div className="text-sm leading-tight font-medium">
-								{user.name}
+
+					<div className="hidden md:contents">
+						<MainNav links={navLinksFor(user.role, reviewCount)} />
+						<div className="ml-auto flex items-center gap-2">
+							<div className="hidden text-right lg:block">
+								<div className="text-sm leading-tight font-medium">
+									{user.name}
+								</div>
+								<div className="text-xs leading-tight text-muted-foreground">
+									{ROLE_LABELS[user.role]} · {user.org.name}
+								</div>
 							</div>
-							<div className="text-xs leading-tight text-muted-foreground">
-								{ROLE_LABELS[user.role]} · {user.org.name}
+							<div className="ml-2 flex items-center gap-1 border-l pl-3">
+								<ThemeToggle />
+								<SignOutButton userName={user.name} />
 							</div>
 						</div>
-						<div className="ml-2 flex items-center gap-1 border-l pl-3">
+					</div>
+
+					<div className="ml-auto md:hidden">
+						<MobileNav
+							links={navLinksFor(user.role, reviewCount)}
+							userName={user.name}
+							userRole={ROLE_LABELS[user.role]}
+							orgName={user.org.name}
+						>
 							<ThemeToggle />
-							<SignOutButton />
-						</div>
+							<SignOutButton userName={user.name} />
+						</MobileNav>
 					</div>
 				</div>
 			</header>
@@ -106,12 +136,7 @@ export default async function AppLayout({
 				{children}
 			</main>
 
-			<footer className="mt-4 border-t py-5">
-				<p className="mx-auto max-w-7xl px-6 text-xs text-muted-foreground lg:px-8">
-					Tanauan Water District · Monitoring record of the water infrastructure
-					works carried out by South Luzon Water
-				</p>
-			</footer>
+			<AppFooter />
 		</div>
 	);
 }

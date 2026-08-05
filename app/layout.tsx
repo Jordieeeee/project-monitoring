@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -26,6 +26,20 @@ export const metadata: Metadata = {
 		"Tanauan Water District's monitoring record for the water infrastructure works executed by South Luzon Water: progress reports, review decisions and the approved official record.",
 	applicationName: APP_NAME,
 	robots: { index: false, follow: false },
+};
+
+/**
+ * `viewport-fit=cover` is what makes `env(safe-area-inset-*)` report real
+ * numbers; without it iOS letterboxes the page and the insets are all zero, so
+ * the sticky action bar on the submission form would sit under the home
+ * indicator. `maximumScale` is deliberately NOT set: capping zoom is a WCAG
+ * 1.4.4 failure, and a GM reading a variance figure on a phone may well want to
+ * pinch in.
+ */
+export const viewport: Viewport = {
+	width: "device-width",
+	initialScale: 1,
+	viewportFit: "cover",
 };
 
 export default function RootLayout({

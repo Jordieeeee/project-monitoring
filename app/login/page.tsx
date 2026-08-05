@@ -10,32 +10,44 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 
+import { PasswordInput } from "./_components/password-input";
+
 /**
- * Supabase speaks in its own vocabulary. "Invalid login credentials" tells a
- * water-district clerk nothing about what to do next, and neither does
- * "Email not confirmed". This maps the messages a person can actually hit to
- * plain language that names the problem and the fix.
+ * 🔴 SIGN-IN FAILURES ARE DELIBERATELY INDISTINGUISHABLE FROM EACH OTHER.
  *
- * Unrecognised messages fall through unchanged rather than being replaced with
- * a vague catch-all: a message we have not seen before is more useful to the
- * person reading it, and to the administrator they will ring, than "Something
- * went wrong."
+ * Wrong password, no such account, account not yet confirmed, account
+ * deactivated — all four produce the SAME sentence. Anything that lets the
+ * answers be told apart turns this form into an oracle for "does
+ * gm@tanauanwd.gov.ph exist?", which is the first step of a targeted attack on
+ * a named government officer, and it is answerable by anyone on the internet.
+ *
+ * An earlier revision of this file mapped "Email not confirmed" to its own
+ * message and so leaked exactly that. It does not any more, and it must not
+ * again — a friendlier error here is not worth the enumeration.
+ *
+ * Only failures that say nothing about the account are distinguished: rate
+ * limiting and loss of connectivity, both of which are true regardless of what
+ * was typed and both of which need a different action from the user.
  */
+const GENERIC_SIGN_IN_FAILURE =
+	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you cannot get in, ask a Tanauan Water District administrator to reset your account.";
+
 function plainAuthError(message: string): string {
 	const normalised = message.toLowerCase();
-	if (normalised.includes("invalid login credentials")) {
-		return "That email address and password do not match an account. Check for a typo, and remember the password is case-sensitive. If you have forgotten it, ask a TWD administrator to reset it.";
+	if (
+		normalised.includes("too many requests") ||
+		normalised.includes("rate limit")
+	) {
+		return "Too many sign-in attempts from this device. Wait a minute, then try again.";
 	}
-	if (normalised.includes("email not confirmed")) {
-		return "This account has not been confirmed yet. Ask the TWD administrator who issued it to finish setting it up.";
-	}
-	if (normalised.includes("too many requests") || normalised.includes("rate limit")) {
-		return "Too many sign-in attempts. Wait a minute, then try again.";
-	}
-	if (normalised.includes("failed to fetch") || normalised.includes("network")) {
+	if (
+		normalised.includes("failed to fetch") ||
+		normalised.includes("networkerror") ||
+		normalised.includes("network request failed")
+	) {
 		return "Could not reach the server. Check your internet connection and try again.";
 	}
-	return message;
+	return GENERIC_SIGN_IN_FAILURE;
 }
 
 /**
@@ -79,67 +91,136 @@ export default function LoginPage() {
 	}
 
 	return (
-		<div className="flex min-h-screen flex-col items-center justify-center px-6 py-12">
-			<main className="w-full max-w-sm">
-				<div className="flex items-center gap-3.5">
-					<TwdSeal size={52} priority />
+		/*
+		  SPLIT AT `lg`, STACKED BELOW IT.
+
+		  Left: the institution, on the same navy band the signed-in header uses,
+		  so the first screen and every screen after it are recognisably one
+		  system. Right: the form, on the plain paper surface — legibility of the
+		  eight fields someone actually has to fill beats visual interest, so the
+		  identity panel never sits behind the inputs.
+
+		  Below `lg` the navy panel becomes a compact strip above the form rather
+		  than disappearing: an auditor opening this on a phone still has to be
+		  able to tell whose system it is before typing anything. `min-h-dvh`
+		  rather than `min-h-screen` because `vh` on mobile Safari is the
+		  *largest* viewport, which pushes the sign-in button under the URL bar.
+		*/
+		<div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-2">
+			{/* ── Institution ─────────────────────────────────────────────── */}
+			<aside className="header-band flex flex-col justify-between gap-8 px-6 pt-8 pb-8 px-safe sm:px-10 lg:px-12 lg:py-14">
+				<div className="flex items-center gap-4">
+					<TwdSeal size={56} priority className="lg:hidden" />
+					<TwdSeal size={72} priority className="hidden lg:block" />
 					<div className="min-w-0 leading-tight">
-						<div className="eyebrow">Tanauan Water District</div>
-						<div className="text-sm font-medium">Batangas, Philippines</div>
+						<div className="text-base font-semibold tracking-tight text-balance lg:text-lg">
+							Tanauan Water District
+						</div>
+						<div className="text-sm text-muted-foreground">
+							Batangas, Philippines
+						</div>
 					</div>
 				</div>
 
-				<div className="mt-6 space-y-1.5">
-					<h1 className="text-2xl font-semibold tracking-tight text-balance">
-						Project Monitoring
-					</h1>
-					<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-						Where South Luzon Water files monthly progress on the District&rsquo;s
-						water infrastructure projects, and the District reviews and approves
-						it. Sign in with the account issued to you.
+				<div className="hidden max-w-md lg:block">
+					<p className="eyebrow">Project monitoring</p>
+					<p className="mt-3 text-lg leading-relaxed text-balance">
+						The District&rsquo;s record of the water infrastructure works
+						carried out by South Luzon Water under their joint venture.
+					</p>
+					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
+						South Luzon Water files progress for each reporting period; the
+						General Manager reviews, returns or approves it. Every submission,
+						decision and correction is recorded permanently against the person
+						who made it.
 					</p>
 				</div>
 
-				<form onSubmit={handleLogin} className="mt-7 space-y-5">
-					{error && <FormAlert>{error}</FormAlert>}
-
-					<Field label="Email address" htmlFor="email">
-						<Input
-							id="email"
-							name="email"
-							type="email"
-							value={email}
-							onChange={(event) => setEmail(event.target.value)}
-							autoComplete="username"
-							autoFocus
-							required
-							aria-invalid={error !== "" || undefined}
-						/>
-					</Field>
-
-					<Field label="Password" htmlFor="password">
-						<Input
-							id="password"
-							name="password"
-							type="password"
-							value={password}
-							onChange={(event) => setPassword(event.target.value)}
-							autoComplete="current-password"
-							required
-							aria-invalid={error !== "" || undefined}
-						/>
-					</Field>
-
-					<Button type="submit" size="lg" disabled={loading} className="w-full">
-						{loading ? "Signing in…" : "Sign in"}
-					</Button>
-				</form>
-
-				<p className="mt-6 text-xs leading-normal text-muted-foreground text-pretty">
-					Accounts are issued by a Tanauan Water District administrator. There
-					are no shared logins — every action taken here is recorded against the
-					person who took it.
+				<p className="hidden text-xs text-muted-foreground lg:block">
+					Official system of record · Tanauan Water District, Batangas
 				</p>
+			</aside>
+
+			{/* ── Sign in ─────────────────────────────────────────────────── */}
+			<main className="flex flex-1 flex-col justify-center px-6 py-10 px-safe sm:px-10 lg:px-12 lg:py-14">
+				<div className="w-full max-w-sm animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out lg:mx-auto lg:max-w-md">
+					<div className="space-y-1.5">
+						<h1 className="text-2xl font-semibold tracking-tight text-balance">
+							Sign in
+						</h1>
+						<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
+							{/* The one plain line saying what this is, kept on every width. */}
+							<span className="lg:hidden">
+								Monitoring the progress of the District&rsquo;s water
+								infrastructure projects, carried out by South Luzon Water.{" "}
+							</span>
+							Use the account issued to you.
+						</p>
+					</div>
+
+					<form onSubmit={handleLogin} className="mt-7 space-y-5" noValidate>
+						{/*
+						  Rendered above the fields and given `role="alert"` by
+						  FormAlert, so a screen reader hears the failure at the moment
+						  it appears rather than on the next tab stop.
+						*/}
+						{error && <FormAlert>{error}</FormAlert>}
+
+						<Field label="Email address" htmlFor="email">
+							<Input
+								id="email"
+								name="email"
+								type="email"
+								value={email}
+								onChange={(event) => setEmail(event.target.value)}
+								autoComplete="username"
+								autoCapitalize="none"
+								autoCorrect="off"
+								spellCheck={false}
+								inputMode="email"
+								autoFocus
+								required
+								aria-invalid={error !== "" || undefined}
+								className="h-11"
+							/>
+						</Field>
+
+						<Field label="Password" htmlFor="password">
+							<PasswordInput
+								id="password"
+								value={password}
+								onChange={setPassword}
+								required
+								invalid={error !== ""}
+							/>
+						</Field>
+
+						{/*
+						  `disabled` while in flight is what prevents the double
+						  submit; `aria-busy` says the same thing to assistive
+						  technology, which cannot see the label change.
+						*/}
+						<Button
+							type="submit"
+							size="lg"
+							disabled={loading}
+							aria-busy={loading}
+							className="h-12 w-full"
+						>
+							{loading ? "Signing in…" : "Sign in"}
+						</Button>
+					</form>
+
+					<p className="mt-6 text-xs leading-normal text-muted-foreground text-pretty">
+						Accounts are issued by a Tanauan Water District administrator. There
+						are no shared logins — every action taken here is recorded against
+						the person who took it.
+					</p>
+
+					<p className="mt-8 border-t pt-5 text-xs text-muted-foreground text-pretty lg:hidden">
+						Official system of record · Tanauan Water District, Batangas
+					</p>
+				</div>
 			</main>
 		</div>
 	);

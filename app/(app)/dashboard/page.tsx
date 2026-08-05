@@ -16,7 +16,7 @@ import {
 import { EmptyState } from "../projects/_components/empty-state";
 import { WorkflowTag } from "./_components/period-state-badge";
 import { PortfolioSummary } from "./_components/portfolio-summary";
-import { PortfolioTable } from "./_components/portfolio-table";
+import { PortfolioCards, PortfolioTable } from "./_components/portfolio-table";
 import { ScopeFilter } from "./_components/scope-filter";
 
 export const metadata = { title: "Monitoring" };
@@ -97,6 +97,8 @@ export default async function DashboardPage({
 						actions={<ScopeFilter includeArchived={includeArchived} />}
 					/>
 
+					{/* One of these renders at any width; see components/data-table.tsx. */}
+					<PortfolioCards rows={rows} />
 					<PortfolioTable rows={rows} />
 
 					<p className="text-xs leading-normal text-muted-foreground text-pretty">

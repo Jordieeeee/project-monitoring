@@ -24,7 +24,18 @@ export function PageShell({
 	children: ReactNode;
 }) {
 	return (
-		<div className={cn("mx-auto space-y-6 px-6 py-8 lg:px-8", WIDTHS[width])}>
+		/*
+		  Mobile-first padding: 16px at the phone, 24px from `sm`, 32px from `lg`.
+		  16px is the smallest gutter that still keeps a card's text off the
+		  screen edge on a 320px device; going narrower buys one or two
+		  characters per line and costs the page its margins.
+		*/
+		<div
+			className={cn(
+				"mx-auto space-y-6 px-4 px-safe py-6 sm:px-6 sm:py-8 lg:px-8",
+				WIDTHS[width],
+			)}
+		>
 			{children}
 		</div>
 	);

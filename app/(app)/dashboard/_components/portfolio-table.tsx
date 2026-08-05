@@ -1,7 +1,14 @@
 import Link from "next/link";
 
 import { ProjectStatusBadge } from "@/app/(app)/projects/_components/project-status-badge";
-import { DataTable, RowTh, Td, Th } from "@/components/data-table";
+import {
+	DataTable,
+	RecordCard,
+	RecordCardList,
+	RowTh,
+	Td,
+	Th,
+} from "@/components/data-table";
 import type { AttentionTier } from "@/lib/monitoring";
 import { formatDate } from "@/lib/periods";
 import { formatReportValue, PRIMARY_METRIC } from "@/lib/report-fields";
@@ -64,6 +71,130 @@ function waited(days: number): string {
  * their own column, never as bare numbers in a numeric column, so "2 overdue"
  * cannot be misread as an accomplishment figure.
  */
+/** The workflow pills, shared by both shapes so they can never diverge. */
+function ReportingTags({ row }: { row: PortfolioRow }) {
+	if (
+		row.overdueCount === 0 &&
+		row.pendingCount === 0 &&
+		row.returnedCount === 0
+	) {
+		return <span className="text-xs text-muted-foreground">Up to date</span>;
+	}
+	return (
+		<>
+			{row.overdueCount > 0 && (
+				<WorkflowTag tone="overdue">
+					{pluralPeriods(row.overdueCount)} overdue
+				</WorkflowTag>
+			)}
+			{row.pendingCount > 0 && (
+				<WorkflowTag tone="pending">
+					{pluralPeriods(row.pendingCount)} awaiting review
+				</WorkflowTag>
+			)}
+			{row.returnedCount > 0 && (
+				<WorkflowTag tone="returned">
+					{pluralPeriods(row.returnedCount)} returned
+					{row.returnAgeDays !== null && (
+						<> · waiting {waited(row.returnAgeDays)}</>
+					)}
+				</WorkflowTag>
+			)}
+		</>
+	);
+}
+
+/**
+ * The portfolio as a card list, for widths below `md`.
+ *
+ * The attention ordering is the whole point of this screen, so the tier rule
+ * and fill come across unchanged — a GM scrolling this on a phone between
+ * meetings reads the same worst-first sequence, with the same colour rule down
+ * the edge, and the same `TIER_NOTE` sentence saying why. Variance is given a
+ * full-width field of its own because it is the figure the reader came for.
+ */
+export function PortfolioCards({ rows }: { rows: PortfolioRow[] }) {
+	return (
+		<RecordCardList label="Every monitored project, most in need of attention first">
+			{rows.map((row) => (
+				<RecordCard
+					key={row.id}
+					accent={TIER_RULE[row.tier]}
+					fill={TIER_FILL[row.tier]}
+					title={
+						<Link
+							href={`/dashboard/${row.id}`}
+							className="rounded-sm underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+						>
+							{row.name}
+						</Link>
+					}
+					subtitle={row.location}
+					badges={
+						<>
+							{row.status !== "ONGOING" && (
+								<ProjectStatusBadge status={row.status} />
+							)}
+							<ReportingTags row={row} />
+						</>
+					}
+					fields={[
+						{
+							label: "Actual (approved)",
+							value: (
+								<span className="num font-semibold">
+									{row.actual
+										? formatReportValue(PRIMARY_METRIC, row.actual)
+										: "—"}
+								</span>
+							),
+						},
+						{
+							label: "Planned",
+							value: (
+								<span className="num text-muted-foreground">
+									{row.planned
+										? formatReportValue(PRIMARY_METRIC, row.planned)
+										: "—"}
+								</span>
+							),
+						},
+						{
+							label: "Variance",
+							wide: true,
+							value: (
+								<VarianceFigure
+									variance={row.variance}
+									fallback={row.actual ? "No baseline" : "Nothing to compare"}
+								/>
+							),
+						},
+						{
+							label: "Latest approved",
+							value: (
+								<span className="num">
+									{row.latestLabel ?? (
+										<span className="text-muted-foreground">—</span>
+									)}
+								</span>
+							),
+						},
+						{
+							label: "Target completion",
+							value: (
+								<span className="num">
+									{formatDate(row.targetCompletionDate)}
+								</span>
+							),
+						},
+					]}
+					note={TIER_NOTE[row.tier]}
+				/>
+			))}
+		</RecordCardList>
+	);
+}
+
 export function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
 	return (
 		<DataTable

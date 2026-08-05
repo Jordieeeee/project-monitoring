@@ -1,5 +1,12 @@
 import { AccessNotice } from "@/components/access-notice";
-import { DataTable, RowTh, Td, Th } from "@/components/data-table";
+import {
+	DataTable,
+	RecordCard,
+	RecordCardList,
+	RowTh,
+	Td,
+	Th,
+} from "@/components/data-table";
 import {
 	EncodedOnBehalfBadge,
 	ReportStatusBadge,
@@ -21,6 +28,30 @@ import { EmptyState } from "../projects/_components/empty-state";
 import { ReturnedNotice } from "./_components/returned-notice";
 
 export const metadata = { title: "Progress reports" };
+
+type InboxRow = Awaited<ReturnType<typeof getReportInbox>>["rows"][number];
+
+/**
+ * Where a row leads and what the control says, derived once. The card list and
+ * the table both call this, so a submitter on a phone and an administrator on
+ * a desktop can never be offered different actions for the same report.
+ */
+function rowAction(row: InboxRow): { href: string; label: string } {
+	const report = row.currentReport;
+	if (!report) {
+		return {
+			href: `/reports/new?projectId=${row.project.id}&period=${row.currentPeriod}`,
+			label: "Start report",
+		};
+	}
+	if (report.status === "DRAFT") {
+		return { href: `/reports/${report.id}/edit`, label: "Continue draft" };
+	}
+	if (report.status === "RETURNED") {
+		return { href: `/reports/${report.id}/edit`, label: "Fix and resubmit" };
+	}
+	return { href: `/reports/${report.id}`, label: "View" };
+}
 
 export default async function ReportsPage() {
 	const { user, today, rows, returned } = await getReportInbox();
@@ -123,6 +154,98 @@ export default async function ReportsPage() {
 						}
 					/>
 
+					{/*
+					  The SLW submitter's phone view. This is the screen they land on
+					  once a month, so the card leads with the period that is due and
+					  ends with a full-width control saying exactly what will happen.
+					*/}
+					<RecordCardList label="Projects, the period currently due, and the status of its report">
+						{rows.map((row) => {
+							const report = row.currentReport;
+							const { href, label } = rowAction(row);
+							return (
+								<RecordCard
+									key={row.project.id}
+									title={row.project.name}
+									subtitle={row.project.location}
+									badges={
+										<>
+											{report ? (
+												<>
+													<ReportStatusBadge status={report.status} />
+													{report.encodedOnBehalf && <EncodedOnBehalfBadge />}
+												</>
+											) : (
+												<StatusPill tone="neutral">Not started</StatusPill>
+											)}
+											{row.overduePeriods.length > 0 && (
+												<StatusPill tone="overdue">
+													{row.overduePeriods.length} earlier{" "}
+													{row.overduePeriods.length === 1
+														? "period"
+														: "periods"}{" "}
+													never reported
+												</StatusPill>
+											)}
+										</>
+									}
+									fields={[
+										{
+											label: "Period due now",
+											value: (
+												<span className="num">
+													{row.currentPeriod
+														? formatPeriod(row.currentPeriod)
+														: "—"}
+												</span>
+											),
+										},
+										{
+											label: "Planned by end",
+											value: (
+												<span className="num">
+													{row.plannedForCurrentPeriod
+														? `${row.plannedForCurrentPeriod}${PRIMARY_METRIC.unit}`
+														: "—"}
+												</span>
+											),
+										},
+										{
+											label: "Last submitted",
+											wide: true,
+											value: (
+												<span className="num text-muted-foreground">
+													{row.lastSubmittedAt
+														? formatDate(row.lastSubmittedAt)
+														: "Never"}
+												</span>
+											),
+										},
+									]}
+									note={
+										report
+											? REPORT_STATUS_MEANING[report.status]
+											: "Nothing has been entered for this period yet."
+									}
+									action={
+										row.currentPeriod ? (
+											<LinkButton
+												href={href}
+												variant={
+													report && report.status !== "RETURNED"
+														? "outline"
+														: "default"
+												}
+											>
+												{label}
+											</LinkButton>
+										) : undefined
+									}
+								/>
+							);
+						})}
+					</RecordCardList>
+
 					<DataTable
 						caption="Projects, the period currently due, and the status of its report"
 						head={
@@ -140,18 +263,7 @@ export default async function ReportsPage() {
 					>
 						{rows.map((row) => {
 									const report = row.currentReport;
-									const href = report
-										? report.status === "DRAFT" || report.status === "RETURNED"
-											? `/reports/${report.id}/edit`
-											: `/reports/${report.id}`
-										: `/reports/new?projectId=${row.project.id}&period=${row.currentPeriod}`;
-									const label = report
-										? report.status === "DRAFT"
-											? "Continue draft"
-											: report.status === "RETURNED"
-												? "Fix and resubmit"
-												: "View"
-										: "Start report";
+									const { href, label } = rowAction(row);
 
 								return (
 									<tr

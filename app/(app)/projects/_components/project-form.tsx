@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +11,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { addDays, formatIso, todayIso } from "@/lib/calendar";
 import { formatDate, toUtcDate } from "@/lib/periods";
 import {
 	EMPTY_ACTION_STATE,
@@ -23,6 +24,8 @@ import { LinkButton } from "../../_components/link-button";
 import { Field } from "@/components/field";
 
 import { BaselineEditor } from "./baseline-editor";
+import { DateField } from "./date-field";
+import { LocationSelect } from "./location-select";
 import { MoneyInput } from "./money-input";
 
 function originalNote(isoDate: string | null | undefined): string | null {
@@ -63,6 +66,32 @@ export function ProjectForm({
 
 	const fieldErrors = state.fieldErrors ?? {};
 
+	/*
+	  THE FLOOR ON BOTH DATE PICKERS.
+
+	  Read on the client after mount, never during render: the server clock is
+	  UTC and this app's users are at UTC+8, so a server-rendered "today" is
+	  yesterday for anyone in Manila before 08:00 — and the floor would then let
+	  through a date it was meant to block. `null` until mounted means the first
+	  paint imposes no floor rather than a wrong one, and `DateField` also
+	  relaxes the floor to whatever value the field already holds so an existing
+	  project's past start date stays selectable.
+	*/
+	const [todayFloor, setTodayFloor] = useState<string | null>(null);
+	useEffect(() => setTodayFloor(todayIso()), []);
+
+	const floorForStart = todayFloor ?? undefined;
+	// The target must clear both the floor and the chosen start date; a target
+	// equal to the start is rejected by the server, so the earliest selectable
+	// target is the day after.
+	const floorForTarget = (() => {
+		const dayAfterStart = startDate ? addDays(startDate, 1) : null;
+		if (dayAfterStart && todayFloor) {
+			return dayAfterStart > todayFloor ? dayAfterStart : todayFloor;
+		}
+		return dayAfterStart ?? todayFloor ?? undefined;
+	})();
+
 	return (
 		<form action={formAction} className="space-y-6">
 			{state.formError && (
@@ -101,16 +130,13 @@ export function ProjectForm({
 					<Field
 						label="Location"
 						htmlFor="location"
-						hint="Barangay or service area."
+						hint="Barangay in Tanauan City. Type to search."
 						errors={fieldErrors.location}
 					>
-						<Input
+						<LocationSelect
 							id="location"
-							name="location"
 							defaultValue={defaultValues.location}
-							placeholder="Brgy. Darasa, Tanauan City"
-							aria-invalid={Boolean(fieldErrors.location) || undefined}
-							autoComplete="off"
+							invalid={Boolean(fieldErrors.location)}
 						/>
 					</Field>
 
@@ -155,20 +181,55 @@ export function ProjectForm({
 							: "These dates generate the reporting periods below."}
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="grid gap-5 sm:grid-cols-2">
+				{/*
+				  🔴 THE ALIGNMENT FIX. `Field` stacks label → hint → control, so
+				  when one column has a hint and the other does not — which is
+				  exactly this row, since the start date's hint only appears on a
+				  revised project — the two controls sat on different baselines and
+				  the row looked broken.
+
+				  `grid-rows-subgrid` makes both Fields share the CardContent's row
+				  track instead of each defining its own: label lines up with label,
+				  control with control, however many lines the hints wrap to. This
+				  is why `Field` takes `subgrid` rather than the row being patched
+				  with a hand-tuned min-height, which would drift the first time
+				  someone edits a hint.
+				*/}
+				<CardContent className="grid gap-5 sm:grid-cols-2 sm:grid-rows-[auto_auto_auto_auto]">
 					<Field
 						label="Start date"
 						htmlFor="startDate"
-						hint={originalNote(originalStartDate) ?? undefined}
+						hint={
+							originalNote(originalStartDate) ??
+							"When work began or is scheduled to begin."
+						}
 						errors={fieldErrors.startDate}
+						subgrid
 					>
-						<Input
+						<DateField
 							id="startDate"
 							name="startDate"
-							type="date"
 							value={startDate}
-							onChange={(event) => setStartDate(event.target.value)}
-							aria-invalid={Boolean(fieldErrors.startDate) || undefined}
+							onChange={(next) => {
+								setStartDate(next);
+								// A start date after the target makes the schedule
+								// impossible; clear the target rather than leave a pair
+								// that can only fail server validation.
+								if (
+									next &&
+									targetCompletionDate &&
+									targetCompletionDate <= next
+								) {
+									setTargetCompletionDate("");
+								}
+							}}
+							minIso={floorForStart}
+							minReason={
+								floorForStart
+									? "A project cannot be scheduled to start in the past."
+									: undefined
+							}
+							invalid={Boolean(fieldErrors.startDate)}
 						/>
 					</Field>
 
@@ -180,19 +241,20 @@ export function ProjectForm({
 							"Must be after the start date."
 						}
 						errors={fieldErrors.targetCompletionDate}
+						subgrid
 					>
-						<Input
+						<DateField
 							id="targetCompletionDate"
 							name="targetCompletionDate"
-							type="date"
-							min={startDate || undefined}
 							value={targetCompletionDate}
-							onChange={(event) =>
-								setTargetCompletionDate(event.target.value)
+							onChange={setTargetCompletionDate}
+							minIso={floorForTarget}
+							minReason={
+								startDate
+									? `Must be after the start date, ${formatIso(startDate)}.`
+									: "A project cannot be scheduled to finish in the past."
 							}
-							aria-invalid={
-								Boolean(fieldErrors.targetCompletionDate) || undefined
-							}
+							invalid={Boolean(fieldErrors.targetCompletionDate)}
 						/>
 					</Field>
 				</CardContent>

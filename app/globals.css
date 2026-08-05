@@ -310,6 +310,57 @@
    enforceable rather than aspirational.
    ============================================================================= */
 
+/* =============================================================================
+   RESPONSIVE
+   Breakpoints are Tailwind's defaults, unchanged — sm 640, md 768, lg 1024,
+   xl 1280, 2xl 1536 — and the meaning each one carries in this product is
+   documented in CLAUDE.md §11. The one that matters most is `md`: below it a
+   data table becomes a card list, at and above it the table appears.
+   Everything here is mobile-first, so the un-prefixed class is the phone.
+   ============================================================================= */
+
+/**
+ * Safe-area padding for elements pinned to the bottom of the viewport — the
+ * submission form's action bar and the mobile navigation panel. On a notched
+ * iPhone the home indicator sits over roughly 34px of the bottom edge, which
+ * is exactly where "Submit to TWD" would otherwise land.
+ *
+ * Paired with `viewport-fit=cover` in `app/layout.tsx`; without that the insets
+ * are always zero and this is a no-op.
+ */
+@utility pb-safe {
+  padding-bottom: max(var(--spacing-safe-fallback, 0px), env(safe-area-inset-bottom));
+}
+
+@utility px-safe {
+  padding-left: max(0px, env(safe-area-inset-left));
+  padding-right: max(0px, env(safe-area-inset-right));
+}
+
+/**
+ * A touch target that meets the 44×44px floor without forcing the visible
+ * control to be that big. The control keeps its designed size; the tappable
+ * area is grown with a pseudo-element, so a 32px icon button in a table row
+ * is still comfortably hittable with a thumb.
+ *
+ * WCAG 2.5.8 asks for 24×24 as AA; 44×44 is Apple's HIG figure and the one
+ * this product uses, because its mobile users are outdoors on a site.
+ */
+@utility touch-target {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+    /* Hit area only — never paints, never intercepts a parent's own hover. */
+    pointer-events: auto;
+  }
+}
+
 /**
  * THE HEADER BAND — the one saturated surface in the product.
  *
@@ -384,6 +435,17 @@
   }
   html {
     @apply font-sans;
+  }
+
+  /*
+    Edge draws its own reveal control inside every password field. This app
+    supplies one (`app/login/_components/password-input.tsx`) with a 44px
+    target, a real accessible name and a live region, so the built-in would
+    only ever be a second, unlabelled eye sitting beside it.
+  */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
   }
 
   /*
