@@ -77,18 +77,49 @@ export default function LoginPage() {
 		event.preventDefault();
 		setLoading(true);
 		setError("");
-		const supabase = createClient();
-		const { error } = await supabase.auth.signInWithPassword({
-			email,
-			password,
-		});
-		setLoading(false);
-		if (error) {
-			setError(plainAuthError(error.message));
-			return;
+
+		try {
+			const supabase = createClient();
+			const { error } = await supabase.auth.signInWithPassword({
+				email,
+				password,
+			});
+
+			if (error) {
+				// Only the FAILURE path releases the button. The user is staying on
+				// this screen, and the error message below is now the feedback.
+				setLoading(false);
+				setError(plainAuthError(error.message));
+				return;
+			}
+
+			/*
+			  🔴 `loading` is deliberately NOT cleared here.
+
+			  Authenticating is the fast half. What follows is a navigation to
+			  /dashboard, which renders on the server and runs its portfolio
+			  queries before it can paint — and that is the part the user actually
+			  waits on. Releasing the button at this line put it back to "Sign in",
+			  enabled, for the whole of that wait: the screen looked like the click
+			  had been ignored, and a second click was not only possible but
+			  invited. Holding the pending state until this page is replaced makes
+			  the button tell the truth for the entire operation, and closes the
+			  double-submit window at the same time.
+
+			  There is no state to restore afterwards — a successful sign-in
+			  unmounts this component.
+			*/
+			router.push("/dashboard");
+			router.refresh();
+		} catch (cause) {
+			// `signInWithPassword` reports auth and network failures through its
+			// return value, so reaching here means something unexpected threw.
+			// The button must still be released, or the form is dead until reload.
+			setLoading(false);
+			setError(
+				plainAuthError(cause instanceof Error ? cause.message : String(cause)),
+			);
 		}
-		router.push("/dashboard");
-		router.refresh();
 	}
 
 	return (
