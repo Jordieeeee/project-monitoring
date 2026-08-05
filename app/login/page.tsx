@@ -6,6 +6,7 @@ import { useState } from "react";
 import { TwdSeal } from "@/components/brand";
 import { Field } from "@/components/field";
 import { FormAlert } from "@/components/form-alert";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
@@ -144,6 +145,23 @@ export default function LoginPage() {
 			{/* ── Sign in ─────────────────────────────────────────────────── */}
 			<main className="flex flex-1 flex-col justify-center px-6 py-10 px-safe sm:px-10 lg:px-12 lg:py-14">
 				<div className="w-full max-w-sm animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out lg:mx-auto lg:max-w-md">
+					{/*
+					  APPEARANCE IS SETTABLE BEFORE SIGNING IN. Someone reading this
+					  screen outdoors on a site, or at night, should not have to
+					  authenticate first to make it legible — and a preference set here
+					  is the same stored preference the signed-in shell reads, so it
+					  carries straight through.
+
+					  It sits on the paper column rather than on the navy panel: the
+					  navy panel is the institution's identity and takes no controls,
+					  and the `paper` variant is the one measured against these
+					  surfaces. Right-aligned above the heading, so it never competes
+					  with "Sign in" for first read.
+					*/}
+					<div className="mb-6 flex justify-end">
+						<ThemeSwitcher surface="paper" />
+					</div>
+
 					<div className="space-y-1.5">
 						<h1 className="text-2xl font-semibold tracking-tight text-balance">
 							Sign in

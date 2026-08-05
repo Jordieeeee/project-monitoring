@@ -85,6 +85,7 @@
   --color-header-foreground: var(--header-foreground);
   --color-header-muted: var(--header-muted);
   --color-header-border: var(--header-border);
+  --color-header-well: var(--header-well);
 
   /* Chart ink, theme-aware. The blue that reads on paper is invisible on a
      dark surface, so the two series are tokens rather than literals. */
@@ -133,6 +134,37 @@
   --header-foreground: oklch(0.98 0.004 250);
   --header-muted: oklch(0.795 0.045 245); /* 9.00:1 on the band */
   --header-border: oklch(0.34 0.06 250);
+  /* A recessed WELL inside the band, for a control that groups several
+     targets — today only the appearance switcher. It is deliberately DARKER
+     than the band rather than lighter: lifting the track towards white is
+     what breaks the icons sitting on it (--header-muted lands at 2.89:1 on a
+     14%-white track, against a 4.5:1 floor), whereas sinking it leaves every
+     foreground on the band with MORE contrast, not less. 9.76:1 for a muted
+     icon, 9.03:1 for the focus ring. Its own edge against the band is only
+     1.08:1, so the pill's hairline is what states the shape. */
+  --header-well: oklch(0.19 0.06 250);
+
+  /* THE ACTIVE SEGMENT OF THE APPEARANCE SWITCHER — one colour, every surface.
+     The control sits on two surfaces of opposite polarity (the navy band and
+     plain paper) and on both themes, and "the selected option looks the same
+     everywhere" is a requirement, not a nicety: it is the same control doing
+     the same job, and a reader who learns it in the header should not have to
+     re-learn it on the sign-in screen.
+
+     🔴 --brand-600 IS THE ONLY VALUE IN THE PALETTE THAT SURVIVES ALL FOUR
+     CONTEXTS. Measured as a fill against every track it must sit on:
+       icon on thumb            4.60:1
+       vs the band's well       3.84:1
+       vs --muted, light        4.25:1
+       vs --muted, dark         3.06:1
+     --brand-800 disappears on the band (1.77:1) and in dark theme (1.41:1);
+     --brand-300 disappears on light paper (1.81:1). Both were measured before
+     this was chosen — do not swap in a "nicer" blue without repeating that.
+
+     These two are deliberately theme-INDEPENDENT, like the header band: the
+     active state is identity, not palette, so it is measured once. */
+  --switch-active: var(--brand-600);
+  --switch-active-foreground: var(--header-foreground);
 
   /* BASE. Cool-tinted institutional neutrals at hue 250 — the chroma is
      0.0015–0.012, below a perceptible cast, but enough that the greys belong
@@ -422,6 +454,136 @@
   &:active {
     transform: scale(0.98);
   }
+}
+
+/* =============================================================================
+   THEME SWITCHER — the segmented System / Light / Dark control.
+
+   Rendered by `components/theme-switcher.tsx`. The colours live here because
+   this file is where colour decisions live; the rationale is in CLAUDE.md §10.
+
+   🔴 THE SELECTED STATE IS DRAWN BY CSS, NOT BY REACT, and that is the whole
+   design. Both the indicator's position and the selected segment's colour key
+   off `html[data-theme-choice]`, which `THEME_BOOTSTRAP` sets in `<head>`
+   before first paint. So the server-rendered markup — which cannot possibly
+   know what this browser stored — is already painted correctly in frame one,
+   and hydration swaps in ARIA and event handlers without moving a pixel. A
+   React-driven indicator would have to guess, then correct itself visibly.
+
+   TWO SURFACES, because one set of colours cannot clear AA on both a navy
+   band and plain paper. Measured pairs, both themes, in CLAUDE.md §10.
+
+   NOT CONVEYED BY COLOUR ALONE (WCAG 1.4.1): the selected option carries a
+   filled indicator, a border, and a heavier icon stroke.
+   ============================================================================= */
+
+.theme-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: calc(var(--radius) * 1.4);
+  border: 1px solid var(--seg-edge);
+  background-color: var(--seg-track);
+
+  /* 🔴 THE ACTIVE SEGMENT IS DECLARED ONCE, HERE, AND THE VARIANTS BELOW DO
+     NOT OVERRIDE IT. That is the whole point: the chosen option is the same
+     blue with the same white glyph in the header and on the sign-in screen,
+     in both themes. The variants differ only in the things that CANNOT be
+     shared — the track and the unselected glyph, which have to answer to the
+     surface underneath them. */
+  --seg-thumb: var(--switch-active);
+  --seg-thumb-edge: var(--switch-active);
+  --seg-on: var(--switch-active-foreground);
+}
+
+/* The navy header band. The track sinks BELOW the band rather than lifting
+   toward white: lifting is what breaks the unselected glyphs sitting on it
+   (--header-muted on a 14%-white track is 2.89:1 against a 4.5:1 floor),
+   whereas sinking leaves every foreground with more contrast, not less. */
+.theme-switch--band {
+  --seg-track: var(--header-well);
+  --seg-edge: color-mix(in oklch, var(--header-foreground) 18%, transparent);
+  --seg-off: var(--header-muted);
+}
+
+/* Any normal surface — today the sign-in screen. */
+.theme-switch--paper {
+  --seg-track: var(--muted);
+  --seg-edge: var(--border);
+  --seg-off: var(--muted-foreground);
+}
+
+/* The sliding indicator. Absolutely positioned against the pill's padding box,
+   so `width` is exactly one segment and `translateX(100%)` is exactly one step
+   — no measurement, no refs, no resize observer. `transform` only; nothing
+   here animates layout. Rapid clicks blend rather than queue, because a CSS
+   transition retargets from wherever it currently is. */
+.theme-switch__thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  border-radius: calc(var(--radius) * 1.1);
+  border: 1px solid var(--seg-thumb-edge);
+  background-color: var(--seg-thumb);
+  transition: transform var(--duration-enter) var(--ease-out);
+  pointer-events: none;
+}
+
+:root[data-theme-choice="light"] .theme-switch__thumb {
+  transform: translateX(100%);
+}
+
+:root[data-theme-choice="dark"] .theme-switch__thumb {
+  transform: translateX(200%);
+}
+
+.theme-switch__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius) * 1.1);
+  color: var(--seg-off);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* The focus ring is drawn OUTSIDE the segment, so it always lands on the
+   track or the surrounding surface and never on the indicator it would be
+   invisible against (--ring on --primary is 1.5–2.2:1). It is also at FULL
+   opacity rather than the `ring-ring/50` used elsewhere in the app, which
+   measures 1.62:1 on --muted in light theme and does not clear WCAG 1.4.11.
+   Full strength here: 4.25:1 light, 4.77:1 dark, 9.03:1 on the band. */
+.theme-switch__option:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+:root[data-theme-choice="system"]
+  .theme-switch__option[data-theme-option="system"],
+:root[data-theme-choice="light"]
+  .theme-switch__option[data-theme-option="light"],
+:root[data-theme-choice="dark"]
+  .theme-switch__option[data-theme-option="dark"] {
+  color: var(--seg-on);
+}
+
+/* The second, non-colour signal: the chosen icon is drawn heavier. */
+:root[data-theme-choice="system"]
+  .theme-switch__option[data-theme-option="system"]
+  svg,
+:root[data-theme-choice="light"]
+  .theme-switch__option[data-theme-option="light"]
+  svg,
+:root[data-theme-choice="dark"]
+  .theme-switch__option[data-theme-option="dark"]
+  svg {
+  stroke-width: 2.5;
 }
 
 @layer base {

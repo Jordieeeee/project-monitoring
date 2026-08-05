@@ -194,6 +194,19 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   the fix, report status meanings moved out of a hover-only `title` onto the reports table,
   and "cumulative accomplishment" and "planned baseline" are explained where they first
   appear.
+- **Segmented theme switcher + dark-mode verification.** The cycling icon toggle
+  (`app/(app)/_components/theme-toggle.tsx`, deleted) is replaced by a three-option
+  segmented control, `components/theme-switcher.tsx`, in the app shell and on `/login`. No
+  behaviour, authorization, data rule or route changed; 230 unit tests pass (211 before,
+  plus 19 new in `lib/__tests__/theme.test.ts` — the first tests this module has had).
+  `lib/theme.ts` gained `data-theme-choice`, `subscribeToTheme` and `writeThemeChoice` and
+  lost `nextTheme`. Design, mechanism and measured contrast are in §10 under *Theme*. The
+  dark palette was audited rather than assumed: every token pair was recomputed from
+  oklch → sRGB → WCAG relative luminance, all clear AA, and **both greyscale severity
+  ladders are monotonic** (light 0.799→0.936 increasing, dark 0.0347→0.0148 decreasing).
+  There are **zero hardcoded colours** in `app/` or `components/` — every colour resolves
+  through a token, which is why the hand-built S-curve theme-switches correctly. Found and
+  reported, not silently fixed: `ring-ring/50` fails WCAG 1.4.11 on light surfaces (§10).
 - **Responsive pass + login design.** No behaviour, authorization, data rule or route
   changed; 211 unit and 79 integration tests still pass. Every screen now works 320px up —
   strategy, breakpoint meanings and the per-screen decisions are in §10 under *Responsive*,
@@ -499,7 +512,38 @@ symbol out of its lockup.
   why the component's prop is typed `56 | 64 | 72` rather than `number`. Callers with less
   room than that use the organisation's name as text.
 - `alt` names the organisation on both marks. Both sit only on plain card or on the navy
-  band, and the seal's white keyline holds it against the band in both themes.
+  band.
+
+🔴 **Two corrections to what this section used to claim, both from measuring the actual
+pixels (2026-08-05) rather than from looking at the artwork:**
+
+1. **There is no `assets/logo` directory in this repo.** `public/brand/` is the only
+   location either mark exists in. Any future note about "the source assets" must point at
+   `public/brand/`, or the assets must actually be added.
+2. **The TWD seal has no white keyline.** The previous claim that "the seal's white keyline
+   holds it against the navy band" is false: of the opaque pixels in the outer 86–98% of its
+   radius, only **19.3%** are light. What actually holds the mark on navy is its own
+   **white lettering ring** ("TANAUAN WATER DISTRICT · BATANGAS · 1988") and the yellow
+   inner rule, both of which measure ~17:1 against the band. The conclusion is unchanged —
+   the seal reads correctly on the band — but the reason matters if the artwork is ever
+   re-cropped or re-traced.
+
+**Both marks survive dark mode unmodified, and neither needed a variant** (verified by
+compositing each PNG over all four real surfaces and inspecting the result):
+
+- **TWD seal** — a self-contained circular seal, not a dark-on-transparent glyph. Its ink is
+  bimodal: 53% dark navy/red, 31% light (white lettering and the droplet). It reads on light
+  card, light page, dark card and the navy band alike. 🟢
+- **SLW lockup** — the artwork **carries its own opaque white disc**, which is why 85.5% of
+  its pixels are above 0.9 luminance. On a dark surface it renders as a white circle with
+  the teal symbol and wordmark on it — fully legible, entirely undistorted. 🟢 Its internal
+  teal-on-white contrast is ~3.0–3.5:1, which is the client's artwork and is exempt under
+  WCAG 1.4.3 (text that is part of a logo has no contrast requirement). **Do not "fix" it.**
+
+Neither mark is recoloured, filtered, or given a dark-mode substitute, and none is needed.
+🔴 If a future asset ever *is* a bare dark-on-transparent mark, the answer is a container
+with a light fill or a supplied light variant — **never a CSS filter or an inverted
+government seal.**
 
 **App icon.** The browser-tab and home-screen icon is the TWD seal, via the Next 16 metadata
 file convention (`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/01-metadata/app-icons.md`)
@@ -574,7 +618,7 @@ text at normal size, which is the single most important fact about this palette:
 |---|---|---|---|---|
 | `--brand-900` | `#001D39` | 17.01:1 | 1.23:1 | The header band. Nothing else. |
 | `--brand-800` | `#0A4174` | 10.39:1 | 2.02:1 | `--primary` in light: buttons, links, active nav, actual-curve ink. |
-| `--brand-600` | `#49769F` | 4.80:1 | 4.38:1 | `--ring` and planned-curve ink in light. **Strokes and rules only — not a fill under white text.** |
+| `--brand-600` | `#49769F` | 4.80:1 | 4.38:1 | `--ring`, planned-curve ink in light, **and `--switch-active`** — see the amendment below. |
 | `--brand-500` | `#4E8EA2` | 3.67:1 | 5.71:1 | 🔴 Fails AA on white. Chart series 3+ only. Never text on a light surface. |
 | `--brand-400` | `#6EA2B3` | 2.81:1 | 7.48:1 | 🔴 Fails AA on white. Planned-curve ink **in dark theme only**. |
 | `--brand-300` | `#7BBDE8` | 2.04:1 | 10.29:1 | `--primary` and actual-curve ink **in dark theme**; focus ring on the navy band. |
@@ -584,10 +628,23 @@ Reach for a semantic token (`--primary`, `--ring`, `--chart-actual`) rather than
 `--brand-*` directly. The scale is the source; the semantic tokens are the interface, and
 they are what makes the dark theme correct without a second set of decisions.
 
+🟡 **Amendment to `--brand-600`'s role (was "strokes and rules only — not a fill under
+white text").** It is now also `--switch-active`, the filled active segment of the
+appearance switcher, carrying a white glyph at **4.60:1**. The original restriction was a
+conservative style call rather than a contrast failure — brand-600 clears AA against white
+at 4.80:1 and was never in the 🔴 group. It was relaxed for one specific reason: the
+switcher must present **one** active colour on the navy band *and* on light paper *and* in
+dark theme, and brand-600 is the only value in the palette that clears every floor in all
+four contexts (`--brand-800` collapses to 1.77:1 on the band and 1.41:1 in dark; `--brand-300`
+collapses to 1.81:1 on light paper). The restriction still stands everywhere else — do not
+read this as permission to use brand-600 as a general button fill.
+
 **The header band** (`--header`, the `header-band` utility) is the one saturated surface in
 the product and the only place the institution asserts itself. It is **identical in light and
 dark**, so it is measured once: label 16.05:1, secondary label 9.00:1, focus ring 8.33:1,
-active nav label on its own fill 11.50:1. `header-band` works by **re-scoping the surface
+active nav label on its own fill **5.17:1** (corrected from 11.50:1, which measured the
+label against the band rather than against the `--muted` fill it actually sits on; it still
+clears AA). `header-band` works by **re-scoping the surface
 tokens for its subtree** (`--background`, `--foreground`, `--muted`, `--border`, `--ring`),
 so the nav, theme toggle and sign-out button render correctly on navy with no per-component
 override. Add a control to the header and it inherits the right treatment for free.
@@ -674,10 +731,108 @@ block in `app/globals.css`, which keeps colour and opacity transitions and remov
 transform and looping animation. No component repeats it. Tailwind v4 already wraps `hover:`
 in `@media (hover: hover)`, so hover states need no extra gating.
 
-**Theme.** Light and dark both render. `lib/theme.ts` is the one definition; `THEME_BOOTSTRAP`
-runs in `<head>` before first paint so there is no flash; `ThemeToggle` in the app shell
-cycles System → Light → Dark and follows the OS when set to System. `color-scheme` is set
-alongside `.dark` so native controls and scrollbars follow.
+**Theme.** Light and dark both render. `lib/theme.ts` is the one definition of how the
+choice is stored, read and applied — **hand-rolled, no `next-themes`**; see the box below
+for why. `color-scheme` is set alongside `.dark` so native controls, scrollbars and the
+caret follow.
+
+*Mechanism, in three parts:*
+
+| Concern | Where it is solved |
+|---|---|
+| Storage | `localStorage["twd-theme"]`, holding the **choice** (`system`/`light`/`dark`), never the resolved appearance. Resolving at write time would silently strand a System user on whatever the OS happened to be that evening. |
+| Flash of wrong theme | `THEME_BOOTSTRAP`, inlined in `<head>` by `app/layout.tsx`, runs before first paint and sets `.dark`, `color-scheme` **and** `data-theme-choice` on `<html>`. |
+| Live OS following | `subscribeToTheme()` listens to `matchMedia('(prefers-color-scheme: dark)')` for the life of the control — not a one-shot read at load — plus `storage` for other tabs and a custom event for this one. |
+
+🔴 **Two attributes on `<html>`, two different questions, and the distinction is
+load-bearing.** `.dark` is the RESOLVED appearance and is what `@custom-variant dark` keys
+off — "which palette am I painting with". `data-theme-choice` is the STORED CHOICE — "which
+of the three did the user pick". System and Dark resolve to the same palette but must never
+look the same in the control.
+
+**Why no `next-themes`.** It solves exactly the three problems above, and all three were
+already solved here before this change — the bootstrap, the `suppressHydrationWarning` on
+`<html>`, and the `matchMedia` subscription. Adopting it would mean a second source of truth
+for the storage key and the class application beside `lib/theme.ts`, rewriting the bootstrap
+anyway to match its key, and — the real cost — wrapping the root layout in a client
+`ThemeProvider`, pushing a `'use client'` boundary above the entire authenticated server
+component tree for zero behavioural gain. It is the right library for a project that has not
+solved this; it is a regression for one that has.
+
+**The switcher is a segmented control: System · Light · Dark, all three visible.**
+`components/theme-switcher.tsx`, used by the app shell (`surface="band"`) and the sign-in
+screen (`surface="paper"`). It replaced a single icon that **cycled** the three states, which
+hid both the current state and the available ones — it drew the same moon for "dark" and for
+"system, which is currently dark", and reaching a named state could take two presses. Do not
+regress it into a dropdown or a menu: both re-hide the options behind an interaction, which
+is the fault being fixed.
+
+🔴 **The selected state is drawn by CSS, not by React**, and this is what makes the control
+correct rather than merely convenient. Both the indicator's position and the selected
+segment's colour key off `html[data-theme-choice]`, which the bootstrap has already set
+before anything renders. So the server-rendered markup — which cannot possibly know what
+this browser stored — is **already correct in the first painted frame**, and hydration swaps
+in ARIA and handlers without moving a pixel. Before hydration the control renders as an
+`aria-hidden` presentational pill of identical geometry: it never announces a state it
+cannot yet change, and there is no layout shift. A React-driven indicator would have to
+guess, then visibly correct itself.
+
+Semantics are a real radio group (`RadioGroup` + `Radio.Root` from `@base-ui/react`, already
+this project's primitive library — **no new dependency**), so it is one Tab stop with
+arrow-key movement between options. Targets are 44×44 on touch, stepping to 36px tall only
+at `md`, where the band variant moves out of the mobile panel into the 64px header.
+Selection is never colour alone: filled indicator **plus** border **plus** a heavier icon
+stroke. The indicator slides on `transform` only, 180ms `ease-out`, and retargets rather
+than queueing on rapid clicks; `prefers-reduced-motion` drops it to a jump via the one
+global block in `globals.css`. The theme change itself is deliberately **not** animated —
+cross-fading every surface at once looks sluggish and flickers on tables and the S-curve.
+
+*Placement.* Desktop: in the header band beside sign-out — it changes how this browser
+renders the record, not which record is read, so it belongs with the account controls, not
+the navigation. 🔴 **Below `md` it is NOT on the closed band**: three 44px targets are 136px
+wide, and at 375px the band already carries the seal, the institution's name and the nav
+toggle, which owns the review count and must never be crowded. It goes in the mobile
+navigation panel instead, at full touch size. It is also on `/login`, on the paper column —
+appearance should be settable before signing in, and the navy panel is identity and takes no
+controls.
+
+🔴 **The active segment is ONE colour on every surface and in both themes**, declared once
+on `.theme-switch` as `--switch-active` / `--switch-active-foreground` (`--brand-600` with a
+white glyph) and **never overridden by a variant**. It is the same control doing the same
+job in the header and on the sign-in screen; someone who learns it in one place must not
+have to re-learn it in the other. Both tokens are deliberately theme-independent, like the
+header band, so the active state is measured once. See the `--brand-600` amendment above for
+why that value and no other.
+
+*The variants differ only in what CANNOT be shared* — the track and the unselected glyph,
+which have to answer to the surface underneath them. Values live in `app/globals.css` as
+`.theme-switch--band` / `.theme-switch--paper`. The band variant sinks its track **below**
+the band (`--header-well`) rather than lifting it toward white: lifting is what breaks the
+unselected glyphs sitting on it (`--header-muted` on a 14%-white track measures 2.89:1
+against a 4.5:1 floor), whereas sinking leaves every foreground with more contrast, not less.
+
+Measured, both themes:
+
+| Pair | Band | Paper light | Paper dark |
+|---|---|---|---|
+| Active glyph on indicator | 4.60:1 | 4.60:1 | 4.60:1 |
+| Unselected glyph on track | 9.76:1 | 5.19:1 | 6.26:1 |
+| Indicator vs track (the selection boundary) | 3.84:1 | 4.25:1 | 3.06:1 |
+| Focus ring on track | 9.03:1 | 4.25:1 | 4.77:1 |
+| Focus ring on surrounding surface | 8.33:1 | 4.60:1 | 6.23:1 |
+
+The two tightest figures — 4.60:1 for the glyph and 3.06:1 for the boundary in dark theme —
+are the price of a single shared active colour, and both clear their floors. **If either
+token changes, re-measure all four contexts, not one.**
+
+🔴 **The switcher's focus ring is full-opacity `--ring`, not the `ring-ring/50` used
+everywhere else**, and it is drawn *outside* the segment (`outline-offset: 1px`) so it lands
+on the track rather than on the indicator, which it would be invisible against (`--ring` on
+`--primary` is 1.5–2.2:1). The reason for full opacity is a **pre-existing defect elsewhere
+in the app**: `ring-ring/50` measures **1.62:1 on `--muted`** and **1.64:1 on `--background`**
+in light theme, against WCAG 1.4.11's 3:1 for a focus indicator. That affects every
+`focus-visible:ring-3 focus-visible:ring-ring/50` in the codebase and was left unchanged
+here — fixing it is a design change of its own that requires re-measuring every component.
 
 **States.** Empty states explain the concept and offer the primary action, and distinguish
 "nothing exists yet" from "nothing matches this filter". ~~Loading states are skeletons that

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { TwdSeal } from "@/components/brand";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { getCurrentUser } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/constants";
 import { getReviewQueueCount } from "@/lib/server/review/queries";
@@ -9,7 +10,6 @@ import { AppFooter } from "./_components/app-footer";
 import { MainNav, type NavLink } from "./_components/main-nav";
 import { MobileNav } from "./_components/mobile-nav";
 import { SignOutButton } from "./_components/sign-out-button";
-import { ThemeToggle } from "./_components/theme-toggle";
 
 /**
  * Reports are filed by SLW, or by an administrator on their behalf. Review is
@@ -111,8 +111,13 @@ export default async function AppLayout({
 									{ROLE_LABELS[user.role]} · {user.org.name}
 								</div>
 							</div>
-							<div className="ml-2 flex items-center gap-1 border-l pl-3">
-								<ThemeToggle />
+							{/*
+							  The appearance control sits with the account controls, not
+							  with the navigation: it changes how this browser renders the
+							  record, not which record is being read.
+							*/}
+							<div className="ml-2 flex items-center gap-2 border-l pl-3">
+								<ThemeSwitcher surface="band" />
 								<SignOutButton userName={user.name} />
 							</div>
 						</div>
@@ -125,7 +130,15 @@ export default async function AppLayout({
 							userRole={ROLE_LABELS[user.role]}
 							orgName={user.org.name}
 						>
-							<ThemeToggle />
+							{/*
+							  🔴 THE SWITCHER IS NOT ON THE CLOSED BAND BELOW `md`. Three
+							  44px targets are 136px wide, and at 375px the band is already
+							  carrying the seal, the institution's name and the navigation
+							  toggle — which owns the review count and must never be
+							  crowded. It goes in the panel instead, beside sign-out, where
+							  it has the room to stay at the full touch size.
+							*/}
+							<ThemeSwitcher surface="band" />
 							<SignOutButton userName={user.name} />
 						</MobileNav>
 					</div>
