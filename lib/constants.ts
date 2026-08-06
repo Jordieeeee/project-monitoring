@@ -54,6 +54,11 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	REPORT_RETURNED: "Report returned for correction",
 	ATTACHMENT_UPLOADED: "Supporting file attached",
 	ATTACHMENT_REMOVED: "Supporting file removed",
+	// Recovery. Both are written against the account they concern, with
+	// `entityType: "User"` — the first is the moment a link capable of taking
+	// the account over entered an inbox, the second the moment it was used.
+	PASSWORD_RESET_REQUESTED: "Password reset link requested",
+	PASSWORD_RESET_COMPLETED: "Password reset completed",
 };
 
 /** Field names as they appear in audit entries. */

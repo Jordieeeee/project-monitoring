@@ -20,7 +20,7 @@ import {
 	type ProjectFormValues,
 } from "@/lib/types/projects";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { Field } from "@/components/field";
 
 import { BaselineEditor } from "./baseline-editor";

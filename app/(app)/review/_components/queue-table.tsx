@@ -13,7 +13,7 @@ import { formatDate, formatPeriod } from "@/lib/periods";
 import { formatReportValue, PRIMARY_METRIC } from "@/lib/report-fields";
 import type { ReviewQueueRow } from "@/lib/server/review/queries";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 
 /**
  * One table for both halves of the review screen: the queue awaiting a

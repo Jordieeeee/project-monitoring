@@ -16,7 +16,7 @@ import {
 	visibleStatusesFor,
 } from "@/lib/server/projects/queries";
 
-import { LinkButton } from "../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { PageHeader, PageShell } from "../_components/page-shell";
 import { EmptyState } from "./_components/empty-state";
 import { ProjectStatusBadge } from "./_components/project-status-badge";

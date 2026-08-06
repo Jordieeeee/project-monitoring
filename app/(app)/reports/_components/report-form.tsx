@@ -38,7 +38,7 @@ import { describedBy, Field } from "@/components/field";
 import { FormAlert } from "@/components/form-alert";
 import { MetricDeltaText } from "@/components/metric-delta";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { ReturnedNotice } from "./returned-notice";
 
 const FORM_ID = "report-form";

@@ -6,7 +6,7 @@ import { formatPercentage, formatPeso } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/periods";
 import { getProject, getProjectHistory } from "@/lib/server/projects/queries";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { PageHeader, PageShell } from "../../_components/page-shell";
 import { ArchiveProjectDialog } from "../_components/archive-project-dialog";
 import { BaselineChart } from "../_components/baseline-chart";

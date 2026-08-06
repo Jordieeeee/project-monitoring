@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { LinkButton } from "@/app/(app)/_components/link-button";
+import { LinkButton } from "@/components/link-button";
 
 /**
  * Rendered when a signed-in user reaches a screen their role cannot use.

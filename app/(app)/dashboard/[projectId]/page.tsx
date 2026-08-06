@@ -6,7 +6,7 @@ import { formatDate, formatPeriod } from "@/lib/periods";
 import { formatReportValue, PRIMARY_METRIC, REPORT_FIELD_MAP } from "@/lib/report-fields";
 import { getProjectMonitoring } from "@/lib/server/dashboard/queries";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { PageHeader, PageShell } from "../../_components/page-shell";
 import { ProjectStatusBadge } from "../../projects/_components/project-status-badge";
 import { IssuesLog } from "../_components/issues-log";

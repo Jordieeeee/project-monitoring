@@ -12,7 +12,7 @@ import type { CurvePoint } from "@/lib/monitoring";
 import { formatReportValue, PRIMARY_METRIC } from "@/lib/report-fields";
 import { cn } from "@/lib/utils";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { PeriodStateBadge } from "./period-state-badge";
 import { VarianceFigure } from "./variance-figure";
 

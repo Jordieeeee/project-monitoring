@@ -52,6 +52,7 @@ export function Field({
 	errors,
 	className,
 	subgrid = false,
+	action,
 	children,
 }: {
 	label: string;
@@ -59,6 +60,21 @@ export function Field({
 	hint?: string;
 	errors?: string[];
 	className?: string;
+	/**
+	 * A control rendered right-aligned on the LABEL'S OWN ROW — today only the
+	 * "Forgot password?" link beside the sign-in password field.
+	 *
+	 * It belongs on that row rather than under the input or under the submit
+	 * button for a reason worth keeping: someone reaches for it at the moment
+	 * the password will not come to mind, which is while they are looking at
+	 * the password label, not after they have scrolled past the button. Putting
+	 * it below the field also puts it between the field and its own error
+	 * message, which is where the eye is least able to spare it.
+	 *
+	 * It is NOT inside the `<label>`: a link nested in a label is activated by
+	 * clicking the label text, so half the label becomes a navigation trap.
+	 */
+	action?: ReactNode;
 	/**
 	 * Share the parent grid's rows instead of stacking independently.
 	 *
@@ -101,6 +117,29 @@ export function Field({
 				})
 			: children;
 
+	/*
+	  One label row, shared by both branches. Without an `action` it is the bare
+	  `<label>` this component has always rendered — same element, same classes,
+	  so nothing about the existing forms moves. With one, the label and the
+	  action sit on a baseline-aligned row, and `gap-3` keeps the two apart at
+	  320px where "Password" and "Forgot password?" are close to filling it.
+	*/
+	const labelRow = action ? (
+		<div className="flex items-baseline justify-between gap-3">
+			<label
+				htmlFor={htmlFor}
+				className="block text-sm leading-none font-medium"
+			>
+				{label}
+			</label>
+			{action}
+		</div>
+	) : (
+		<label htmlFor={htmlFor} className="block text-sm leading-none font-medium">
+			{label}
+		</label>
+	);
+
 	if (subgrid) {
 		return (
 			<div
@@ -109,12 +148,7 @@ export function Field({
 					className,
 				)}
 			>
-				<label
-					htmlFor={htmlFor}
-					className="block text-sm leading-none font-medium"
-				>
-					{label}
-				</label>
+				{labelRow}
 				<div>
 					{hint && (
 						<p
@@ -147,12 +181,7 @@ export function Field({
 
 	return (
 		<div className={cn("space-y-2", className)}>
-			<label
-				htmlFor={htmlFor}
-				className="block text-sm leading-none font-medium"
-			>
-				{label}
-			</label>
+			{labelRow}
 			{hint && (
 				<p
 					id={hintId(htmlFor)}

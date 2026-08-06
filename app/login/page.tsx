@@ -1,17 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { TwdSeal } from "@/components/brand";
 import { Field } from "@/components/field";
 import { FormAlert } from "@/components/form-alert";
+import { PasswordInput } from "@/components/password-input";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RESET_COPY } from "@/lib/password-reset";
 import { createClient } from "@/lib/supabase/client";
-
-import { PasswordInput } from "./_components/password-input";
 
 /**
  * 🔴 SIGN-IN FAILURES ARE DELIBERATELY INDISTINGUISHABLE FROM EACH OTHER.
@@ -30,8 +31,21 @@ import { PasswordInput } from "./_components/password-input";
  * limiting and loss of connectivity, both of which are true regardless of what
  * was typed and both of which need a different action from the user.
  */
+/*
+  TIGHTENED WHEN RECOVERY SHIPPED. This used to end "ask a Tanauan Water
+  District administrator to reset your account", which was the honest remedy
+  when there was no other one. There is now a "Forgot password?" link a few
+  pixels above this message, so the old sentence sent people out of the product
+  and into a phone call to solve something the screen can solve — and it read
+  redundantly beside the standing note that accounts are admin-issued, which is
+  about how an account is CREATED, not about how a password is recovered. Those
+  are two different sentences and only one of them needed to change.
+
+  The enumeration property is unaffected: it is still ONE sentence for all four
+  failure causes, and it still names no account state.
+*/
 const GENERIC_SIGN_IN_FAILURE =
-	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you cannot get in, ask a Tanauan Water District administrator to reset your account.";
+	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the “Forgot password?” link above.";
 
 function plainAuthError(message: string): string {
 	const normalised = message.toLowerCase();
@@ -234,7 +248,33 @@ export default function LoginPage() {
 							/>
 						</Field>
 
-						<Field label="Password" htmlFor="password">
+						{/*
+						  THE RECOVERY ENTRY POINT, on the password label's own row.
+
+						  It sits there rather than under the field or under the
+						  submit button because that is where the eye already is at
+						  the moment the password will not come to mind. Under the
+						  field it would also sit between the input and its own
+						  error message, which is the worst place on the form to put
+						  anything competing for attention.
+
+						  It is a plain `<Link>`, not a dialog trigger: the reset
+						  link arrives by email and is opened in a fresh browser
+						  context — often on another device — so every step of that
+						  flow needs a real URL to be the destination of.
+						*/}
+						<Field
+							label="Password"
+							htmlFor="password"
+							action={
+								<Link
+									href="/forgot-password"
+									className="press rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+								>
+									{RESET_COPY.loginLink}
+								</Link>
+							}
+						>
 							<PasswordInput
 								id="password"
 								value={password}

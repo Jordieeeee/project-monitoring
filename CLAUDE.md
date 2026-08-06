@@ -168,8 +168,83 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   the dashboard one builds a project with a deliberate reporting gap and a revised target
   date; the attachment one hits real Storage and **fails loudly** if the bucket or
   `SUPABASE_SECRET_KEY` is missing rather than skipping.
-- Users seeded: `admin@twd.test` (ADMIN), `gm@twd.test` (GM), `submitter@slw.test`
-  (SLW_SUBMITTER). No `TWD_VIEWER` account exists yet.
+- Users seeded — 🔴 **and the two tables disagree, verified 2026-08-06.** The ids match on
+  all three accounts; the addresses do not, on any of them:
+
+  | `public.users.email` | `auth.users.email` | Role |
+  |---|---|---|
+  | `admin@twd.test` | `admin@tanauanwd.gov.ph` | ADMIN |
+  | `gm@twd.test` | `gm@tanauanwd.gov.ph` | GM |
+  | `submitter@slw.test` | `admin@southlw.gov.ph` | SLW_SUBMITTER |
+
+  `getCurrentUser()` never noticed because it joins on the id. **The address people sign
+  in with is the `auth.users` one.** Anything that resolves a person from a typed email
+  MUST go through `auth.users` and then to `public.users` by id — which is what
+  `findAccountForRecovery` in `lib/server/auth/lookups.ts` does, and why. Repairing the
+  drift means deciding which address is authoritative, which is TWD's call, not a
+  developer's. No `TWD_VIEWER` account exists yet.
+- **Module 6, password recovery**: three routes — `app/forgot-password/`,
+  `app/reset-password/` and `app/reset-password/done/` — plus the `Forgot password?` entry
+  point on the sign-in screen. Server code in `lib/server/auth/{actions,lookups}.ts`; all
+  pure rules, copy and both state machines in `lib/password-reset.ts`. Shared shell in
+  `components/auth-screen.tsx`. `PasswordInput` moved from `app/login/_components/` to
+  `components/` (now used by two features) and gained an `autoComplete` prop;
+  `LinkButton` moved from `app/(app)/_components/` to `components/` for the same reason,
+  which also removed a layering inversion where `components/access-notice.tsx` was
+  importing out of `app/`. `Field` gained an `action` prop for the label-row link.
+
+  🔴 **The four rules this feature exists to hold, each of which has a failure mode
+  behind it:**
+
+  1. **`/reset-password` performs NO auth call on mount.** The emailed link lands on a
+     page that renders an explanation and a `Continue` button; the token is spent only on
+     an explicit press. TWD's mail is scanned (Microsoft 365 Safe Links or the Workspace
+     equivalent), those scanners GET every URL in an inbound message, and a Supabase
+     recovery token is single-use — so a GET-time exchange means the *scanner* burns the
+     token and the real user is told his brand-new link has expired. Enforced by
+     `initialResetState()` being pure, by `resetReducer` accepting `confirm` only from
+     `awaiting_confirmation`, and by a test that reads the component source and fails if
+     it ever contains `useEffect`.
+  2. **`verifyOtp({ token_hash })`, never `exchangeCodeForSession`.** `@supabase/ssr`
+     hard-codes `flowType: "pkce"`, and PKCE stores its verifier in the browser that
+     *requested* the link — so the code exchange fails whenever the mail is opened on
+     another device, which is the normal case. `verifyOtp` is stateless with respect to
+     the browser. **This makes the recovery email template a hard requirement, not a
+     preference — see NOT STARTED below.**
+  3. **Recovery containment.** A successful exchange sets an `httpOnly` cookie
+     (`RECOVERY_COOKIE_NAME`); `lib/supabase/proxy.ts` checks it **before** the
+     signed-in check and bounces that session to `/reset-password` from everywhere else,
+     `/login` included. Verified against the actual matcher — it excludes only
+     `_next/static`, `_next/image`, `favicon.ico` and image extensions, so every app
+     route reaches the proxy. It is containment, not a privilege boundary: the session is
+     genuine, and anyone who completed recovery could set a password and sign in anyway.
+  4. **Global sign-out.** `signOut({ scope: "global" })`, not the default local scope —
+     a local sign-out would end the victim's browser session and leave the *attacker's*
+     refresh token working, which is the one session the reset existed to kill. The
+     integration test asserts a refresh token minted before the reset is rejected after
+     it.
+
+  Enumeration resistance: one success sentence for every outcome (unknown address,
+  deactivated account, auth row with no `users` row, Supabase refusing the send), a
+  1200 ms timing floor on both paths, and a rate-limit signal driven **only** by our own
+  per-caller counter — Supabase's own 429 is folded into the success panel, because
+  Supabase only rate-limits sends that actually happen and reporting it would mean
+  "rate limited" == "this address exists". `RecoveryRequestResult` has no `not_found`
+  variant and must never gain one. Audit: `PASSWORD_RESET_REQUESTED` and
+  `PASSWORD_RESET_COMPLETED`, both `entityType: "User"`, attributed via the `auth.users`
+  chain above; the typed address is deliberately never stored.
+
+  🟡 The password change and its audit row **cannot share a transaction** — the password
+  lives in `auth.users` and is changed through GoTrue's HTTP API, not through the Prisma
+  connection. §7.4 is met as closely as two systems allow: the row is written immediately
+  after the change and before the sign-out, and its failure is not swallowed.
+
+  Tests: 76 new unit (`lib/__tests__/password-reset.test.ts`,
+  `lib/server/auth/__tests__/recovery.test.ts`) and 8 new integration
+  (`recovery.integration.test.ts`, rows prefixed `__itest6__`), which creates a **real,
+  disposable auth user** via the admin API, mints a real token with
+  `admin.generateLink`, and drives request → exchange → update → global sign-out →
+  stale-token rejection against live Supabase. It never touches a seeded account.
 - **UI/UX pass (design engineering)** across the whole authenticated surface. No behaviour,
   authorization, data rule or route changed. New shared components: `StatusPill` (the one
   pill, replacing six near-identical copies), `DataTable`/`Th`/`Td`/`RowTh` (the one table
@@ -246,7 +321,36 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   `/login` — showing a sign-in form to someone already authenticated reads as a dead
   session. The anonymous case is also covered by the proxy; it is repeated in the page so
   the rule survives a change to the proxy's matcher.
-- Password reset, `/auth` callback route (the proxy already exempts `/auth`).
+- 🔴 **Two pieces of Supabase configuration the recovery flow does not work without.**
+  Both are dashboard settings, not code, and neither is reproducible from this repo:
+
+  1. **The recovery email template must use `{{ .TokenHash }}`, not
+     `{{ .ConfirmationURL }}`.** Authentication → Emails → Reset Password, body:
+     `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery`.
+     With the DEFAULT template the emailed URL points at Supabase's own
+     `/auth/v1/verify`, which consumes the token server-side *before* the browser ever
+     reaches this app — so a mail scanner burns it and **no amount of care in our code
+     can prevent it.** The airlock page only works because the link points at us.
+  2. **Redirect URL allowlist.** Authentication → URL Configuration. Site URL and
+     Redirect URLs must include `http://localhost:3000/reset-password` **and**
+     `https://project-monitoring-drab.vercel.app/reset-password` (the deployed origin,
+     confirmed from the auth logs on 2026-08-06). Supabase silently falls back to the
+     Site URL when `redirectTo` is not allowlisted, so this fails without an error.
+     The app reads `NEXT_PUBLIC_SITE_URL` and refuses to build a link without it —
+     deliberately, rather than deriving the origin from the `Host` header, which is
+     attacker-controlled and would let someone redirect another person's reset link.
+- 🔴 **Custom SMTP is NOT configured, and password recovery is therefore NOT production
+  ready.** Established from the auth logs on 2026-08-06, not assumed: `/recover` returned
+  **429 `over_email_send_rate_limit`** after two sends, which is the built-in shared
+  mailer's quota. That mailer sends a handful of messages per hour from a shared domain
+  that lands in spam, and it is explicitly not for production use. **Do not report this
+  flow as working until custom SMTP is set up** (Authentication → Emails → SMTP Settings)
+  — every screen, guarantee and test in module 6 is real, but a reset link that does not
+  arrive is a reset that did not happen. Also worth knowing: Supabase rejects some
+  domains outright with `email_address_invalid` (it 400s on `@example.com`), and this
+  flow correctly folds that into the ordinary success panel.
+- `/auth` callback route (the proxy already exempts `/auth`). Password reset itself is
+  built — see module 6 above.
 - No `TWD_VIEWER` account, so that role's screens are untested by hand.
 
 ---
@@ -293,6 +397,14 @@ Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 
   naming), not `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Required names: `DATABASE_URL`, `DIRECT_URL`,
   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and — added by module 5
   — `SUPABASE_SECRET_KEY` (legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback).
+  Module 6 adds **`NEXT_PUBLIC_SITE_URL`** (absolute origin, no trailing slash), which is
+  where recovery links are told to land. `recoveryRedirectUrl()` throws rather than
+  guessing if it is missing.
+- **`@supabase/ssr` hard-codes `flowType: "pkce"`** for both its browser and server
+  clients (`node_modules/@supabase/ssr/dist/main/createServerClient.js:33`). That is
+  correct for sign-in and **wrong for anything opened from an email**, because the PKCE
+  verifier lives in the browser that started the flow. Email-link flows use
+  `verifyOtp({ token_hash, type })`, which reads no local storage. See module 6.
 - **The secret key is for Storage only**, read at call time in
   `lib/server/attachments/storage.ts` (`server-only`) and nowhere else. It exists for the
   same reason Prisma connects as `postgres`: authorization is decided in server code, and
@@ -406,6 +518,10 @@ There is **no `src/` directory**. Paths are aliased `@/*` → repo root (`tsconf
 ```
 app/               Routes only: page.tsx, layout.tsx, loading.tsx, error.tsx, route.ts
   login/           Public auth screen (proxy exempts /login and /auth) — outside the shell
+  forgot-password/ Module 6 — request a reset link. Public.
+  reset-password/  Module 6 — redeem the link, set the password. Public; a recovery
+                   session is CONFINED here by the proxy. `done/` is the confirmation,
+                   public because a global sign-out has just revoked every token.
   (app)/           Every authenticated screen; layout.tsx is the app shell
     _components/   Shell pieces: page-shell.tsx, main-nav.tsx, sign-out-button.tsx
     dashboard/     Post-login landing
@@ -937,6 +1053,54 @@ panel never sits behind the inputs. Below `lg` the navy becomes a compact strip 
 form; it never disappears, because an auditor on a phone still has to know whose system this
 is before typing. No photography, no gradient, no feature list. One entrance animation
 (`animate-in fade-in slide-in-from-bottom-2`, 180ms, `ease-out`) on the form column only.
+
+### Password recovery screens
+
+Three single-purpose routes, `components/auth-screen.tsx` for all of them.
+
+**Not the sign-in split, and not a dialog.** `/login` earns a 50/50 institutional panel:
+it is where someone decides whether they are in the right system at all. These three are
+transactional — one field, one button, one sentence — so the institution keeps a compact
+navy `header-band` strip across the top at **every** width and the work sits centred
+beneath it. 🔴 The seal and the District's name are on the 320px layout too, and that is
+not decoration: a recovery link is the one screen in this product reached from an
+**email**, which is exactly what a phishing page imitates. A page asking a General Manager
+to type a new password with nothing on it to say whose system it is teaches the habit that
+gets him harvested later.
+
+🔴 **Each step has a real URL. Never regress this into a modal on the sign-in page** — the
+link arrives by email and opens in a fresh browser context, often on another device, and a
+dialog cannot be the destination of anything in an inbox.
+
+**The entry point** is `Forgot password?`, right-aligned on the password **label's own
+row** (`Field`'s new `action` prop) — where the eye already is when the password will not
+come to mind, and not between the input and its own error message. The sign-in failure
+sentence was tightened at the same time: it used to end "ask a Tanauan Water District
+administrator to reset your account", which now sends people out of the product to solve
+something the screen solves. It still says one thing for all four causes.
+
+**A checklist, never a strength meter.** A percentage bar claims a measurement nobody is
+making. `PASSWORD_RULES` is four rules led by length (NIST SP 800-63B: length is what
+matters, composition rules produce `Password1!`). Mobile answer: **one column at every
+width** — there is no grid to overflow, the icon is a fixed 16px `shrink-0`, and the
+longest label sits inside one line at 320px. 🔴 The list is **not** a live region — that
+would fire on every keystroke and talk over the character echo — so a single sr-only
+status line carries "*n* of 4 requirements met" and changes only when the count does.
+Confirm validates on **blur**; the submit button is gated from the first keystroke and
+**says why it is disabled**, wired through `aria-describedby`.
+
+**Measured, light / dark** (same oklch → sRGB → WCAG method as above; the shared pairs
+reproduce §10's existing figures exactly). Panel heading on card 17.84 / 16.40, body
+5.84 / 7.52, success icon 6.89 / 9.54, pre-exchange icon 10.36 / 8.63. Dead-link panel on
+the **full-strength** `--status-returned` fill — never a tint, because an `/60` composites
+against whatever is behind it and stops being a measurable property of the token —
+heading 15.44 / 12.60, body 5.05 / 5.78, icon 6.99 / 8.64. Checklist on background: met
+label 17.15 / 17.84, unmet 5.61 / 8.18, tick 6.63 / 10.38. `Forgot password?` 9.95 / 9.39
+on background, 10.36 / 8.63 on card. Submit label on primary 9.95 / 9.39. Band label
+16.05, sub-label 9.00 (identical in both themes). Boundaries and rings: input 3.77 / 3.97
+on background, 3.92 / 3.65 on card; ring 4.60 / 6.23 on background, 4.78 / 5.73 on card,
+4.14 / 4.40 on the returned fill. FormAlert 6.25 / 6.89. **Everything clears AA — text
+4.5:1, boundaries 3:1 — in both themes, and System resolves to one of the two.**
 
 **Sign out asks first.** `SignOutButton` opens the same confirmation dialog used for
 archiving a project, approving/returning a report and removing an attachment — one

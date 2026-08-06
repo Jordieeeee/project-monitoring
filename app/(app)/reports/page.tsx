@@ -18,7 +18,7 @@ import { formatDate, formatPeriod } from "@/lib/periods";
 import { PRIMARY_METRIC } from "@/lib/report-fields";
 import { canSubmitReports, getReportInbox } from "@/lib/server/reports/queries";
 
-import { LinkButton } from "../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import {
 	PageHeader,
 	PageShell,

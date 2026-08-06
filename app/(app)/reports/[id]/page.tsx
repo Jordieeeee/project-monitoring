@@ -23,7 +23,7 @@ import { getReportAttachments } from "@/lib/server/attachments/queries";
 import { getReport } from "@/lib/server/reports/queries";
 import { getReviewTrail } from "@/lib/server/review/queries";
 
-import { LinkButton } from "../../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import { PageHeader, PageShell } from "../../_components/page-shell";
 import { ReturnedNotice } from "../_components/returned-notice";
 

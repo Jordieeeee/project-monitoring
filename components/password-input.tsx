@@ -40,6 +40,15 @@ import { cn } from "@/lib/utils";
  * `aria-describedby` is forwarded because `Field` clones its single child to
  * attach hint and error ids; without it those ids would land on this wrapper
  * instead of on the control they describe.
+ *
+ * SHARED BY SIGN-IN AND PASSWORD RECOVERY, which is why it lives in
+ * `components/` rather than under one route (CLAUDE.md §9: a component used by
+ * two or more features moves here). The only thing that differs between those
+ * uses is `autoComplete`, and it MATTERS: `current-password` tells a password
+ * manager to offer the stored secret, `new-password` tells it to offer to
+ * generate one and — on the confirm field — not to autofill the old value over
+ * what was just typed. Getting this wrong is the difference between a manager
+ * helping and a manager quietly refilling the field.
  */
 export function PasswordInput({
 	id,
@@ -49,7 +58,9 @@ export function PasswordInput({
 	invalid,
 	required,
 	autoFocus,
+	autoComplete = "current-password",
 	className,
+	onBlur,
 	"aria-describedby": describedBy,
 }: {
 	id: string;
@@ -59,7 +70,9 @@ export function PasswordInput({
 	invalid?: boolean;
 	required?: boolean;
 	autoFocus?: boolean;
+	autoComplete?: "current-password" | "new-password";
 	className?: string;
+	onBlur?: () => void;
 	"aria-describedby"?: string;
 }) {
 	const [visible, setVisible] = useState(false);
@@ -111,7 +124,8 @@ export function PasswordInput({
 				type={visible ? "text" : "password"}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
-				autoComplete="current-password"
+				onBlur={onBlur}
+				autoComplete={autoComplete}
 				autoCapitalize="none"
 				autoCorrect="off"
 				spellCheck={false}

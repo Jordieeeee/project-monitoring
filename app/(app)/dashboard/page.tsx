@@ -7,7 +7,7 @@ import {
 	getPortfolio,
 } from "@/lib/server/dashboard/queries";
 
-import { LinkButton } from "../_components/link-button";
+import { LinkButton } from "@/components/link-button";
 import {
 	PageHeader,
 	PageShell,
