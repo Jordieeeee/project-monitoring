@@ -32,7 +32,7 @@ export const metadata: Metadata = {
  */
 export default function ResetDonePage() {
 	return (
-		<AuthScreen>
+		<AuthScreen showThemeSwitcher={false}>
 			<div className="mb-7">
 				<h1 className="text-2xl font-semibold tracking-tight text-balance">
 					Password updated

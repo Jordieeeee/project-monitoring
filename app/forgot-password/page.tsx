@@ -25,7 +25,7 @@ export const metadata: Metadata = {
  */
 export default function ForgotPasswordPage() {
 	return (
-		<AuthScreen>
+		<AuthScreen showThemeSwitcher={false}>
 			<div className="mb-7 space-y-2">
 				<h1 className="text-2xl font-semibold tracking-tight text-balance">
 					{RESET_COPY.requestHeading}
