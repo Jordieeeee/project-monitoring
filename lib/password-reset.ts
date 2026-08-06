@@ -1,19 +1,32 @@
 /**
- * Password recovery: the copy, the rules, and the two state machines.
+ * Setting a password from an emailed link: the copy, the rules, and the two
+ * state machines. Serves BOTH flows that do this — password recovery
+ * (`/reset-password`) and account activation from an invite
+ * (`/set-password`).
  *
- * Pure and client-safe — no database, no Supabase, no secrets. Both recovery
- * screens are thin renderers over the reducers below, which is what makes the
- * guarantees in this flow testable without a browser: this project has no
- * jsdom and no testing-library (see `vitest.config.mts`, `environment: "node"`,
+ * Pure and client-safe — no database, no Supabase, no secrets. Both screens are
+ * thin renderers over the reducers below, which is what makes the guarantees in
+ * this flow testable without a browser: this project has no jsdom and no
+ * testing-library (see `vitest.config.mts`, `environment: "node"`,
  * `include: **\/__tests__\/**\/*.test.ts`), and adding either to assert a
  * `<div>` would be a new dependency for something the state machine already
  * answers more directly.
  *
  * 🔴 THE MOST IMPORTANT THING IN THIS FILE is `initialResetState()`. It is a
  * PURE FUNCTION of the URL parameters and it returns `awaiting_confirmation`.
- * Nothing about arriving at `/reset-password` consumes the token — see the
- * long note on that function for the reason, which is that TWD is a government
+ * Nothing about arriving at either screen consumes the token — see the long
+ * note on that function for the reason, which is that TWD is a government
  * district and its inbound mail is scanned.
+ *
+ * ── WHY ONE MODULE AND NOT TWO ────────────────────────────────────────────
+ * An invite is the same machinery as a recovery with a different token type:
+ * the same single-use `token_hash` in the same kind of email, redeemed with the
+ * same `verifyOtp` call, producing the same restricted session, ending in the
+ * same global sign-out. A second copy would be a second place for the Safe
+ * Links airlock to be forgotten, a second password validator to drift from this
+ * one, and a second confinement rule for the proxy to get wrong. What genuinely
+ * differs between the two is WORDS and one destination path, and both of those
+ * live in `PASSWORD_FLOWS` below.
  */
 
 /* =============================================================================
@@ -46,18 +59,14 @@ export const RESET_COPY = {
 
 	rateLimited: "Too many requests. Wait a few minutes before trying again.",
 
-	resetHeading: "Reset your password",
-	resetPreExchangeBody:
-		"Confirm below to continue. This link can only be used once.",
-	resetPreExchangeButton: "Continue",
-
+	/*
+	  Shared by both flows. Everything that used to sit here and differs between
+	  a reset and an invite — the headings, the two button labels, the
+	  confirmation copy — moved into `FLOW_DETAIL` above, so there is one place
+	  a screen reads its words from and no way for the two screens to disagree
+	  about what the same button does.
+	*/
 	expired: "This link is no longer valid. It may have expired or already been used.",
-	expiredAction: "Request a new link",
-
-	newPasswordHeading: "Choose a new password",
-	newPasswordSubmit: "Update password",
-
-	done: "Your password has been updated. You have been signed out of all other devices.",
 	doneAction: "Return to sign in",
 } as const;
 
@@ -77,52 +86,183 @@ export const NETWORK_ERROR_MESSAGE =
 export const LINK_LIFETIME_MINUTES = 60;
 
 /* =============================================================================
-   THE RECOVERY CONTAINMENT COOKIE
+   THE TWO FLOWS
    ========================================================================== */
 
 /**
- * Set by the token exchange, cleared when the password is updated.
+ * The two ways someone sets a password from a link in their inbox.
  *
- * Declared HERE, in the one module both sides can import, because `proxy.ts`
- * (which runs on the edge and must not pull in `server-only` code) and the
- * server action that sets it have to agree on the name exactly. A second
- * literal in the proxy is how containment silently stops working.
+ * `recovery` — an existing account whose holder has forgotten the password.
+ * `invite`   — a brand new account, issued by an administrator, being claimed
+ *              by the person it was issued to.
+ *
+ * The string values are also the Supabase OTP `type`s (`verifyOtp({ type })`)
+ * and the `type=` parameter in the emailed link, deliberately: three names for
+ * one concept is how a link ends up being verified as the wrong kind of token.
+ */
+export type PasswordFlow = "recovery" | "invite";
+
+export const PASSWORD_FLOWS = ["recovery", "invite"] as const;
+
+export function isPasswordFlow(value: unknown): value is PasswordFlow {
+	return value === "recovery" || value === "invite";
+}
+
+/**
+ * Everything that differs between the two, in one place.
+ *
+ * 🔴 THE `deadLinkAction` FIELD IS THE ONE THAT MATTERS AND IT IS NOT
+ * SYMMETRICAL.
+ *
+ * A dead RECOVERY link has a self-service way out: `/forgot-password` will send
+ * another. A dead INVITE does not, and it must not pretend to. Public signup is
+ * disabled on this project, an account still in `PENDING_ACTIVATION` is not an
+ * account `findAccountForRecovery` will act on, and so a "request a new link"
+ * button on the invite screen would send a newly-appointed District officer to
+ * a form that returns a reassuring success panel and sends nothing at all. The
+ * only real answer is "ask the administrator who invited you", and that is what
+ * the screen says.
+ */
+export const FLOW_DETAIL: Record<
+	PasswordFlow,
+	{
+		/** Where the emailed link lands, and the only path this flow may reach. */
+		path: string;
+		heading: string;
+		/** The pre-exchange airlock panel. */
+		confirmHeading: string;
+		confirmBody: string;
+		confirmButton: string;
+		formHeading: string;
+		submitLabel: string;
+		/** What the reader is told when the link is spent. */
+		deadLinkDetailExpired: string;
+		deadLinkDetailUsed: string;
+		/** `null` when there is no self-service recovery from a dead link. */
+		deadLinkAction: { href: string; label: string } | null;
+		deadLinkAdvice: string;
+		/** The sentence under the form, about what setting a password does. */
+		sessionNote: string;
+		doneHeading: string;
+		doneBody: string;
+	}
+> = {
+	recovery: {
+		path: "/reset-password",
+		heading: "Reset your password",
+		confirmHeading: "Confirm it is you",
+		confirmBody: "Confirm below to continue. This link can only be used once.",
+		confirmButton: "Continue",
+		formHeading: "Choose a new password",
+		submitLabel: "Update password",
+		deadLinkDetailExpired:
+			"Reset links last 60 minutes and work once. Request another and use the newest one in your inbox.",
+		deadLinkDetailUsed:
+			"This link has already been used to set a password. If that was not you, request another link and change your password now.",
+		deadLinkAction: { href: "/forgot-password", label: "Request a new link" },
+		deadLinkAdvice: "",
+		sessionNote:
+			"Setting a new password signs this account out everywhere, including this device. You will sign in again with the new password.",
+		doneHeading: "Password updated",
+		doneBody:
+			"Your password has been updated. You have been signed out of all other devices.",
+	},
+	invite: {
+		path: "/set-password",
+		heading: "Set your password",
+		confirmHeading: "Activate your account",
+		confirmBody:
+			"Tanauan Water District has issued you an account. Confirm below to choose your password. This link can only be used once.",
+		confirmButton: "Continue",
+		formHeading: "Choose your password",
+		submitLabel: "Set password and activate",
+		deadLinkDetailExpired:
+			"Invitation links last a limited time and work once. This one can no longer be used.",
+		deadLinkDetailUsed:
+			"This invitation has already been used to set a password. If that was you, sign in with it. If it was not, tell a Tanauan Water District administrator now.",
+		// 🔴 No self-service action. See the note above this record.
+		deadLinkAction: null,
+		deadLinkAdvice:
+			"Ask the Tanauan Water District administrator who invited you to send a new invitation. Accounts are issued by TWD; there is no way to create one yourself.",
+		sessionNote:
+			"Once your password is set you will be asked to sign in with it. Nobody at Tanauan Water District can see it, and no administrator can set it for you.",
+		doneHeading: "Your account is ready",
+		doneBody:
+			"Your password has been set and your account is active. Sign in with your email address and the password you just chose.",
+	},
+};
+
+/* =============================================================================
+   THE CONTAINMENT COOKIE
+   ========================================================================== */
+
+/**
+ * Set by the token exchange, cleared when the password is set.
+ *
+ * 🔴 THE COOKIE'S VALUE IS THE FLOW, AND THAT IS THE WHOLE POINT OF THIS
+ * REVISION.
+ *
+ * Before invites existed there was one cookie, `twd-password-recovery`, and the
+ * proxy asked only "is it present". That was correct while there was exactly
+ * one kind of restricted session — but the moment a second one exists, a
+ * presence check means a recovery session can reach `/set-password` and an
+ * invite session can reach `/reset-password`. Neither is catastrophic on its
+ * own (both sessions belong to the account they were minted for), but they are
+ * different operations with different audit rows and different completion
+ * effects: an invite session completing the RECOVERY action would set a
+ * password and never flip the account out of `PENDING_ACTIVATION`, leaving a
+ * person with a working password and an account the proxy refuses to admit.
+ *
+ * So the cookie carries which flow it belongs to, the proxy confines it to that
+ * flow's path and no other, and each server action refuses a cookie of the
+ * wrong type. The name changed with it, which invalidates any recovery cookie
+ * in flight at deploy time — worth stating, and harmless: the cookie lives 20
+ * minutes and the worst case is one person pressing Continue again.
  *
  * 🟡 WHAT THIS IS AND IS NOT. It is a CONTAINMENT marker, not a privilege
  * boundary. After a successful exchange the browser holds a genuine Supabase
- * session; this cookie is what tells the proxy to keep that session on
- * `/reset-password` and off the record. It is `httpOnly` so page script cannot
- * clear it, but someone who deleted it by hand would reach the app with a real
- * session — and that is not an escalation, because completing recovery already
- * proves control of the account's inbox, which is exactly what setting a new
- * password and signing in normally would prove. The value of the cookie is
- * that a half-finished reset cannot wander into the record by accident.
+ * session; this cookie is what tells the proxy to keep that session on its own
+ * screen and off the record. It is `httpOnly` so page script cannot clear it,
+ * but someone who deleted it by hand would reach the app with a real session —
+ * and that is not an escalation, because completing the flow already proves
+ * control of the account's inbox, which is exactly what setting a password and
+ * signing in normally would prove. The value of the cookie is that a
+ * half-finished reset cannot wander into the record by accident.
  */
-export const RECOVERY_COOKIE_NAME = "twd-password-recovery";
+export const ACCESS_COOKIE_NAME = "twd-account-access";
 
 /**
  * Long enough to choose a password without being rushed, short enough that an
  * abandoned reset on a shared District desktop does not sit there all day.
  */
-export const RECOVERY_COOKIE_MAX_AGE_SECONDS = 20 * 60;
+export const ACCESS_COOKIE_MAX_AGE_SECONDS = 20 * 60;
 
-/** The only path a contained recovery session may reach. */
-export const RECOVERY_PATH = "/reset-password";
+/** The flow a containment cookie names, or `null` if it names nothing valid. */
+export function flowFromCookie(value: string | undefined | null): PasswordFlow | null {
+	return isPasswordFlow(value) ? value : null;
+}
+
+/** The one path a contained session of this flow may reach. */
+export function confinementPathFor(flow: PasswordFlow): string {
+	return FLOW_DETAIL[flow].path;
+}
 
 /**
  * Routes reachable without a session. `/auth` is listed because the proxy
  * already exempted it before this feature existed and a callback route is
- * still planned; the three recovery screens are the addition.
+ * still planned; the password screens are the rest.
  *
- * `/reset-password` covers `/reset-password/done` by prefix, which is
- * deliberate — the done screen is reached immediately after a GLOBAL sign-out,
- * so by the time it renders there is no session left to authenticate it with.
+ * `/reset-password` covers `/reset-password/done` by prefix, and `/set-password`
+ * covers `/set-password/done` the same way. That is deliberate — a done screen
+ * is reached immediately after a GLOBAL sign-out, so by the time it renders
+ * there is no session left to authenticate it with.
  */
 export const PUBLIC_PATH_PREFIXES = [
 	"/login",
 	"/auth",
 	"/forgot-password",
 	"/reset-password",
+	"/set-password",
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {
@@ -131,11 +271,17 @@ export function isPublicPath(pathname: string): boolean {
 	);
 }
 
-/** Is this path inside the recovery screen a contained session may use? */
-export function isRecoveryPath(pathname: string): boolean {
-	return (
-		pathname === RECOVERY_PATH || pathname.startsWith(`${RECOVERY_PATH}/`)
-	);
+/**
+ * Is this path inside the screen a session contained by `flow` may use?
+ *
+ * 🔴 ASKED PER FLOW, NEVER "is this any restricted screen". A recovery session
+ * asking about `/set-password` gets `false`, and an invite session asking about
+ * `/reset-password` gets `false`. That asymmetry IS the fix described on
+ * `ACCESS_COOKIE_NAME`.
+ */
+export function isConfinedPath(pathname: string, flow: PasswordFlow): boolean {
+	const path = confinementPathFor(flow);
+	return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 /* =============================================================================
@@ -406,6 +552,8 @@ export type ResetEvent =
 export function initialResetState(params: {
 	tokenHash?: string | null;
 	type?: string | null;
+	/** Which screen this is. A link of any other type is refused. */
+	flow: PasswordFlow;
 	/** Supabase appends these when it rejects a link at its own endpoint. */
 	error?: string | null;
 	errorCode?: string | null;
@@ -416,9 +564,19 @@ export function initialResetState(params: {
 	if (!params.tokenHash || params.tokenHash.trim() === "") {
 		return { status: "expired" };
 	}
-	// A link for a different purpose is not a recovery link. Being strict here
-	// means `verifyOtp` is never called with a type the screen did not expect.
-	if (params.type != null && params.type !== "recovery") {
+	/*
+	  🔴 A LINK FOR A DIFFERENT PURPOSE IS NOT THIS SCREEN'S LINK.
+
+	  An invite token arriving at `/reset-password`, or a recovery token at
+	  `/set-password`, lands on the dead-link panel rather than being redeemed.
+	  Being strict here means `verifyOtp` is never called with a type the screen
+	  did not expect — which matters because the two flows have different
+	  completion effects (an invite activates the account; a recovery does not),
+	  and redeeming one as the other would leave the account half-provisioned.
+	  The proxy enforces the same separation on the SESSION; this enforces it on
+	  the TOKEN, before a session exists.
+	*/
+	if (params.type != null && params.type !== params.flow) {
 		return { status: "expired" };
 	}
 	return { status: "awaiting_confirmation" };
@@ -591,12 +749,16 @@ export function resetIsBusy(state: ResetState): boolean {
  * `expired` in the SUBHEAD only — the heading stays the brief's one sentence,
  * because the reader's next action is identical either way.
  */
-export function deadLinkDetail(state: ResetState): string | null {
+export function deadLinkDetail(
+	state: ResetState,
+	flow: PasswordFlow,
+): string | null {
+	const detail = FLOW_DETAIL[flow];
 	switch (state.status) {
 		case "expired":
-			return "Reset links last 60 minutes and work once. Request another and use the newest one in your inbox.";
+			return detail.deadLinkDetailExpired;
 		case "already_used":
-			return "This link has already been used to set a password. If that was not you, request another link and change your password now.";
+			return detail.deadLinkDetailUsed;
 		default:
 			return null;
 	}

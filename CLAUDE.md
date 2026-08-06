@@ -38,9 +38,28 @@ Enum `UserRole` in `prisma/schema.prisma` (values exist in Postgres type `"UserR
 | Role | Org | Can do |
 |---|---|---|
 | `SLW_SUBMITTER` | SLW | Create/edit drafts, submit, resubmit returned reports. Sees **only** SLW's own data. |
-| `GM` | TWD | Sees everything. Approves or returns with comments. Exports official reports. |
+| `GM` | TWD | Sees everything. Approves or returns with comments. Exports official reports. **Full user management, identical to ADMIN** — see below. |
 | `TWD_VIEWER` | TWD | Read-only, **approved** data only. |
 | `ADMIN` | TWD | Manages users, projects and baselines (`ProjectTarget`). Encode-on-behalf-of-SLW fallback when SLW cannot submit. |
+
+Which roles each role may issue is `ROLE_ASSIGNMENT_MATRIX` in
+`lib/user-provisioning/policy.ts`, and that map is the only place it is decided.
+An account also has a **status** (§6), and a role alone never admits anybody —
+`status` must be `ACTIVE`, checked in the proxy and again in `getCurrentUser()`.
+
+🟡 **The GM provisions users on the same terms as ADMIN (TWD's decision,
+2026-08-06), and the separation of duties that used to prevent is gone.** A GM
+can issue an `SLW_SUBMITTER`, file an accomplishment report through it, and
+approve that report as GM — one person completing a transaction end to end.
+`assertNotSelf` still forbids self-promotion, but a GM may invite a second
+`ADMIN` at an address they control, which reaches the same place in one more
+step. **What remains is detection, not prevention:** every step writes an
+`ActivityLog` row naming the actor (`USER_INVITED`, `USER_ROLE_CHANGED`,
+`REPORT_SUBMITTED`, `REPORT_APPROVED`). If TWD's auditors ever ask for
+prevention, the whole change is `GM: []` in that matrix — nothing else.
+
+ADMIN is still the only role that registers projects and edits baselines, which
+is why the last-admin guard stays.
 
 Org membership is `User.orgId → Organization.type` (`OrgType`: `TWD` | `SLW`). Role alone is
 never enough — check org too (§8).
@@ -292,6 +311,152 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   confirmed" from a bad password, which allowed account enumeration — all credential
   failures now return one sentence.
 
+- **Module 7, user provisioning and account lifecycle**: `/users` under
+  `app/(app)/users/`, with `lib/server/users/{actions,queries,schema,lookups,authz,provider}.ts`
+  and all pure rules in `lib/user-provisioning/{policy,provider}.ts`. It EXTENDS
+  module 6 rather than duplicating it — see the flow generalisation below.
+
+  🔴 **`ROLE_ASSIGNMENT_MATRIX` (`lib/user-provisioning/policy.ts`) is the one
+  place provisioning rights are decided.** There is no literal role comparison
+  for them anywhere else — not in an action, not in the invite dialog, not in
+  the row menu, not in the nav. **`ADMIN` and `GM` both provision, identically**
+  (TWD's decision of 2026-08-06 — see the separation-of-duties note in §2 for
+  what that gave up). `ORG_TYPE_FOR_ROLE` pairs each role to a kind of
+  organisation, so a "General Manager" inside SLW is unrepresentable.
+
+  🟢 **Widening the matrix to the GM took one edit, and proved the claim.** The
+  screen, the nav link, the invite dialog's role options, the row menu and all
+  five server actions followed with no change — which is what the map was built
+  for. One defect surfaced and was fixed in the same pass: a second list,
+  `CROSS_ORG_PROVISIONERS`, also governed who could provision outside their own
+  organisation, so a newly-empowered GM would have been unable to invite SLW
+  submitters until somebody remembered it. Cross-org reach is now **derived** —
+  you may administer an org type exactly when you can assign a role that lives
+  there (`canAdministerOrgType`, `reachesOtherOrgTypes`) — so the matrix really
+  is the only place, rather than nearly.
+
+  🔴 **`User.isActive` is GONE, replaced by `User.status`
+  (`PENDING_ACTIVATION` | `ACTIVE` | `DEACTIVATED`).** A boolean could not tell
+  "invited, never signed in" from "issued and working", which is the whole of an
+  invite flow. Migration `20260806120000_user_provisioning` is additive first and
+  drops the column last, backfilling `isActive = false` to `DEACTIVATED` rather
+  than to `ACTIVE`. It also adds `invitedAt/invitedById/activatedAt/
+  deactivatedAt/deactivatedById` and a **unique index on `lower(email)`** —
+  without it a second invitation typed with a capital letter inserts a duplicate
+  profile row for one auth user, and `getCurrentUser()` (which joins on the id)
+  resolves to whichever Postgres returns. RLS is untouched and still deny-all.
+
+  🔴 **The last-admin guard takes row locks, and that is the point.**
+  `assertAdminRemains` issues `SELECT … WHERE role='ADMIN' AND status='ACTIVE'
+  AND id <> $1 ORDER BY id FOR UPDATE` **inside the same transaction as the
+  write**. A plain `count()` under READ COMMITTED lets two administrators
+  deactivating each other both pass and both commit, leaving zero — a permanent
+  lockout repairable only by hand-editing production. The integration suite
+  races exactly that and asserts one survivor.
+
+  🔴 **The dual write, and what happens when it breaks.** Creating a user is two
+  writes across two systems with no shared transaction. Auth user FIRST (a
+  profile row pointing at a nonexistent auth user is worse — it satisfies every
+  FK while being unusable), profile row second; profile insert fails →
+  compensating `provider.hardDelete`, the ONLY permitted use; that fails too →
+  a `RECONCILIATION_REQUIRED` audit row carrying the orphaned UUID **and** an
+  error naming the UUID on screen. **The real safety net is the proxy, not the
+  rollback** — see below.
+
+  **Deactivation is never a delete.** Profile+audit in one transaction (so the
+  guard is transactional), then `setBanned`, then `revokeSessions`. 🟡 That
+  ordering departs from the brief's ban→revoke→profile: the guard's row locks
+  cannot be held across two HTTP calls to Supabase. The property survives,
+  because the profile row is the enforcement — the proxy reads `status` on every
+  request, so the account is locked out the instant the transaction commits. If
+  the Supabase half fails the change is **not** rolled back (that would re-admit
+  someone TWD just removed) and the message says what is left to do.
+  🟡 `revokeSessions` deletes from `auth.sessions`/`auth.refresh_tokens` via
+  Prisma, because `auth-js` has **no admin logout-by-id** — verified:
+  `GoTrueAdminApi.signOut(jwt, scope)` needs the user's own JWT
+  (`node_modules/@supabase/auth-js/dist/main/GoTrueAdminApi.js:67`). The
+  `postgres` role's DELETE privilege on both tables was checked against the live
+  database, not assumed. It is the one write this system makes into GoTrue's
+  schema, and it is data, never a migration.
+
+  **Reactivation restores to the RIGHT state**: `PENDING_ACTIVATION` when
+  `activatedAt` is null, because somebody invited and switched off before ever
+  setting a password has no password to come back to.
+
+  **Resend throttle**: 60s cooldown + 5/hour, counted from `ActivityLog` rather
+  than a column (the audit trail already records every send, and two numbers
+  drift). Checked and advanced inside one transaction with `FOR UPDATE`, before
+  the send — so a failed send still consumes one, deliberately, because the
+  alternative lets a slow-failing mailer be retried without limit. No automatic
+  retries. The quota it protects is **project-level and shared with recovery**.
+
+  `lib/supabase/admin.ts` is the third use of the secret key (a factory, never a
+  module-level singleton). `ProvisioningProvider` exists so **integration tests
+  never touch the real mailer** — and so the compensating-delete and
+  reconciliation paths are reachable at all.
+
+  Audit: `USER_INVITED`, `USER_INVITE_RESENT`, `USER_ACTIVATED`,
+  `USER_DEACTIVATED`, `USER_REACTIVATED`, `USER_ROLE_CHANGED` (both roles
+  recorded — "changed to GM" without the previous value is unauditable),
+  `RECONCILIATION_REQUIRED`. Actor in `userId`, target in `entityId`.
+
+- **Module 6 generalised to serve both emailed-password flows.** `/set-password`
+  is `/reset-password`'s twin: same `PasswordLinkFlow` component (moved to
+  `components/`, along with `PasswordRequirements`), same `verifyOtp` →
+  `updateUser` → `signOut({ scope: "global" })` sequence, same Safe Links
+  airlock, same password rules. What differs lives in `FLOW_DETAIL` in
+  `lib/password-reset.ts`. **`confirmRecoveryLink` → `confirmAccessLink(hash,
+  flow)`; `updatePasswordAfterRecovery` → `completePasswordSetup`.**
+
+  🔴 **The containment cookie now carries WHICH flow it is**
+  (`twd-account-access`, value `recovery` | `invite`; was `twd-password-recovery`
+  holding `"1"`). The shipped check asked only "is a cookie present", which was
+  correct with one restricted session type and becomes a real hole with two: a
+  recovery session could reach `/set-password`, where completing the form runs
+  the ACTIVATION path, and an invite session could reach `/reset-password`,
+  where completing it sets a password and leaves the account
+  `PENDING_ACTIVATION` forever — a working credential on an account the proxy
+  then refuses, with nothing to explain it. One function, keyed on the type.
+  `completePasswordSetup` reads the flow from that `httpOnly` cookie and never
+  from an argument, so nothing a caller can type decides what completing does.
+
+  🔴 **A dead INVITE offers no self-service way out, and says so.**
+  `/forgot-password` returns its reassuring success panel and sends nothing for a
+  `PENDING_ACTIVATION` account, so offering "request a new link" there would stop
+  a new officer asking anyone for help. `FLOW_DETAIL.invite.deadLinkAction` is
+  `null` by design.
+
+- 🔴 **The proxy now enforces the account-state boundary** (`lib/supabase/proxy.ts`).
+  Two unconditional checks on every authenticated request: **no profile row** →
+  global sign-out + `/login?session=unknown-account`; **status not `ACTIVE`** →
+  global sign-out + `/login?session=inactive-account`. The first contains the
+  orphan a failed dual-write leaves; the second makes deactivation take effect
+  within one request even if revocation was missed. Both sign out **globally** —
+  a bare redirect with the cookie intact makes `/login` and the app disagree
+  forever. It runs Prisma in the proxy, which is possible because **Next 16's
+  proxy defaults to the Node.js runtime** (verified in
+  `node_modules/next/dist/docs/.../proxy.md`); a DB failure **fails open** and
+  lets `getCurrentUser()` decide, because a connection blip must not sign out the
+  whole District. `lib/session-boundary.ts` holds the param and the copy and is
+  **pure** — importing them from the proxy pulled Prisma into the browser bundle,
+  which the containment test caught.
+
+- `lib/user-provisioning/policy.ts` is **client-safe and must stay that way**;
+  the throwing guards live in `lib/server/users/authz.ts`. An earlier revision
+  imported `assertSameOrg` into the policy module and shipped `lib/authz.ts` to
+  the browser (CLAUDE.md §7.2). `lib/authz.ts`'s two guards now take structural
+  shapes rather than a whole `User`, so the org check can route through
+  `assertSameOrg` without a cast.
+
+- **Tests: 381 unit and 114 integration, all passing** (from 230 / 79). New:
+  `lib/user-provisioning/__tests__/policy.test.ts`,
+  `lib/server/users/__tests__/{authz,provisioning,provisioning.integration}.test.ts`
+  (`__itest7__` rows), and `lib/__tests__/secret-containment.test.ts` — a static
+  import-graph walk asserting no `'use client'` module transitively reaches
+  `lib/supabase/admin.ts`, `lib/prisma.ts` or `lib/authz.ts`. It skips
+  `import type` (erased at compile time) and `'use server'` modules (replaced by
+  a client reference at the boundary), or it would fail on correct code.
+
 ### IN PROGRESS
 - Nothing is half-built in code.
 
@@ -351,7 +516,21 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   flow correctly folds that into the ordinary success panel.
 - `/auth` callback route (the proxy already exempts `/auth`). Password reset itself is
   built — see module 6 above.
-- No `TWD_VIEWER` account, so that role's screens are untested by hand.
+- 🔴 **Three more pieces of Supabase configuration, added by module 7, written up
+  in `docs/user-provisioning-setup.md`.** The **Invite** email template is a
+  SEPARATE template from Reset Password and is still on Supabase defaults — it
+  must use `{{ .SiteURL }}/set-password?token_hash={{ .TokenHash }}&type=invite`,
+  or a mail scanner burns every invitation before it is read. `/set-password`
+  must be added to the redirect allowlist in its own right. And public email
+  signup must be confirmed disabled. Custom SMTP (already outstanding above)
+  blocks this module harder than it blocks recovery: a reset in spam annoys
+  someone who has an account, an invitation in spam means they never get one.
+- No `TWD_VIEWER` account, so that role's screens are untested by hand. A
+  `TWD_VIEWER` can now be created from `/users` rather than by hand in the
+  Supabase dashboard.
+- Changing an existing user's email address. Deliberately out of scope — it is a
+  separate flow with its own confirmation loop on both addresses, and this
+  deployment's two email columns already disagree (see the seeding note above).
 
 ---
 
@@ -427,8 +606,13 @@ Prisma models → Postgres tables (via `@@map`). Field names below are the actua
 
 - **`Organization` → `organizations`**: `id`, `name`, `type` (`OrgType`), `createdAt`.
 - **`User` → `users`**: `id` (**Supabase auth user id — no `@default`, set it explicitly**),
-  `orgId`, `name`, `email` (unique), `role` (`UserRole`), `isActive` (default true),
-  `lastLogin?`, `createdAt`.
+  `orgId`, `name`, `email` (unique, **stored trimmed and lowercased**; a unique index
+  on `lower(email)` enforces that in the database), `role` (`UserRole`),
+  `status` (`UserStatus`: `PENDING_ACTIVATION` | `ACTIVE` | `DEACTIVATED`, default
+  `ACTIVE` — **replaced `isActive`**), `lastLogin?`, `createdAt`, plus the
+  provisioning trail `invitedAt?`, `invitedById?`, `activatedAt?`,
+  `deactivatedAt?`, `deactivatedById?` (the last two pairs are self-relations,
+  `ON DELETE RESTRICT`).
 - **`Project` → `projects`**: `id`, `name`, `location`, `budget` `Decimal(15,2)`, `contractor`,
   `startDate`, `targetCompletionDate`, `status` (`ProjectStatus`, default `ONGOING`),
   `createdById`, `createdAt`, `updatedAt`.
@@ -447,7 +631,8 @@ Prisma models → Postgres tables (via `@@map`). Field names below are the actua
 
 Database-level constraints actually present:
 
-- Unique: `users.email`; `project_targets(projectId, period)`;
+- Unique: `users.email`; **`users(lower(email))`** (functional index — Prisma cannot
+  express it, so it exists only in the migration); `project_targets(projectId, period)`;
   `progress_reports(projectId, period, revisionNo)`.
 - Check: `actual_percentage_range` on `progress_reports."actualPercentage"` (0–100);
   `planned_percentage_range` on `project_targets."plannedPercentage"` (0–100).
@@ -528,6 +713,10 @@ app/               Routes only: page.tsx, layout.tsx, loading.tsx, error.tsx, ro
     projects/      Module 1 — registry, with its own _components/
     reports/       Module 2 — SLW submission
     review/        Module 3 — GM queue and decision screen
+    users/         Module 7 — the account register (ADMIN writes, GM reads)
+  set-password/    Module 7 — redeem an INVITE. Public; an invite session is
+                   CONFINED here by the proxy, exactly as /reset-password
+                   confines a recovery one. `done/` is the confirmation.
 components/ui/     shadcn/Base UI primitives — generated by the shadcn CLI, don't hand-edit
 components/        Shared app components used by 2+ features (none yet)
 lib/               Cross-cutting helpers: prisma.ts, auth.ts, authz.ts, constants.ts, utils.ts

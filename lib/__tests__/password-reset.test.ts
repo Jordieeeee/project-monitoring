@@ -13,7 +13,7 @@ import {
 	INITIAL_REQUEST_STATE,
 	initialResetState,
 	isPublicPath,
-	isRecoveryPath,
+	isConfinedPath,
 	MIN_PASSWORD_LENGTH,
 	PASSWORD_RULES,
 	RESET_COPY,
@@ -112,7 +112,7 @@ describe("enumeration resistance", () => {
 
 describe("the emailed link is not redeemed on arrival", () => {
 	it("lands in awaiting_confirmation, not exchanging", () => {
-		expect(initialResetState({ tokenHash: "abc123", type: "recovery" })).toEqual({
+		expect(initialResetState({ flow: "recovery", tokenHash: "abc123", type: "recovery" })).toEqual({
 			status: "awaiting_confirmation",
 		});
 	});
@@ -121,7 +121,7 @@ describe("the emailed link is not redeemed on arrival", () => {
 		// The signature is the proof: it takes the URL parameters and returns a
 		// value. There is nothing to await and no client to call. A scanner
 		// GETting the page runs exactly this and spends nothing.
-		expect(initialResetState({ tokenHash: "abc" })).not.toBeInstanceOf(Promise);
+		expect(initialResetState({ flow: "recovery", tokenHash: "abc" })).not.toBeInstanceOf(Promise);
 	});
 
 	it("reaches `exchanging` ONLY through an explicit confirm", () => {
@@ -159,20 +159,20 @@ describe("the emailed link is not redeemed on arrival", () => {
 	});
 
 	it("treats a missing or non-recovery token as a dead link", () => {
-		expect(initialResetState({ tokenHash: null }).status).toBe("expired");
-		expect(initialResetState({ tokenHash: "" }).status).toBe("expired");
-		expect(initialResetState({ tokenHash: "   " }).status).toBe("expired");
+		expect(initialResetState({ flow: "recovery", tokenHash: null }).status).toBe("expired");
+		expect(initialResetState({ flow: "recovery", tokenHash: "" }).status).toBe("expired");
+		expect(initialResetState({ flow: "recovery", tokenHash: "   " }).status).toBe("expired");
 		expect(
-			initialResetState({ tokenHash: "abc", type: "magiclink" }).status,
+			initialResetState({ flow: "recovery", tokenHash: "abc", type: "magiclink" }).status,
 		).toBe("expired");
 	});
 
 	it("maps a Supabase-side rejection onto the same dead-link screen", () => {
 		expect(
-			initialResetState({ tokenHash: "abc", errorCode: "otp_expired" }).status,
+			initialResetState({ flow: "recovery", tokenHash: "abc", errorCode: "otp_expired" }).status,
 		).toBe("expired");
 		expect(
-			initialResetState({ tokenHash: null, error: "access_denied" }).status,
+			initialResetState({ flow: "recovery", tokenHash: null, error: "access_denied" }).status,
 		).toBe("expired");
 	});
 
@@ -184,10 +184,16 @@ describe("the emailed link is not redeemed on arrival", () => {
 	 * precisely the regression that would reintroduce the Safe Links bug, and
 	 * it is a one-line change that would look reasonable in review. So the
 	 * source is asserted directly. If this ever fails, read the long comment at
-	 * the top of `reset-flow.tsx` before "fixing" it.
+	 * the top of `password-link-flow.tsx` before "fixing" it.
+	 *
+	 * ONE component now serves BOTH `/reset-password` and `/set-password`, so
+	 * this single assertion covers the invite flow too — where it matters more
+	 * than here: a burnt recovery link can be re-requested by its owner, while
+	 * a burnt invite locks a newly-appointed officer out with no self-service
+	 * way back in at all.
 	 */
-	it("the reset screen contains no effect at all", () => {
-		const source = codeOf("../../app/reset-password/_components/reset-flow.tsx");
+	it("the password-link screen contains no effect at all", () => {
+		const source = codeOf("../../components/password-link-flow.tsx");
 
 		expect(source).not.toMatch(/useEffect/);
 		expect(source).not.toMatch(/useLayoutEffect/);
@@ -201,8 +207,11 @@ describe("the emailed link is not redeemed on arrival", () => {
 		expect(source).not.toMatch(/^\s*handleContinue\(\)/m);
 	});
 
-	it("the page that receives the link performs no auth call", () => {
-		const source = codeOf("../../app/reset-password/page.tsx");
+	it.each([
+		["../../app/reset-password/page.tsx"],
+		["../../app/set-password/page.tsx"],
+	])("the page that receives the link performs no auth call (%s)", (path) => {
+		const source = codeOf(path);
 
 		expect(source).not.toMatch(
 			/getUser|getClaims|verifyOtp|exchangeCodeForSession/,
@@ -484,9 +493,9 @@ describe("/reset-password states", () => {
 	);
 
 	it("tells expired and already-used apart in the detail, not the heading", () => {
-		expect(deadLinkDetail({ status: "expired" })).toContain("60 minutes");
-		expect(deadLinkDetail({ status: "already_used" })).toContain("already been used");
-		expect(deadLinkDetail({ status: "ready" })).toBeNull();
+		expect(deadLinkDetail({ status: "expired" }, "recovery")).toContain("60 minutes");
+		expect(deadLinkDetail({ status: "already_used" }, "recovery")).toContain("already been used");
+		expect(deadLinkDetail({ status: "ready" }, "recovery")).toBeNull();
 	});
 
 	it("never shows raw auth text to the reader", () => {
@@ -635,8 +644,8 @@ describe("route classification", () => {
 	});
 
 	it("🔴 contains a recovery session to /reset-password and nothing else", () => {
-		expect(isRecoveryPath("/reset-password")).toBe(true);
-		expect(isRecoveryPath("/reset-password/done")).toBe(true);
+		expect(isConfinedPath("/reset-password", "recovery")).toBe(true);
+		expect(isConfinedPath("/reset-password/done", "recovery")).toBe(true);
 
 		// Everything a half-finished reset must be bounced off — including
 		// /login, because sending someone mid-reset to a sign-in form with
@@ -646,15 +655,45 @@ describe("route classification", () => {
 			"/projects",
 			"/reports",
 			"/review",
+			"/users",
 			"/login",
 			"/",
 		]) {
-			expect(isRecoveryPath(path), path).toBe(false);
+			expect(isConfinedPath(path, "recovery"), path).toBe(false);
 		}
 	});
 
+	it("🔴 contains an invite session to /set-password and nothing else", () => {
+		expect(isConfinedPath("/set-password", "invite")).toBe(true);
+		expect(isConfinedPath("/set-password/done", "invite")).toBe(true);
+
+		for (const path of ["/dashboard", "/users", "/login", "/"]) {
+			expect(isConfinedPath(path, "invite"), path).toBe(false);
+		}
+	});
+
+	/**
+	 * 🔴 THE TWO RESTRICTED SESSION TYPES ARE NOT INTERCHANGEABLE.
+	 *
+	 * The shipped recovery work asked only "is there a containment cookie",
+	 * which was correct while there was exactly one kind. With two, a presence
+	 * check would let a recovery session reach /set-password — where completing
+	 * the form runs the ACTIVATION path — and an invite session reach
+	 * /reset-password, where completing it sets a password and leaves the
+	 * account PENDING_ACTIVATION forever. This is the assertion that the
+	 * confinement is keyed on the type.
+	 */
+	it("🔴 does not let one flow reach the other flow's screen", () => {
+		expect(isConfinedPath("/set-password", "recovery")).toBe(false);
+		expect(isConfinedPath("/set-password/done", "recovery")).toBe(false);
+		expect(isConfinedPath("/reset-password", "invite")).toBe(false);
+		expect(isConfinedPath("/reset-password/done", "invite")).toBe(false);
+	});
+
 	it("does not let a lookalike prefix through", () => {
-		expect(isRecoveryPath("/reset-password-evil")).toBe(false);
+		expect(isConfinedPath("/reset-password-evil", "recovery")).toBe(false);
+		expect(isConfinedPath("/set-password-evil", "invite")).toBe(false);
 		expect(isPublicPath("/loginfoo")).toBe(false);
+		expect(isPublicPath("/set-passwordfoo")).toBe(false);
 	});
 });

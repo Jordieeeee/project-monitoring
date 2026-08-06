@@ -71,14 +71,19 @@ export async function findAccountForRecovery(
 
 	const appUser = await prisma.user.findUnique({
 		where: { id: authId },
-		select: { id: true, orgId: true, isActive: true },
+		select: { id: true, orgId: true, status: true },
 	});
 
-	// An auth account with no `users` row, or a deactivated one, is not an
+	// An auth account with no `users` row, or one that is not ACTIVE, is not an
 	// account this system recognises. Nothing is written and — critically —
 	// nothing different is SHOWN: the caller's success panel is identical
 	// either way.
-	if (!appUser || !appUser.isActive) return null;
+	//
+	// PENDING_ACTIVATION is included in that exclusion on purpose. Someone who
+	// has been invited but has not set a password has an invite link sitting in
+	// their inbox already; the route back in is that link or a fresh invite from
+	// an administrator, not a password reset for a password that does not exist.
+	if (!appUser || appUser.status !== "ACTIVE") return null;
 
 	return { userId: appUser.id, orgId: appUser.orgId };
 }

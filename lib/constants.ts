@@ -59,6 +59,22 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	// the account over entered an inbox, the second the moment it was used.
 	PASSWORD_RESET_REQUESTED: "Password reset link requested",
 	PASSWORD_RESET_COMPLETED: "Password reset completed",
+	// User provisioning. All carry `entityType: "User"` and name the TARGET in
+	// `entityId`, with the acting administrator in `userId` — which is what
+	// makes "who withdrew this person's access, and when" answerable.
+	USER_INVITED: "Account invited",
+	USER_INVITE_RESENT: "Invitation resent",
+	USER_ACTIVATED: "Account activated",
+	USER_DEACTIVATED: "Account deactivated",
+	USER_REACTIVATED: "Account reactivated",
+	USER_ROLE_CHANGED: "Role changed",
+	/*
+	  🔴 NOT AN ORDINARY EVENT. Written only when creating an account failed AND
+	  the compensating delete of the half-created Supabase user also failed,
+	  leaving an auth account this system has no row for. The details carry the
+	  orphaned UUID. It needs a human in the Supabase dashboard.
+	*/
+	RECONCILIATION_REQUIRED: "Manual reconciliation required",
 };
 
 /** Field names as they appear in audit entries. */

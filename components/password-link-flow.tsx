@@ -9,27 +9,33 @@ import { Field, describedBy } from "@/components/field";
 import { FormAlert } from "@/components/form-alert";
 import { LinkButton } from "@/components/link-button";
 import { PasswordInput } from "@/components/password-input";
+import { PasswordRequirements } from "@/components/password-requirements";
 import { Button } from "@/components/ui/button";
 import {
-	confirmRecoveryLink,
-	updatePasswordAfterRecovery,
+	completePasswordSetup,
+	confirmAccessLink,
 } from "@/lib/server/auth/actions";
 import {
 	canSubmitNewPassword,
 	confirmFieldError,
 	deadLinkDetail,
+	FLOW_DETAIL,
 	NETWORK_ERROR_MESSAGE,
 	RESET_COPY,
 	resetReducer,
 	resetShowsContinuePanel,
 	submitBlockedReason,
+	type PasswordFlow,
 	type ResetState,
 } from "@/lib/password-reset";
 
-import { PasswordRequirements } from "./password-requirements";
-
 /**
- * Steps two and three, on one route: redeem the link, then set the password.
+ * Steps two and three of an emailed password link, on one route: redeem the
+ * link, then set the password. Serves BOTH `/reset-password` (a forgotten
+ * password) and `/set-password` (an invitation being claimed) — the two differ
+ * in the words in `FLOW_DETAIL`, in which OTP type is verified, and in whether
+ * a dead link offers a self-service way out. Nothing else about them differs,
+ * which is why there is one component and not two.
  *
  * ══════════════════════════════════════════════════════════════════════════
  * 🔴 THERE IS NO `useEffect` IN THIS FILE, AND THERE MUST NEVER BE ONE THAT
@@ -40,7 +46,7 @@ import { PasswordRequirements } from "./password-requirements";
  * Microsoft 365 Safe Links or the Google Workspace equivalent, and those
  * scanners issue a GET against every URL in an inbound message the moment it
  * arrives — before the recipient has seen it, from a datacentre, with no
- * human involved. A Supabase recovery token is single-use.
+ * human involved. A Supabase recovery or invite token is single-use.
  *
  * So the obvious implementation — exchange the token in an effect on mount —
  * hands the token to the SCANNER. The General Manager clicks his own link
@@ -48,6 +54,12 @@ import { PasswordRequirements } from "./password-requirements";
  * already been used. This does not reproduce on a developer's machine, it does
  * not reproduce on a personal Gmail account, and it fails 100% of the time in
  * the environment this system actually ships into.
+ *
+ * 🔴 IT IS WORSE FOR AN INVITE THAN FOR A RESET, which is why this component
+ * now carries both. A burnt reset link inconveniences someone who already has
+ * an account and can ask for another one himself. A burnt INVITE link locks a
+ * newly-appointed officer out of the system entirely, with no self-service
+ * path back — the only remedy is an administrator noticing and resending.
  *
  * The fix is this component's shape: the initial state comes from
  * `initialResetState()`, which is pure and reads only the URL; the exchange is
@@ -70,9 +82,16 @@ import { PasswordRequirements } from "./password-requirements";
  * the single most common cruelty in this kind of form: the user is told their
  * password was wrong in some way and simultaneously robbed of the evidence.
  */
-export function ResetFlow({ initialState }: { initialState: ResetState }) {
+export function PasswordLinkFlow({
+	flow,
+	initialState,
+}: {
+	flow: PasswordFlow;
+	initialState: ResetState;
+}) {
 	const [state, dispatch] = useReducer(resetReducer, initialState);
 	const router = useRouter();
+	const copy = FLOW_DETAIL[flow];
 
 	/** The address the exchange verified. Drives the "not your email" rule. */
 	const [email, setEmail] = useState("");
@@ -100,7 +119,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 			// state, so it is never carried anywhere it could be re-sent.
 			const params = new URLSearchParams(window.location.search);
 			const tokenHash = params.get("token_hash") ?? "";
-			const result = await confirmRecoveryLink(tokenHash);
+			const result = await confirmAccessLink(tokenHash, flow);
 
 			switch (result.outcome) {
 				case "ready":
@@ -112,7 +131,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 					  history and any referrer stop carrying a credential. Replace
 					  rather than push, so Back does not return to a used link.
 					*/
-					window.history.replaceState(null, "", "/reset-password");
+					window.history.replaceState(null, "", copy.path);
 					break;
 				case "expired":
 					dispatch({ type: "expired" });
@@ -149,14 +168,19 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 		formData.set("confirm", confirm);
 
 		try {
-			const result = await updatePasswordAfterRecovery(null, formData);
+			/*
+			  No flow argument. The action reads it from the `httpOnly` cookie the
+			  exchange wrote, so what completing this form DOES is decided by the
+			  token GoTrue accepted rather than by anything this browser can say.
+			*/
+			const result = await completePasswordSetup(null, formData);
 			switch (result.outcome) {
 				case "updated":
 					dispatch({ type: "updated" });
 					// The confirmation is its own route so it survives the global
 					// sign-out that has just happened — there is no session left to
 					// render a private screen with.
-					router.replace("/reset-password/done");
+					router.replace(`${copy.path}/done`);
 					break;
 				case "expired":
 					dispatch({ type: "expired" });
@@ -187,25 +211,42 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 					{RESET_COPY.expired}
 				</h2>
 				<p className="mt-2 text-sm leading-relaxed text-muted-foreground text-pretty">
-					{deadLinkDetail(state)}
+					{deadLinkDetail(state, flow)}
 				</p>
+
+				{/*
+				  🔴 AN INVITE HAS NO SELF-SERVICE WAY OUT, AND THE SCREEN SAYS SO
+				  INSTEAD OF OFFERING ONE. `/forgot-password` would return its
+				  reassuring "a link has been sent" panel and send nothing at all
+				  for an account still awaiting activation — the worst possible
+				  answer, because it stops the person asking anyone for help. So
+				  the invite flow renders a sentence naming the only real remedy.
+				*/}
+				{copy.deadLinkAdvice && (
+					<p className="mt-3 text-sm leading-relaxed text-muted-foreground text-pretty">
+						{copy.deadLinkAdvice}
+					</p>
+				)}
+
 				{/*
 				  Stacked below `sm` at full 48px height, side by side above it.
-				  "Request a new link" leads because it is the action that
+				  When there is a recovery action it leads, because it is what
 				  actually recovers the account; signing in is only useful to
 				  someone who has remembered the password after all.
 				*/}
 				<div className="mt-6 flex flex-col gap-3 sm:flex-row">
-					<LinkButton
-						href="/forgot-password"
-						size="lg"
-						className="press h-12 w-full sm:w-auto"
-					>
-						{RESET_COPY.expiredAction}
-					</LinkButton>
+					{copy.deadLinkAction && (
+						<LinkButton
+							href={copy.deadLinkAction.href}
+							size="lg"
+							className="press h-12 w-full sm:w-auto"
+						>
+							{copy.deadLinkAction.label}
+						</LinkButton>
+					)}
 					<LinkButton
 						href="/login"
-						variant="outline"
+						variant={copy.deadLinkAction ? "outline" : "default"}
 						size="lg"
 						className="press h-12 w-full sm:w-auto"
 					>
@@ -237,10 +278,10 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 					}
 				>
 					<h2 className="text-base font-semibold tracking-tight">
-						Confirm it is you
+						{copy.confirmHeading}
 					</h2>
 					<p className="mt-2 text-sm leading-relaxed text-muted-foreground text-pretty">
-						{RESET_COPY.resetPreExchangeBody}
+						{copy.confirmBody}
 					</p>
 					<Button
 						type="button"
@@ -260,7 +301,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 							? "Checking the link…"
 							: state.status === "error"
 								? "Try again"
-								: RESET_COPY.resetPreExchangeButton}
+								: copy.confirmButton}
 					</Button>
 				</AuthPanel>
 			</div>
@@ -279,7 +320,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 
 			<div>
 				<h2 className="text-base font-semibold tracking-tight">
-					{RESET_COPY.newPasswordHeading}
+					{copy.formHeading}
 				</h2>
 				{email && (
 					<p className="mt-1 text-sm text-muted-foreground text-pretty">
@@ -344,7 +385,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 					aria-describedby={blocked ? blockedId : undefined}
 					className="press h-12 w-full"
 				>
-					{submitting ? "Updating…" : RESET_COPY.newPasswordSubmit}
+					{submitting ? "Updating…" : copy.submitLabel}
 				</Button>
 
 				{/*
@@ -366,8 +407,7 @@ export function ResetFlow({ initialState }: { initialState: ResetState }) {
 			</div>
 
 			<p className="border-t pt-5 text-xs leading-relaxed text-muted-foreground text-pretty">
-				Setting a new password signs this account out everywhere, including
-				this device. You will sign in again with the new password.
+				{copy.sessionNote}
 			</p>
 		</form>
 	);

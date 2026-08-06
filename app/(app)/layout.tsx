@@ -1,3 +1,4 @@
+import type { UserRole } from "@prisma/client";
 import type { ReactNode } from "react";
 
 import { TwdSeal } from "@/components/brand";
@@ -5,6 +6,7 @@ import { ThemeSwitcher } from "@/components/theme-switcher";
 import { getCurrentUser } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/constants";
 import { getReviewQueueCount } from "@/lib/server/review/queries";
+import { canReadUserList } from "@/lib/user-provisioning/policy";
 
 import { AppFooter } from "./_components/app-footer";
 import { MainNav, type NavLink } from "./_components/main-nav";
@@ -34,6 +36,18 @@ function navLinksFor(role: string, reviewCount: number): NavLink[] {
 		});
 	} else if (role === "ADMIN" || role === "TWD_VIEWER") {
 		links.push({ href: "/review", label: "Approved reports" });
+	}
+	/*
+	  The account register. ADMIN and GM both administer it, on identical terms
+	  (TWD's decision of 2026-08-06 — see `ROLE_ASSIGNMENT_MATRIX`).
+
+	  🔴 The membership test is `canReadUserList`, not a literal role list. A
+	  nav that decided this for itself would be a second copy of the policy,
+	  and the copy that drifts is always the one nobody remembers exists — which
+	  is exactly why widening the matrix to the GM needed no edit here.
+	*/
+	if (canReadUserList(role as UserRole)) {
+		links.push({ href: "/users", label: "Users" });
 	}
 	return links;
 }

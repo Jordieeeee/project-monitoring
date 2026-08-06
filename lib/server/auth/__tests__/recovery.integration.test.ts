@@ -101,13 +101,13 @@ vi.mock("next/navigation", () => ({
 
 const { prisma } = await import("@/lib/prisma");
 const {
-	confirmRecoveryLink,
+	confirmAccessLink,
 	requestPasswordReset,
-	updatePasswordAfterRecovery,
+	completePasswordSetup,
 } = await import("../actions");
 const { resetThrottle } = await import("../lookups");
 const { updateSession } = await import("@/lib/supabase/proxy");
-const { RECOVERY_COOKIE_NAME } = await import("@/lib/password-reset");
+const { ACCESS_COOKIE_NAME } = await import("@/lib/password-reset");
 
 const admin = createSupabaseClient(SUPABASE_URL, SECRET_KEY, {
 	auth: { persistSession: false, autoRefreshToken: false },
@@ -266,13 +266,15 @@ describe("request → exchange → update → global sign-out", () => {
 		const tokenHash = await mintRecoveryToken();
 
 		/* ── exchange ─────────────────────────────────────────────────────── */
-		const exchanged = await confirmRecoveryLink(tokenHash);
+		const exchanged = await confirmAccessLink(tokenHash, "recovery");
 		expect(exchanged.outcome).toBe("ready");
 		if (exchanged.outcome !== "ready") throw new Error("unreachable");
 		expect(exchanged.email).toBe(EMAIL);
 
 		// A real session now exists in the jar, and containment is on.
-		expect(jar.get(RECOVERY_COOKIE_NAME)).toBe("1");
+		// The cookie now carries WHICH restricted flow it belongs to, not merely
+		// that there is one — see `ACCESS_COOKIE_NAME`.
+		expect(jar.get(ACCESS_COOKIE_NAME)).toBe("recovery");
 		expect(cookieStore.getAll().some((c) => c.name.startsWith("sb-"))).toBe(true);
 
 		/* ── containment, against the real proxy ──────────────────────────── */
@@ -288,14 +290,14 @@ describe("request → exchange → update → global sign-out", () => {
 		expect(allowed.status).toBe(200);
 
 		/* ── update ───────────────────────────────────────────────────────── */
-		const updated = await updatePasswordAfterRecovery(
+		const updated = await completePasswordSetup(
 			null,
 			formOf({ password: NEW_PASSWORD, confirm: NEW_PASSWORD }),
 		);
 		expect(updated).toEqual({ outcome: "updated" });
 
 		// Containment lifted, so the confirmation screen is reachable.
-		expect(jar.get(RECOVERY_COOKIE_NAME)).toBeUndefined();
+		expect(jar.get(ACCESS_COOKIE_NAME)).toBeUndefined();
 
 		/* ── audit ────────────────────────────────────────────────────────── */
 		const completion = await prisma.activityLog.findFirst({
@@ -341,33 +343,33 @@ describe("request → exchange → update → global sign-out", () => {
 		jar.clear();
 		const tokenHash = await mintRecoveryToken();
 
-		const first = await confirmRecoveryLink(tokenHash);
+		const first = await confirmAccessLink(tokenHash, "recovery");
 		expect(first.outcome).toBe("ready");
 
 		jar.clear();
-		const second = await confirmRecoveryLink(tokenHash);
+		const second = await confirmAccessLink(tokenHash, "recovery");
 		// Which is exactly what a mail scanner would have caused had the token
 		// been spent on page load instead of on a press.
 		expect(["expired", "already_used"]).toContain(second.outcome);
-		expect(jar.get(RECOVERY_COOKIE_NAME)).toBeUndefined();
+		expect(jar.get(ACCESS_COOKIE_NAME)).toBeUndefined();
 	}, 60_000);
 
 	it("refuses a token that was never issued", async () => {
 		jar.clear();
-		const result = await confirmRecoveryLink("not-a-real-token-hash");
+		const result = await confirmAccessLink("not-a-real-token-hash", "recovery");
 		expect(["expired", "already_used"]).toContain(result.outcome);
 	}, 30_000);
 
 	it("🔴 refuses to set a password without the containment cookie", async () => {
 		jar.clear();
 		const tokenHash = await mintRecoveryToken();
-		await confirmRecoveryLink(tokenHash);
+		await confirmAccessLink(tokenHash, "recovery");
 
 		// A real session is present, but the flow marker is gone — which is what
 		// a direct POST to the action from an ordinary signed-in tab looks like.
-		jar.delete(RECOVERY_COOKIE_NAME);
+		jar.delete(ACCESS_COOKIE_NAME);
 
-		const result = await updatePasswordAfterRecovery(
+		const result = await completePasswordSetup(
 			null,
 			formOf({ password: "another-kawayan-2026", confirm: "another-kawayan-2026" }),
 		);

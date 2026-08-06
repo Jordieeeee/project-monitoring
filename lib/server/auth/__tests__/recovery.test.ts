@@ -18,10 +18,12 @@ const TWD_ORG = "org-twd";
 const world = {
 	/** Rows `auth.users` returns for the queried address. */
 	authRows: [] as Array<{ id: string }>,
-	appUser: null as { id: string; orgId: string; isActive: boolean } | null,
+	appUser: null as { id: string; orgId: string; status: string } | null,
 	/** Error `resetPasswordForEmail` returns, if any. */
 	sendError: null as { message: string } | null,
 	recoveryCookie: true as boolean,
+	/** Which flow the containment cookie names. */
+	accessFlow: "recovery" as string,
 	sessionUser: null as { id: string; email: string } | null,
 	updateError: null as { message: string } | null,
 };
@@ -65,9 +67,12 @@ const cookieDelete = vi.fn();
 vi.mock("next/headers", () => ({
 	headers: async () => ({ get: (name: string) => (name === "x-forwarded-for" ? "203.0.113.7" : null) }),
 	cookies: async () => ({
+		// The containment cookie's VALUE is the flow. `completePasswordSetup`
+		// reads it to decide what completing the form does, so a test that
+		// returned a bare "1" would be testing a cookie the action rejects.
 		get: (name: string) =>
-			name === "twd-password-recovery" && world.recoveryCookie
-				? { name, value: "1" }
+			name === "twd-account-access" && world.recoveryCookie
+				? { name, value: world.accessFlow }
 				: undefined,
 		set: (...args: unknown[]) => cookieSet(...(args as [])),
 		delete: (...args: unknown[]) => cookieDelete(...(args as [])),
@@ -95,9 +100,9 @@ const TEST_FLOOR_MS = 30;
 process.env.PASSWORD_RESET_TIME_FLOOR_MS = String(TEST_FLOOR_MS);
 
 const {
-	confirmRecoveryLink,
+	confirmAccessLink,
 	requestPasswordReset,
-	updatePasswordAfterRecovery,
+	completePasswordSetup,
 } = await import("../actions");
 const { resetThrottle } = await import("../lookups");
 
@@ -113,7 +118,7 @@ function formOf(entries: Record<string, string>): FormData {
 /** Put the world in the state where KNOWN_EMAIL is a live, issued account. */
 function accountExists() {
 	world.authRows = [{ id: KNOWN_ID }];
-	world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: true };
+	world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "ACTIVE" };
 }
 
 function accountDoesNotExist() {
@@ -126,6 +131,7 @@ beforeEach(() => {
 	resetThrottle();
 	world.sendError = null;
 	world.recoveryCookie = true;
+	world.accessFlow = "recovery";
 	world.sessionUser = { id: KNOWN_ID, email: KNOWN_EMAIL };
 	world.updateError = null;
 	accountDoesNotExist();
@@ -156,7 +162,7 @@ describe("requesting a link cannot reveal whether an account exists", () => {
 		// Deactivation is an internal fact about the account and must not become
 		// visible through the recovery form.
 		world.authRows = [{ id: KNOWN_ID }];
-		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: false };
+		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "DEACTIVATED" };
 
 		expect(await requestPasswordReset(null, formOf({ email: KNOWN_EMAIL }))).toEqual(
 			{ outcome: "sent" },
@@ -284,8 +290,8 @@ describe("audit", () => {
 	}, 10_000);
 
 	it("records the completion against the same account", async () => {
-		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: true };
-		await updatePasswordAfterRecovery(
+		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "ACTIVE" };
+		await completePasswordSetup(
 			null,
 			formOf({ password: "kawayan-tanauan-7", confirm: "kawayan-tanauan-7" }),
 		);
@@ -352,7 +358,7 @@ describe("redeeming the link", () => {
 		// PKCE stores its verifier in the browser that REQUESTED the link, so
 		// `exchangeCodeForSession` fails whenever the mail is opened on another
 		// device — which is the normal case for emailed recovery.
-		await confirmRecoveryLink("token-hash-abc");
+		await confirmAccessLink("token-hash-abc", "recovery");
 		expect(verifyOtp).toHaveBeenCalledWith({
 			token_hash: "token-hash-abc",
 			type: "recovery",
@@ -360,26 +366,28 @@ describe("redeeming the link", () => {
 	});
 
 	it("sets the containment cookie, httpOnly", async () => {
-		await confirmRecoveryLink("token-hash-abc");
+		await confirmAccessLink("token-hash-abc", "recovery");
 		const [name, value, options] = cookieSet.mock.calls[0] as [
 			string,
 			string,
 			Record<string, unknown>,
 		];
-		expect(name).toBe("twd-password-recovery");
-		expect(value).toBe("1");
+		expect(name).toBe("twd-account-access");
+		// The VALUE is the flow, not a bare marker — that is what stops a
+		// recovery session reaching /set-password and the reverse.
+		expect(value).toBe("recovery");
 		expect(options.httpOnly).toBe(true);
 		expect(options.sameSite).toBe("lax");
 		expect(options.path).toBe("/");
 	});
 
 	it("returns the verified address, not one taken from the URL", async () => {
-		const result = await confirmRecoveryLink("token-hash-abc");
+		const result = await confirmAccessLink("token-hash-abc", "recovery");
 		expect(result).toEqual({ outcome: "ready", email: KNOWN_EMAIL });
 	});
 
 	it("rejects an empty token without calling Supabase", async () => {
-		expect(await confirmRecoveryLink("")).toEqual({ outcome: "expired" });
+		expect(await confirmAccessLink("", "recovery")).toEqual({ outcome: "expired" });
 		expect(verifyOtp).not.toHaveBeenCalled();
 	});
 
@@ -388,7 +396,7 @@ describe("redeeming the link", () => {
 			data: { user: null, session: null },
 			error: { message: "Token has expired or is invalid", code: "otp_expired" },
 		});
-		expect(await confirmRecoveryLink("stale")).toEqual({ outcome: "expired" });
+		expect(await confirmAccessLink("stale", "recovery")).toEqual({ outcome: "expired" });
 		expect(cookieSet).not.toHaveBeenCalled();
 	});
 });
@@ -405,7 +413,7 @@ describe("setting the new password", () => {
 		// current one" endpoint for any signed-in user, reachable by direct POST.
 		world.recoveryCookie = false;
 		expect(
-			await updatePasswordAfterRecovery(
+			await completePasswordSetup(
 				null,
 				formOf({ password: GOOD, confirm: GOOD }),
 			),
@@ -416,7 +424,7 @@ describe("setting the new password", () => {
 	it("refuses without a session", async () => {
 		world.sessionUser = null;
 		expect(
-			await updatePasswordAfterRecovery(
+			await completePasswordSetup(
 				null,
 				formOf({ password: GOOD, confirm: GOOD }),
 			),
@@ -427,7 +435,7 @@ describe("setting the new password", () => {
 	it("🔴 re-validates the rules server-side", async () => {
 		// The client disables its button, but a server action is reachable by
 		// direct POST — the button is not the check.
-		const result = await updatePasswordAfterRecovery(
+		const result = await completePasswordSetup(
 			null,
 			formOf({ password: "short", confirm: "short" }),
 		);
@@ -436,7 +444,7 @@ describe("setting the new password", () => {
 	});
 
 	it("🔴 re-checks that the two entries match server-side", async () => {
-		const result = await updatePasswordAfterRecovery(
+		const result = await completePasswordSetup(
 			null,
 			formOf({ password: GOOD, confirm: `${GOOD}x` }),
 		);
@@ -448,8 +456,8 @@ describe("setting the new password", () => {
 	});
 
 	it("🔴 signs out with GLOBAL scope", async () => {
-		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: true };
-		await updatePasswordAfterRecovery(
+		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "ACTIVE" };
+		await completePasswordSetup(
 			null,
 			formOf({ password: GOOD, confirm: GOOD }),
 		);
@@ -459,8 +467,8 @@ describe("setting the new password", () => {
 	});
 
 	it("orders the work so nothing is changed but unrecorded", async () => {
-		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: true };
-		await updatePasswordAfterRecovery(
+		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "ACTIVE" };
+		await completePasswordSetup(
 			null,
 			formOf({ password: GOOD, confirm: GOOD }),
 		);
@@ -477,15 +485,15 @@ describe("setting the new password", () => {
 	});
 
 	it("clears the containment cookie only after a successful update", async () => {
-		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, isActive: true };
-		await updatePasswordAfterRecovery(
+		world.appUser = { id: KNOWN_ID, orgId: TWD_ORG, status: "ACTIVE" };
+		await completePasswordSetup(
 			null,
 			formOf({ password: GOOD, confirm: GOOD }),
 		);
-		expect(cookieDelete).toHaveBeenCalledWith("twd-password-recovery");
+		expect(cookieDelete).toHaveBeenCalledWith("twd-account-access");
 
 		vi.clearAllMocks();
-		await updatePasswordAfterRecovery(
+		await completePasswordSetup(
 			null,
 			formOf({ password: "short", confirm: "short" }),
 		);
@@ -495,7 +503,7 @@ describe("setting the new password", () => {
 	it("treats a dead session mid-flow as an expired link", async () => {
 		world.updateError = { message: "JWT expired" };
 		expect(
-			await updatePasswordAfterRecovery(
+			await completePasswordSetup(
 				null,
 				formOf({ password: GOOD, confirm: GOOD }),
 			),

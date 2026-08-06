@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import { TwdSeal } from "@/components/brand";
 import { Field } from "@/components/field";
@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RESET_COPY } from "@/lib/password-reset";
 import { createClient } from "@/lib/supabase/client";
+
+import { SessionNotice } from "./_components/session-notice";
 
 /**
  * 🔴 SIGN-IN FAILURES ARE DELIBERATELY INDISTINGUISHABLE FROM EACH OTHER.
@@ -206,6 +208,16 @@ export default function LoginPage() {
 					<div className="mb-6 flex justify-end">
 						<ThemeSwitcher surface="paper" />
 					</div>
+
+					{/*
+					  Why an existing session ended, when the proxy ended one. In its
+					  own Suspense boundary because `useSearchParams` opts its subtree
+					  out of static rendering, and there is no reason for the whole
+					  sign-in screen to pay that for a line that is usually absent.
+					*/}
+					<Suspense fallback={null}>
+						<SessionNotice />
+					</Suspense>
 
 					<div className="space-y-1.5">
 						<h1 className="text-2xl font-semibold tracking-tight text-balance">

@@ -18,6 +18,16 @@ enum UserRole {
   ADMIN
 }
 
+// The account lifecycle. Replaces the `isActive` boolean, which could not tell
+// "invited, has never signed in" apart from "issued and working" — and that
+// distinction is the whole of an invite flow. Nothing is ever deleted, so
+// DEACTIVATED is the terminal state and it is reversible.
+enum UserStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  DEACTIVATED
+}
+
 enum ProjectStatus {
   ONGOING
   COMPLETED
@@ -52,13 +62,30 @@ model User {
   id        String   @id                 // matches Supabase auth user id
   orgId     String
   name      String
+  // Stored trimmed and lowercased. A unique index on lower(email) exists in the
+  // database as well (migration 20260806…_user_provisioning); Prisma cannot
+  // express a functional index, so `@unique` here is the plain one and the
+  // case-insensitive rule is enforced in SQL.
   email     String   @unique
   role      UserRole
-  isActive  Boolean  @default(true)
+  status    UserStatus @default(ACTIVE)
   lastLogin DateTime?
   createdAt DateTime @default(now())
 
+  // Provisioning trail. Kept on the row rather than derived from ActivityLog
+  // because the list screen sorts and filters on it, and because the resend
+  // throttle needs `invitedAt` on the write path inside a transaction.
+  invitedAt       DateTime?
+  invitedById     String?
+  activatedAt     DateTime?
+  deactivatedAt   DateTime?
+  deactivatedById String?
+
   org                 Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  invitedBy           User?            @relation("UserInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  usersInvited        User[]           @relation("UserInvitedBy")
+  deactivatedBy       User?            @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: Restrict)
+  usersDeactivated    User[]           @relation("UserDeactivatedBy")
   projectsCreated     Project[]        @relation("ProjectCreatedBy")
   reportsSubmitted    ProgressReport[] @relation("ReportSubmittedBy")
   attachmentsUploaded Attachment[]
@@ -66,6 +93,7 @@ model User {
   activityLogs        ActivityLog[]
 
   @@index([orgId])
+  @@index([status])
   @@map("users")
 }
 

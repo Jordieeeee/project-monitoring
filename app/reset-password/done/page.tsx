@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { AuthPanel, AuthScreen } from "@/components/auth-screen";
 import { LinkButton } from "@/components/link-button";
-import { RESET_COPY } from "@/lib/password-reset";
+import { FLOW_DETAIL, RESET_COPY } from "@/lib/password-reset";
 
 export const metadata: Metadata = {
 	title: "Password updated",
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 /**
  * The end of the flow, and a PUBLIC route on purpose.
  *
- * By the time anyone reads this, `updatePasswordAfterRecovery` has called
+ * By the time anyone reads this, `completePasswordSetup` has called
  * `signOut({ scope: "global" })` — which revokes every refresh token on the
  * account INCLUDING the one that got them here. There is no session left to
  * authenticate this screen with, so a route guard would bounce the user to
@@ -35,7 +35,7 @@ export default function ResetDonePage() {
 		<AuthScreen showThemeSwitcher={false}>
 			<div className="mb-7">
 				<h1 className="text-2xl font-semibold tracking-tight text-balance">
-					Password updated
+					{FLOW_DETAIL.recovery.doneHeading}
 				</h1>
 			</div>
 
@@ -47,7 +47,9 @@ export default function ResetDonePage() {
 					/>
 				}
 			>
-				<p className="text-sm leading-relaxed text-pretty">{RESET_COPY.done}</p>
+				<p className="text-sm leading-relaxed text-pretty">
+					{FLOW_DETAIL.recovery.doneBody}
+				</p>
 
 				<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
 					Sign in with the new password. If you did not make this change,
