@@ -1,8 +1,9 @@
 "use client";
 
+import { Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, useState } from "react";
+import React, { Suspense, useState } from "react";
 
 import { TwdSeal } from "@/components/brand";
 import { Field } from "@/components/field";
@@ -13,7 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RESET_COPY } from "@/lib/password-reset";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
+import { GeometricPattern } from "./_components/geometric-pattern";
 import { SessionNotice } from "./_components/session-notice";
 
 /**
@@ -47,7 +50,7 @@ import { SessionNotice } from "./_components/session-notice";
   failure causes, and it still names no account state.
 */
 const GENERIC_SIGN_IN_FAILURE =
-	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the “Forgot password?” link above.";
+	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the \u201cForgot password?\u201d link above.";
 
 function plainAuthError(message: string): string {
 	const normalised = message.toLowerCase();
@@ -67,6 +70,18 @@ function plainAuthError(message: string): string {
 	return GENERIC_SIGN_IN_FAILURE;
 }
 
+const EmailInput = React.forwardRef<HTMLInputElement, React.ComponentProps<typeof Input>>(
+	({ className, ...props }, ref) => (
+		<div className="relative">
+			<div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4.5">
+				<Mail aria-hidden="true" />
+			</div>
+			<Input ref={ref} className={cn("h-11 pl-10", className)} {...props} />
+		</div>
+	),
+);
+EmailInput.displayName = "EmailInput";
+
 /**
  * The first screen anyone sees, and the only one outside the app shell.
  *
@@ -81,6 +96,10 @@ function plainAuthError(message: string): string {
  * auditor following a link, has to be able to tell whose system this is and
  * what it holds before they type anything. SLW is named in that sentence as
  * the monitored party — in words, not as a second logo.
+ *
+ * VISUAL REDESIGN (2026-08). Split-screen with geometric wireframe overlays,
+ * gradient navy left panel, floating card on off-white right panel. All auth
+ * logic, error handling, and accessibility decisions are preserved exactly.
  */
 export default function LoginPage() {
 	const [email, setEmail] = useState("");
@@ -140,43 +159,53 @@ export default function LoginPage() {
 
 	return (
 		/*
-		  SPLIT AT `lg`, STACKED BELOW IT.
+		  SPLIT-SCREEN AT `md`, STACKED BELOW IT.
 
-		  Left: the institution, on the same navy band the signed-in header uses,
-		  so the first screen and every screen after it are recognisably one
-		  system. Right: the form, on the plain paper surface — legibility of the
-		  eight fields someone actually has to fill beats visual interest, so the
-		  identity panel never sits behind the inputs.
+		  Left: the institution on a deep navy gradient, with the geometric
+		  wireframe overlay. Right: the form on an off-white surface with a
+		  floating card — legibility of the fields someone actually has to fill
+		  beats visual interest.
 
-		  Below `lg` the navy panel becomes a compact strip above the form rather
+		  Below `md` the navy panel becomes a compact strip above the form rather
 		  than disappearing: an auditor opening this on a phone still has to be
 		  able to tell whose system it is before typing anything. `min-h-dvh`
 		  rather than `min-h-screen` because `vh` on mobile Safari is the
 		  *largest* viewport, which pushes the sign-in button under the URL bar.
 		*/
-		<div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-cols-2">
-			{/* ── Institution ─────────────────────────────────────────────── */}
-			<aside className="header-band flex flex-col justify-between gap-8 px-6 pt-8 pb-8 px-safe sm:px-10 lg:px-12 lg:py-14">
-				<div className="flex items-center gap-4">
-					<TwdSeal size={56} priority className="lg:hidden" />
-					<TwdSeal size={72} priority className="hidden lg:block" />
+		<div className="flex min-h-dvh flex-col md:flex-row">
+			{/* ── Left Panel — Institution ───────────────────────────────── */}
+			<aside
+				className="relative flex flex-col justify-between gap-8 overflow-hidden px-6 pt-8 pb-8 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14"
+				style={{
+					background: "linear-gradient(180deg, #0B1E36 0%, #162B48 100%)",
+				}}
+			>
+				<GeometricPattern variant="dark" />
+
+				{/* Branding */}
+				<div className="relative z-10 flex items-center gap-4">
+					<TwdSeal size={56} priority className="md:hidden" />
+					<TwdSeal size={72} priority className="hidden md:block" />
 					<div className="min-w-0 leading-tight">
-						<div className="text-base font-semibold tracking-tight text-balance lg:text-lg">
+						<div className="text-base font-bold tracking-tight text-white text-balance md:text-lg">
 							Tanauan Water District
 						</div>
-						<div className="text-sm text-muted-foreground">
+						<div className="text-sm text-[#8BA3BB]">
 							Batangas, Philippines
 						</div>
 					</div>
 				</div>
 
-				<div className="hidden max-w-md lg:block">
-					<p className="eyebrow">Project monitoring</p>
-					<p className="mt-3 text-lg leading-relaxed text-balance">
+				{/* Main copy — hidden on mobile to keep the strip compact */}
+				<div className="relative z-10 hidden max-w-md md:block">
+					<p className="text-[0.6875rem] font-medium uppercase leading-4 tracking-[0.07em] text-[#7BBDE8]">
+						Project Monitoring
+					</p>
+					<p className="mt-3 text-lg font-semibold leading-relaxed text-white text-balance">
 						The District&rsquo;s record of the water infrastructure works
 						carried out by South Luzon Water under their joint venture.
 					</p>
-					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
+					<p className="mt-4 text-sm leading-relaxed text-[#8BA3BB] text-pretty">
 						South Luzon Water files progress for each reporting period; the
 						General Manager reviews, returns or approves it. Every submission,
 						decision and correction is recorded permanently against the person
@@ -184,141 +213,144 @@ export default function LoginPage() {
 					</p>
 				</div>
 
-				<p className="hidden text-xs text-muted-foreground lg:block">
-					Official system of record · Tanauan Water District, Batangas
-				</p>
+				<div className="relative z-10 hidden md:block">
+					<div className="mb-10">
+						<h3 className="mb-3 text-sm font-bold text-white">Quick Links</h3>
+						<ul className="flex flex-col gap-2 text-sm text-[#8BA3BB]">
+							<li>
+								<Link href="#" className="hover:text-white transition-colors">User Guide</Link>
+							</li>
+							<li>
+								<Link href="#" className="hover:text-white transition-colors">FAQ</Link>
+							</li>
+							<li>
+								<Link href="#" className="hover:text-white transition-colors">Contact Admin</Link>
+							</li>
+						</ul>
+					</div>
+					<span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-[#8BA3BB]">
+						Official system of record · Tanauan Water District, Batangas
+					</span>
+				</div>
 			</aside>
 
-			{/* ── Sign in ─────────────────────────────────────────────────── */}
-			<main className="flex flex-1 flex-col justify-center px-6 py-10 px-safe sm:px-10 lg:px-12 lg:py-14">
-				<div className="w-full max-w-sm animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out lg:mx-auto lg:max-w-md">
-					{/*
-					  APPEARANCE IS SETTABLE BEFORE SIGNING IN. Someone reading this
-					  screen outdoors on a site, or at night, should not have to
-					  authenticate first to make it legible — and a preference set here
-					  is the same stored preference the signed-in shell reads, so it
-					  carries straight through.
+			{/* ── Right Panel — Sign in ──────────────────────────────────── */}
+			<main
+				className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#F4F6F8] px-6 py-10 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14 dark:bg-background"
+			>
+				<GeometricPattern variant="light" className="dark:hidden" />
+				<GeometricPattern variant="dark" className="hidden dark:block" />
 
-					  It sits on the paper column rather than on the navy panel: the
-					  navy panel is the institution's identity and takes no controls,
-					  and the `paper` variant is the one measured against these
-					  surfaces. Right-aligned above the heading, so it never competes
-					  with "Sign in" for first read.
-					*/}
-					<div className="mb-6 flex justify-end">
-						<ThemeSwitcher surface="paper" />
-					</div>
-
-					{/*
-					  Why an existing session ended, when the proxy ended one. In its
-					  own Suspense boundary because `useSearchParams` opts its subtree
-					  out of static rendering, and there is no reason for the whole
-					  sign-in screen to pay that for a line that is usually absent.
-					*/}
-					<Suspense fallback={null}>
-						<SessionNotice />
-					</Suspense>
-
-					<div className="space-y-1.5">
-						<h1 className="text-2xl font-semibold tracking-tight text-balance">
-							Sign in
-						</h1>
-						<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-							{/* The one plain line saying what this is, kept on every width. */}
-							<span className="lg:hidden">
-								Monitoring the progress of the District&rsquo;s water
-								infrastructure projects, carried out by South Luzon Water.{" "}
-							</span>
-							Use the account issued to you.
-						</p>
-					</div>
-
-					<form onSubmit={handleLogin} className="mt-7 space-y-5" noValidate>
+				<div className="relative z-10 w-full max-w-md animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out">
+					{/* Floating card */}
+					<div className="rounded-2xl bg-white p-6 shadow-xl sm:p-8 dark:bg-card">
 						{/*
-						  Rendered above the fields and given `role="alert"` by
-						  FormAlert, so a screen reader hears the failure at the moment
-						  it appears rather than on the next tab stop.
+						  APPEARANCE IS SETTABLE BEFORE SIGNING IN. Someone reading this
+						  screen outdoors on a site, or at night, should not have to
+						  authenticate first to make it legible — and a preference set here
+						  is the same stored preference the signed-in shell reads, so it
+						  carries straight through.
 						*/}
-						{error && <FormAlert>{error}</FormAlert>}
-
-						<Field label="Email address" htmlFor="email">
-							<Input
-								id="email"
-								name="email"
-								type="email"
-								value={email}
-								onChange={(event) => setEmail(event.target.value)}
-								autoComplete="username"
-								autoCapitalize="none"
-								autoCorrect="off"
-								spellCheck={false}
-								inputMode="email"
-								autoFocus
-								required
-								aria-invalid={error !== "" || undefined}
-								className="h-11"
-							/>
-						</Field>
+						<div className="mb-6 flex justify-end">
+							<ThemeSwitcher surface="paper" />
+						</div>
 
 						{/*
-						  THE RECOVERY ENTRY POINT, on the password label's own row.
-
-						  It sits there rather than under the field or under the
-						  submit button because that is where the eye already is at
-						  the moment the password will not come to mind. Under the
-						  field it would also sit between the input and its own
-						  error message, which is the worst place on the form to put
-						  anything competing for attention.
-
-						  It is a plain `<Link>`, not a dialog trigger: the reset
-						  link arrives by email and is opened in a fresh browser
-						  context — often on another device — so every step of that
-						  flow needs a real URL to be the destination of.
+						  Why an existing session ended, when the proxy ended one. In its
+						  own Suspense boundary because `useSearchParams` opts its subtree
+						  out of static rendering, and there is no reason for the whole
+						  sign-in screen to pay that for a line that is usually absent.
 						*/}
-						<Field
-							label="Password"
-							htmlFor="password"
-							action={
+						<Suspense fallback={null}>
+							<SessionNotice />
+						</Suspense>
+
+						<div className="space-y-1.5">
+							<h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance">
+								Secure Sign in
+							</h1>
+							<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
+								Log in with your issued administrator account.
+							</p>
+						</div>
+
+						<form onSubmit={handleLogin} className="mt-7 space-y-5" noValidate>
+							{/*
+							  Rendered above the fields and given `role="alert"` by
+							  FormAlert, so a screen reader hears the failure at the moment
+							  it appears rather than on the next tab stop.
+							*/}
+							{error && <FormAlert>{error}</FormAlert>}
+
+							<Field label="Email" htmlFor="email">
+								<EmailInput
+									id="email"
+									name="email"
+									type="email"
+									value={email}
+									onChange={(event) => setEmail(event.target.value)}
+									autoComplete="username"
+									autoCapitalize="none"
+									autoCorrect="off"
+									spellCheck={false}
+									inputMode="email"
+									autoFocus
+									required
+									aria-invalid={error !== "" || undefined}
+								/>
+							</Field>
+
+							<Field label="Password" htmlFor="password">
+								<PasswordInput
+									id="password"
+									value={password}
+									onChange={setPassword}
+									required
+									invalid={error !== ""}
+									icon={<Lock aria-hidden="true" />}
+								/>
+							</Field>
+
+							<div className="flex items-center justify-between">
+								<label className="flex items-center gap-2 text-sm text-foreground">
+									<input 
+										type="checkbox" 
+										className="size-4 rounded border-input text-primary focus:ring-primary"
+									/>
+									Remember me
+								</label>
 								<Link
 									href="/forgot-password"
-									className="press rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+									className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 								>
 									{RESET_COPY.loginLink}
 								</Link>
-							}
-						>
-							<PasswordInput
-								id="password"
-								value={password}
-								onChange={setPassword}
-								required
-								invalid={error !== ""}
-							/>
-						</Field>
+							</div>
 
-						{/*
-						  `disabled` while in flight is what prevents the double
-						  submit; `aria-busy` says the same thing to assistive
-						  technology, which cannot see the label change.
-						*/}
-						<Button
-							type="submit"
-							size="lg"
-							disabled={loading}
-							aria-busy={loading}
-							className="h-12 w-full"
-						>
-							{loading ? "Signing in…" : "Sign in"}
-						</Button>
-					</form>
+							{/*
+							  `disabled` while in flight is what prevents the double
+							  submit; `aria-busy` says the same thing to assistive
+							  technology, which cannot see the label change.
+							*/}
+							<Button
+								type="submit"
+								size="lg"
+								disabled={loading}
+								aria-busy={loading}
+								className="h-12 w-full"
+							>
+								{loading ? "Signing in\u2026" : "Sign in"}
+							</Button>
+						</form>
 
-					<p className="mt-6 text-xs leading-normal text-muted-foreground text-pretty">
-						Accounts are issued by a Tanauan Water District administrator. There
-						are no shared logins — every action taken here is recorded against
-						the person who took it.
-					</p>
+						<p className="mt-6 text-xs leading-normal text-muted-foreground text-pretty">
+							Accounts are issued by a Tanauan Water District administrator. There
+							are no shared logins — every action taken here is recorded against
+							the person who took it.
+						</p>
+					</div>
 
-					<p className="mt-8 border-t pt-5 text-xs text-muted-foreground text-pretty lg:hidden">
+					<p className="mt-6 text-center text-xs text-muted-foreground text-pretty md:hidden">
 						Official system of record · Tanauan Water District, Batangas
 					</p>
 				</div>

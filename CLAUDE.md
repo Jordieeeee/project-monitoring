@@ -504,16 +504,43 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
      The app reads `NEXT_PUBLIC_SITE_URL` and refuses to build a link without it —
      deliberately, rather than deriving the origin from the `Host` header, which is
      attacker-controlled and would let someone redirect another person's reset link.
-- 🔴 **Custom SMTP is NOT configured, and password recovery is therefore NOT production
-  ready.** Established from the auth logs on 2026-08-06, not assumed: `/recover` returned
-  **429 `over_email_send_rate_limit`** after two sends, which is the built-in shared
-  mailer's quota. That mailer sends a handful of messages per hour from a shared domain
-  that lands in spam, and it is explicitly not for production use. **Do not report this
-  flow as working until custom SMTP is set up** (Authentication → Emails → SMTP Settings)
-  — every screen, guarantee and test in module 6 is real, but a reset link that does not
-  arrive is a reset that did not happen. Also worth knowing: Supabase rejects some
-  domains outright with `email_address_invalid` (it 400s on `@example.com`), and this
-  flow correctly folds that into the ordinary success panel.
+- 🔴 **Custom SMTP is configured but in TESTING MODE, so mail reaches exactly one
+  address and password recovery is still NOT production ready.** Updated 2026-08-07
+  from the auth logs, not assumed. Supabase now sends through **Resend on an
+  unverified domain**, and Resend's sandbox rule is that a testing sender may only
+  mail *the account owner's own address*. Every `/recover` and `/invite` to anyone
+  else fails at the provider:
+
+  ```
+  POST /recover → 500 unexpected_failure
+  gomail: could not send email 1: 550 "You can only send testing emails to your own
+  email address (danjowjavier@gmail.com). To send emails to other recipients, please
+  verify a domain at resend.com/domains, and change the `from` address to an email
+  using this domain."
+  ```
+
+  Observed for `dalidajohnemmanuel@gmail.com` on both flows (`/invite` 2026-08-06
+  15:59 and 16:16, `/recover` 2026-08-07 06:36); `danjowjavier@gmail.com` — the
+  Resend account owner — succeeded minutes later on the same code path. So the
+  discriminator is the **recipient**, never the account, the role or how the account
+  was created.
+
+  🔴 **This failure is INVISIBLE from the UI, by design.** Module 6's
+  enumeration-resistance folds a refused send into the ordinary success panel
+  (`RecoveryRequestResult` has no failure variant and must not gain one), so the
+  requester is told to check their inbox and nothing ever arrives. **The auth logs
+  are the only place this shows.** When someone reports "forgot password does not
+  work", read them first — do not debug the account.
+
+  **The fix is one setting, not code:** verify a domain at `resend.com/domains`, then
+  set the `from` address to that domain in Authentication → Emails → SMTP Settings.
+  Nothing in `lib/server/auth/` or `lib/password-reset.ts` changes.
+
+  *Previously recorded here and still true of the built-in mailer* (which this
+  replaced): it returns **429 `over_email_send_rate_limit`** after a couple of sends
+  and is not for production use. Also worth knowing: Supabase rejects some domains
+  outright with `email_address_invalid` (it 400s on `@example.com`), and this flow
+  correctly folds that into the ordinary success panel too.
 - `/auth` callback route (the proxy already exempts `/auth`). Password reset itself is
   built — see module 6 above.
 - 🔴 **Three more pieces of Supabase configuration, added by module 7, written up

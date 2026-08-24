@@ -60,6 +60,7 @@ export function PasswordInput({
 	autoFocus,
 	autoComplete = "current-password",
 	className,
+	icon,
 	onBlur,
 	"aria-describedby": describedBy,
 }: {
@@ -72,6 +73,7 @@ export function PasswordInput({
 	autoFocus?: boolean;
 	autoComplete?: "current-password" | "new-password";
 	className?: string;
+	icon?: React.ReactNode;
 	onBlur?: () => void;
 	"aria-describedby"?: string;
 }) {
@@ -117,6 +119,11 @@ export function PasswordInput({
 
 	return (
 		<div className={cn("relative", className)}>
+			{icon && (
+				<div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4.5">
+					{icon}
+				</div>
+			)}
 			<Input
 				ref={inputRef}
 				id={id}
@@ -134,7 +141,7 @@ export function PasswordInput({
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedBy}
 				// Room for the 44px control, so revealed text never runs under it.
-				className="h-11 pr-12"
+				className={cn("h-11 pr-12", icon && "pl-10")}
 			/>
 
 			<button
