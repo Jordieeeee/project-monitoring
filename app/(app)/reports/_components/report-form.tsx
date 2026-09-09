@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { type ReactNode, useActionState, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -65,6 +65,7 @@ export function ReportForm({
 	isResubmission,
 	isUnfilled = false,
 	cancelHref,
+	evidence,
 }: {
 	context: ReportFormContext;
 	defaultValues: ReportFormValues;
@@ -78,6 +79,13 @@ export function ReportForm({
 	 */
 	isUnfilled?: boolean;
 	cancelHref: string;
+	/**
+	 * The supporting-files panel, rendered between the last field and the action
+	 * bar. A slot rather than an import, because this component must not depend
+	 * on the attachments feature: `/reports/new` has no report id to attach to
+	 * yet and passes nothing.
+	 */
+	evidence?: ReactNode;
 }) {
 	const [state, formAction, pending] = useActionState(
 		saveReport,
@@ -393,6 +401,22 @@ export function ReportForm({
 						</CardContent>
 					</Card>
 				)}
+
+				{/*
+				  EVIDENCE SITS ABOVE THE ACTION BAR (TWD's call, 2026-09-09). It
+				  used to be rendered by the page as a sibling AFTER this form, which
+				  put "Supporting files" below a bar that says "Save draft / Submit
+				  to TWD" — the bar read as the end of the screen, and the files it
+				  is asking you to attach appeared after the decision to submit.
+				  Figures, then evidence, then the decision.
+
+				  It is rendered INSIDE the `<form>`, which is safe and checked: the
+				  panel contains no `<form>` of its own (it drives server actions
+				  through `useTransition`), its file input carries no `name` so it
+				  contributes nothing to this form's payload, and every button in it
+				  is `type="button"` so none of them can submit this report.
+				*/}
+				{evidence}
 
 				{/*
 				  The action bar sticks to the bottom of the viewport. This form is

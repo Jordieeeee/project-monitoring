@@ -457,6 +457,301 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   `import type` (erased at compile time) and `'use server'` modules (replaced by
   a client reference at the boundary), or it would fail on correct code.
 
+- **Sign-in Quick Links are dialogs, not dead links.** `User Guide`, `FAQ` and
+  `Contact Admin` on the login panel were `href="#"`; they now open the product's
+  own `Dialog` primitive from `app/login/_components/quick-links.tsx`. No
+  behaviour, authorization, data rule or route changed; 388 unit tests pass.
+  A modal rather than three public routes because all three are read *at* the
+  sign-in form and there is no public content for such routes to belong to (`/`
+  is a redirect) — the opposite of the recovery screens, which must be real URLs
+  because an email link is their destination. Each link is its own uncontrolled
+  `Dialog`, so Base UI returns focus to the link that was pressed. The dialogs
+  take **no colour overrides** and so render on `--popover` in whichever theme is
+  resolved; they deliberately do not inherit the navy panel, whose colours are
+  hard-coded gradient hexes with no measured foregrounds. The one exception is
+  the triggers' focus ring, full-strength `--brand-300` (8.33:1 on the band)
+  rather than `ring-ring/50`, which is `--brand-600` at half opacity here and
+  nowhere near 3:1. The popup does not scroll — the close button is a direct
+  child of it — the reading area below the heading does, capped at `85dvh` and
+  focusable so it can be scrolled from the keyboard. 🟡 The copy invents **no
+  support email or phone**: TWD has not supplied one, and a fabricated address on
+  a government sign-in screen leaves the person who follows it with silence. The
+  file says where the real channel goes when it arrives. The links stay inside the
+  panel's existing `hidden md:block`, so they are still desktop-only.
+
+  🔴 **The reading area says when it is cut.** The first version simply ended
+  mid-sentence against the footer rule, which reads as broken rather than as
+  scrollable. A 24px fade to `--popover` now appears at whichever edge has
+  content beyond it and at neither edge when everything fits — measured with a
+  `scroll` listener plus a `ResizeObserver` (a web font landing after first
+  paint changes `scrollHeight`, so deciding once at mount would be wrong), state
+  set only when a boolean flips. Opacity only, which the global
+  `prefers-reduced-motion` block keeps, and `aria-hidden`: the affordance is for
+  the eye, the keyboard has the focusable region, the screen reader has the
+  whole text either way.
+
+  The rest of the shape follows from the same idea — these are documents, not
+  confirmations. Masthead above a full-bleed rule that never moves, ruled
+  definition lists (the rule is what binds a term to a description once every
+  description wraps, which is what a bare two-column gutter could not do), a
+  connector through the numerals of the four-step sequence, one closing `Note`
+  panel, and the footer band carrying the single action. Widened to
+  `sm:max-w-xl`: at `lg` every description in both definition lists wrapped, and
+  a 9.5rem term column now leaves ~53 characters. 🟡 The FAQ is ruled rather than
+  collapsed — an accordion would hide five answers behind a click and break
+  find-in-page on the one screen whose job is to unstick somebody.
+
+- **The account panel replaces the identity block on the desktop band.**
+  `app/(app)/_components/account-menu.tsx`: one 40px mark carrying the person's
+  initials, which on hover (and on click, Enter or Space) opens a panel holding
+  the name, role · organisation, the appearance switcher and sign-out. No
+  behaviour, authorization, data rule or route changed; 388 unit tests pass.
+  Base UI `Popover` with `openOnHover` + `delay`/`closeDelay`, **not** `Menu`:
+  the panel holds a radio group and a button, not commands, and menu semantics
+  would fight the switcher's own arrow keys. 🔴 It is a real `<button>`, so
+  hover only ADDS a path — pointer press, Enter and Space all open it and Escape
+  closes it, which is what keeps sign-out reachable on a touch screen and from
+  the keyboard. Not modal: a pointer leaving the panel is a legitimate dismissal.
+  🔴 `SignOutButton` was split into `SignOutDialog` (open state supplied by the
+  caller) plus the original wrapper, because a dialog rendered *inside* the
+  popover is unmounted by the very focus move that opens it — the panel renders
+  the dialog as a SIBLING and only flips the flag. The mobile panel is
+  untouched. See the amendment in §10 for what moving the switcher off the band
+  costs, and note the identity block used to appear only from `lg`, so at `md`
+  nobody could see who they were signed in as at all.
+
+  🔴 **`.theme-switch` is now `width: fit-content`, and that is load-bearing.**
+  The thumb is `(100% - 4px) / 3` of the *track* while the segments are a fixed
+  44px, so the two agree only while the track is exactly three segments wide.
+  Dropped into the panel — a block-level parent — a plain `display: flex`
+  stretched the track to 232px, left the segments packed at 44px, and grew the
+  thumb to 75px spanning 3→78px while the second segment starts at 47px: the
+  indicator sat on top of the neighbouring glyph. Measured before and after in
+  the browser, not eyeballed. Pinned in `globals.css` rather than at the call
+  site so no future caller can reintroduce it; the sign-in screen and mobile
+  panel measure identically to before.
+
+  🟡 **The mark's ring is `ring-inset`, and that is an alignment rule.** Base UI
+  aligns the panel to the trigger's *layout* box (40px); an outset ring paints
+  2px beyond it on every side, so the mark looks 44px wide while the panel still
+  lines up with the 40px it occupies — the panel's right edge lands 2px inside
+  the mark's visible edge, and the eye reads the pair as misaligned. Inset, the
+  visible edge and the layout box are the same thing and the panel is flush with
+  the mark and with the page gutter both sit on. Focus is an `outline` rather
+  than a ring for two reasons that agree: a ring would inherit that inset and be
+  drawn under the fill, and `ring-ring/50` is the 1.4.11 failure §10 already
+  records.
+
+- **The sign-in button shows three pulsing dots while it waits.**
+  `app/login/_components/loading-dots.tsx` plus the `loading-dot` keyframe in
+  `app/globals.css` (the first `@keyframes` this file has had). No behaviour,
+  authorization, data rule or route changed; 388 unit tests pass. It exists
+  because `handleLogin` deliberately never clears `loading` on success — what
+  follows is a server-rendered navigation to `/dashboard` that runs the
+  portfolio queries before it paints — so the pending state can stand for
+  several seconds, and static text held that long is indistinguishable from a
+  frozen page. That is the same argument BrandedLoader's ring won, which is why
+  §10's "one looping animation" sentence is now amended to two; the dots share
+  the ring's 1.1s cadence so the product waits at one tempo.
+  🔴 Colour is `currentColor`, never a token — on the primary button the dots
+  are `--primary-foreground` at the measured 9.95:1 / 9.04:1, and they stay
+  right on any other control. 🔴 The dots are `aria-hidden` and are NOT the
+  accessible name: an `sr-only` "Signing in…" carries it at all times and
+  `motion-reduce:not-sr-only` brings it on screen for anyone who has asked for
+  reduced motion, who would otherwise be looking at three frozen dots. The
+  stagger is a NEGATIVE delay so all three are mid-cycle on the first frame —
+  a positive delay opens with two dead dots during exactly the 300ms someone is
+  deciding whether anything happened. Verified in the browser against the real
+  pending state: three 6px dots, `animation-name: loading-dot`, delays
+  -0.32/-0.48/-0.64s, `aria-busy="true"`, accessible name "Signing in…".
+
+- **Two removals on the sign-in screen, both TWD's call (2026-09-09).**
+  (1) **The appearance switcher is off the login card.** It was the first thing
+  the eye met, above the heading, on the screen where the heading has to win,
+  and it changes nothing about signing in. §10's placement paragraph required
+  it there and is amended. Nobody loses the setting: the default is `system`,
+  so an unsigned-in browser follows the OS, and the pre-paint bootstrap applies
+  a stored choice on `/login` exactly as it does inside. Appearance now lives
+  only in the account panel and the mobile nav panel.
+  (2) **The three reading dialogs lost their header X**, keeping the footer
+  `Close`. Two controls doing one job on one screen; the footer one is a word
+  rather than a glyph, a 36px target rather than 32px, and sits where the
+  reading ends — and the masthead goes back to the title. Escape and outside
+  press still dismiss, and Base UI's "render a `Dialog.Close` inside the popup"
+  requirement is met by the footer button. 🟡 Scoped to those three: the
+  confirmations keep their X, because their footer holds a decision and its
+  safe alternative, not a "Close".
+
+- **The band's navigation is centred from `lg`, the X is gone product-wide, and
+  sign-out waits with the same dots as sign-in** (2026-09-09). No behaviour,
+  authorization, data rule or route changed; 388 unit tests pass.
+
+  🔴 **Centred navigation is a three-track grid, `1fr auto 1fr`.** Flexed, the
+  nav started wherever the institution's name ended, so it sat somewhere
+  different for a submitter (3 links) than for an administrator (5) and moved
+  again as the review count came and went. The side tracks are equal by
+  definition, so the centre is centred whatever it holds. Measured for all four
+  roles: `offBy: 0` at 1024 and 1440, with the full name uncut.
+  🔴 **It starts at `lg`, not `md`, and that is the trade.** Symmetric tracks
+  cost width: at 768 an administrator's five links are 455px, leaving each side
+  track 108px against the 191px the seal and the District's name need — an 83px
+  overflow that runs the name into the nav, measured. §10 says the institution
+  carries the band, so where the two cannot both be had the name wins and `md`
+  keeps its flex row (where the pre-existing 4px brand overflow is unchanged).
+
+  🔴 **`DialogContent` now defaults `showCloseButton` to false** — a deliberate
+  deviation from the shadcn default, done once in the primitive rather than at
+  eight call sites so no dialog can drift back. Every dialog here ends in a
+  footer with a labelled way out ("Stay signed in", "Cancel", "Close"), so the
+  header X was a second control doing one job, a smaller target (32px against
+  36px), and it took the corner from the title. Escape and outside press still
+  dismiss, and Base UI's "a `Dialog.Close` inside the popup" requirement is met
+  by the footer button in every case. Pass the prop explicitly if a dialog ever
+  ships without a labelled footer control; none does today.
+
+  `LoadingDots` moved to `components/` on its second caller — the same move
+  `PasswordInput` and `LinkButton` made. Sign-out earns the dots on the same
+  grounds sign-in did: the action revokes the session globally and then
+  redirects, so the button waits on a round trip it cannot shorten.
+
+- **The loading ring is a tapered arc.** `components/branded-loader.tsx` — three
+  quarters of a turn fading head-to-tail with a round cap, on no track ring; the
+  District's seal still sits static in the centre and still never rotates. All
+  twelve `loading.tsx` routes pick it up, since they all render this one
+  component. No behaviour, authorization, data rule or route changed; 388 unit
+  tests pass. Mechanism and the two "why not a conic-gradient" reasons are in
+  §10 under *Loading*. Verified rendered in both themes.
+
+- **`app/loading.tsx` deleted — signing in showed two loading screens.** A root
+  `loading.tsx` wraps the children of `app/layout.tsx`, so it caught the `(app)`
+  layout suspending on `getCurrentUser()` + the review count: sign-in ran
+  button-dots → full-screen loader with no header → dashboard loader with header
+  → dashboard. Now it is button-dots → dashboard loader → dashboard. TWD's call,
+  from three options; the other two removed the dashboard loader as well and
+  cost the in-app "Dashboard" navigation its only feedback. 🟡 Note for anyone
+  tempted to delete `app/(app)/dashboard/loading.tsx` next: that alone changes
+  nothing, because the fallback falls through to `app/(app)/loading.tsx`, which
+  also covers the four form screens. See §10 under *Loading*.
+
+- **Module 8, the account screen**: `/account` under `app/(app)/account/`, with
+  `lib/server/account/queries.ts` and the role copy in `lib/entitlements.ts`.
+  Reached from the account panel ("Your account"), open to every role. Reads
+  only — this feature has no `actions.ts` and adds no mutation. 391 unit tests
+  (from 388).
+
+  **It is an accountability surface, not a profile.** No photo, no editable
+  display name, no bio. It answers three questions in order: who am I acting
+  as, what am I entitled to do, what have I done. 🔴 Everything is READ-ONLY on
+  purpose — the name here is the name printed against every report the person
+  filed, so changing it would change how past actions read; an administrator
+  changes it, and the screen says so rather than leaving a reader hunting for
+  an edit button that does not exist.
+
+  🔴 **The sign-in address comes from `supabase.auth.getUser()`, never from
+  `users.email`.** The two disagree on every seeded account (§4), and
+  `getCurrentUser()` joins on the id so it never notices. Printing the profile
+  column would show an address that cannot sign in — the one way this feature
+  could be worse than not existing. Reading the caller's own session needs no
+  admin key and can only ever return the reader's own identity; `last_sign_in_at`
+  comes from the same place, for the same reason. It costs a second `getUser()`
+  round trip per view, accepted because this is a low-traffic screen and the
+  alternatives are worse (raw `auth.users` through Prisma, or being wrong).
+
+  🟡 `lib/entitlements.ts` is COPY, NOT POLICY — nothing there gates anything.
+  But one line in it IS policy-derived ("Issue and manage accounts"), so
+  `lib/__tests__/entitlements.test.ts` pins it against `canReadUserList`:
+  widening `ROLE_ASSIGNMENT_MATRIX` again, as TWD already did once for the GM,
+  cannot leave this page telling somebody they cannot do what the system now
+  permits.
+
+  **"Your recent activity"** is the first screen that shows `ActivityLog` rows
+  to the person they name — scoped to `userId = the caller`, so it reveals
+  nothing that is not already the reader's own act, and adds no authorization
+  surface (no id in the URL, no role widens it). Password change links to the
+  existing `/forgot-password` flow rather than adding an in-app one: changing a
+  password while signed in should re-verify the current one first, which is a
+  module of its own.
+
+  🟡 Timestamps use `formatDate`, which reads UTC parts — the product-wide
+  convention (`ReviewTrail` does the same). For instants rather than the
+  UTC-midnight project dates it was written for, that can show the previous day
+  for a Manila evening. Not diverged from on one screen; worth fixing across
+  the product.
+
+- **Five usability fixes from TWD's walkthrough (2026-09-09).** 396 unit tests
+  (from 391); no authorization, data rule or route changed.
+
+  1. **"Remember me" now does something.** It was a checkbox with no state, no
+     handler and no `id` — a control that looked like a setting and did nothing.
+     `lib/remembered-email.ts` (pure, tested) stores the ADDRESS and only the
+     address: never the password, never a token, and it does not extend the
+     session, which belongs to Supabase and is not a checkbox's to change.
+     Written only after a sign-in that succeeded — an address that failed to
+     sign in is not worth offering back tomorrow — and unticking erases
+     immediately rather than at the next sign-in, because someone unticking it
+     on a shared District workstation means now.
+  2. **The whole project row opens the project.** `relative` on the row plus
+     `after:absolute after:inset-0` on the title's link stretches that ONE link
+     across the row: no click handler, no second tab stop, and middle-click and
+     "open in new tab" keep working, which a JS row handler would have removed.
+     Verified by hit-testing four points across a real row. 🟡 The trade is text
+     selection — a budget figure can no longer be swiped out of the table.
+  3. **Empty status filters explain themselves.** "No projects match this
+     filter" now says what ARCHIVED means and that only administrators can
+     archive (from the project's own page, beside Monitoring and Edit) — which
+     is why the control is absent for a GM. 🔴 And it states the uncomfortable
+     half: **nothing in the system sets `COMPLETED`.** The enum value exists,
+     no action ever writes it, so that tab reads zero permanently until a
+     "mark as completed" path is built.
+  4. **`PageHeader`'s back link is a button.** Muted grey text with an arrow
+     glyph read as a caption; on screens whose whole content is one record, the
+     only way back should not be the least button-like thing on the page.
+     `outline`/`sm` — a border and a 32px target that does not compete with the
+     page's primary action — and still a real anchor.
+  5. **Evidence sits above the action bar on the report editor.** "Supporting
+     files" used to render after a sticky bar reading "Save draft / Submit to
+     TWD", so the bar looked like the end of the screen and the files it asks
+     for appeared after the decision to submit. Figures, then evidence, then
+     the decision. `ReportForm` gained an `evidence` slot rendered inside the
+     `<form>` just before the bar. 🔴 Nesting is safe and was checked, not
+     assumed: the panel has no `<form>` of its own (it drives actions through
+     `useTransition`), its file input carries no `name` so it adds nothing to
+     the report payload, and every button in it is now explicitly
+     `type="button"` — one was relying on a primitive default, and inside a
+     form that default is `submit`, which would have made "Remove" file the
+     progress report.
+
+  **Found while testing the above against a live GM session, and fixed:**
+
+  6. **The dashboard's portfolio rows are row-clickable too.** Only the registry
+     had been done, and two tables of projects where one opens on a row click
+     and the other does not is worse than either choice made consistently.
+  7. 🔴 **The S-curve's series labels overprinted each other.** A project that
+     is exactly on plan ends both curves on the same point, and "Planned" and
+     "Actual" were drawn at the same x AND y — measured at x:813 y:572, i.e.
+     illegible in precisely the case a reader most wants to read. Only
+     "Planned" moves (down 13px); raising "Actual" instead pushed it into the
+     "Target completion" caption, trading one collision for another.
+  8. **The account panel's `role · organisation` line wraps instead of
+     truncating.** "General Manager · Tanauan Water District" was cut to
+     "Tanauan Water …", losing the organisation — the half that says which side
+     of the joint venture someone is on.
+  9. A severity emoji (🔴) had leaked from a code-comment convention into
+     user-facing copy on the COMPLETED empty state. Removed, and the rendered
+     text of the pages visited was checked for others.
+
+  🔴 **Two findings NOT fixed, both pre-existing and both worth a decision:**
+  **(a) `/users` lists the profile emails** — `gm@twd.test`, `admin@twd.test`,
+  `submitter@slw.test` — which are the addresses that CANNOT sign in. It is the
+  same §4 drift `/account` now resolves through `supabase.auth.getUser()`, but
+  the register lists other people, so it needs the admin API or a join into
+  `auth.users`, not the caller's own session. An administrator reading that
+  column today is reading the wrong address.
+  **(b) `User.lastLogin` is never written.** Every row in `/users` shows "Last
+  sign-in: Not recorded", confirming the uncertainty flagged when `/account`
+  was built. `/account` sidesteps it by reading `last_sign_in_at` from the auth
+  record; the register cannot, for the same reason as (a).
+
 ### IN PROGRESS
 - Nothing is half-built in code.
 
@@ -1093,11 +1388,24 @@ solved this; it is a regression for one that has.
 
 **The switcher is a segmented control: System · Light · Dark, all three visible.**
 `components/theme-switcher.tsx`, used by the app shell (`surface="band"`) and the sign-in
-screen (`surface="paper"`). It replaced a single icon that **cycled** the three states, which
+account panel (`surface="paper"`). It replaced a single icon that **cycled** the three states, which
 hid both the current state and the available ones — it drew the same moon for "dark" and for
 "system, which is currently dark", and reaching a named state could take two presses. Do not
 regress it into a dropdown or a menu: both re-hide the options behind an interaction, which
 is the fault being fixed.
+
+🟡 **Amended: on the desktop band the switcher now lives inside the account panel**
+(`app/(app)/_components/account-menu.tsx`), which is a disclosure — so the sentence above is
+no longer literally true of the app shell, and this records the trade rather than leaving the
+file contradicting the code. What was given up is real: **the band no longer shows the
+current appearance at a glance.** What was kept is the part the rule existed to protect —
+the control is still the three-segment radio group with every option visible and the current
+one indicated, never a cycling icon, and it is still `components/theme-switcher.tsx` with no
+second implementation. The panel opens on **hover**, so reaching it costs a pointer movement
+rather than a click. The sign-in screen is unchanged and still carries the bare switcher on
+paper, as does the mobile navigation panel, so the control is on the surface in two of its
+three homes. If TWD ever wants the appearance back on the band, the whole change is moving
+one element out of the panel.
 
 🔴 **The selected state is drawn by CSS, not by React**, and this is what makes the control
 correct rather than merely convenient. Both the indicator's position and the selected
@@ -1119,14 +1427,23 @@ than queueing on rapid clicks; `prefers-reduced-motion` drops it to a jump via t
 global block in `globals.css`. The theme change itself is deliberately **not** animated —
 cross-fading every surface at once looks sluggish and flickers on tables and the S-curve.
 
-*Placement.* Desktop: in the header band beside sign-out — it changes how this browser
+*Placement.* Desktop: **inside the account panel** (was: in the header band beside sign-out) — it changes how this browser
 renders the record, not which record is read, so it belongs with the account controls, not
 the navigation. 🔴 **Below `md` it is NOT on the closed band**: three 44px targets are 136px
 wide, and at 375px the band already carries the seal, the institution's name and the nav
 toggle, which owns the review count and must never be crowded. It goes in the mobile
-navigation panel instead, at full touch size. It is also on `/login`, on the paper column —
-appearance should be settable before signing in, and the navy panel is identity and takes no
-controls.
+navigation panel instead, at full touch size.
+
+🔴 **It is NOT on `/login` any more** (removed 2026-09-09; this paragraph used to require
+it there, on the grounds that appearance should be settable before signing in). The sign-in
+screen has one job, and a control that changes nothing about signing in was the first thing
+the eye met — above the heading, on the one screen where the heading has to win. It is also
+not what a government sign-in page carries. Nobody is stranded: the stored default is
+`system`, so an unsigned-in browser follows the operating system, and the pre-paint
+bootstrap applies a stored choice on `/login` exactly as it does inside, so someone who
+chose dark in the app still gets dark on the sign-in screen. Both themes clear AA, so the
+case that paragraph served was comfort, not legibility. The `paper` variant is still live —
+it is what the account panel uses — so its measured figures below all still apply.
 
 🔴 **The active segment is ONE colour on every surface and in both themes**, declared once
 on `.theme-switch` as `--switch-active` / `--switch-active-foreground` (`--brand-600` with a
@@ -1337,10 +1654,21 @@ then a hairline with the ownership and attributability statement. It should read
 foot of a printed statement — someone printing a screen for a board folder needs the
 institution on the page.
 
-**Loading — one treatment, every route, every role.** All ten `loading.tsx` files render
+**Loading — one treatment, every route, every role.** Every `loading.tsx` renders
 `components/branded-loader.tsx`: the eight route skeletons were replaced, plus
-`app/(app)/loading.tsx` for the forms and `app/loading.tsx` for the pre-shell hop through
-`/` and `/login`. 🔴 This was a deliberate trade and the losing side should be stated: a
+`app/(app)/loading.tsx` for the forms.
+
+🔴 **There is deliberately NO `app/loading.tsx`** (deleted 2026-09-09; it used to cover the
+pre-shell hop through `/` and `/login`). `loading.tsx` wraps its segment's CHILDREN in a
+Suspense boundary, so a root one caught the `(app)` layout suspending on `getCurrentUser()`
+and the review count — which meant signing in showed a full-screen loader with no header,
+then swapped to the dashboard's loader with the header, then to the dashboard: two loading
+screens and a jarring re-layout for one action, on top of the sign-in button's own held
+pending state. The button holds that state through the navigation on purpose, so the
+remaining dashboard loader is the second indicator, not the first. Nothing links to `/` —
+it is a server redirect that resolves before any HTML is sent — so the boundary was doing
+almost no other work. **Do not add one back without re-checking what it catches**: the cost
+is not on `/`, it is on every entry into the authenticated shell. 🔴 This was a deliberate trade and the losing side should be stated: a
 skeleton conveys the shape of what is coming and holds the layout still, which a centred
 indicator cannot. It was made for consistency — a user never has to work out whether a
 half-drawn screen is loading or broken — and the skeletons are recoverable from git if that
@@ -1349,11 +1677,28 @@ that every route matches. Labels are route-specific ("Loading the review queue�
 visual is identical. `loading.tsx` is a route boundary resolved before any query runs and
 before `getCurrentUser()`, so ADMIN, GM, SLW_SUBMITTER and TWD_VIEWER all get the same
 thing on the same routes — there is no per-role loading state and none should be added. The District's seal sits centred and **static**; a single ring
-sweeps around it at 1.1s linear, `transform` only. This is the one looping animation in the
-product and it earns it: an indicator that does not move cannot be told apart from a frozen
+sweeps around it at 1.1s linear, `transform` only. This is one of the product's two looping
+animations — the other is the sign-in button's three dots, which earns its loop on the
+same grounds and shares this 1.1s cadence so there is one loading tempo, not two — and it
+earns it: an indicator that does not move cannot be told apart from a frozen
 page. The seal never rotates — it carries the District's name, and a spinning government
-seal is undignified as well as unreadable. The ring has a visible static gap so it still
-reads as a progress ring once `prefers-reduced-motion` neutralises the sweep.
+seal is undignified as well as unreadable.
+
+🔴 **The ring is a TAPERED ARC on no track** (2026-09-09; it was a flat quarter-turn on a
+full grey ring). Three quarters of a turn, `r=45` with a 7-wide stroke in a 100 viewBox,
+`stroke-linecap="round"`, fading from solid at the head to nothing at the tail via a
+`linearGradient` on the stroke. A stroke that fades states a direction of travel that a
+uniform arc has to rely on motion alone to convey — which matters most when the motion is
+gone, and it is what replaces the old visible gap as the thing that still reads as a
+progress ring under `prefers-reduced-motion`. The gradient is on the STROKE and not a
+`conic-gradient` with a mask for two reasons: only the stroke keeps the round cap on the
+head, and only the stroke inherits `currentColor`, so the arc still resolves through
+`--primary` with no second colour decision per theme. Its axis is diagonal, not vertical —
+a vertical axis gives both sides the same opacity at the same height and reads as a ring
+pulsing rather than a head pulling a tail. The gradient id is a module constant, not
+`useId`: `loading.tsx` is a server component where hooks are unavailable, only one loader
+is ever on screen, and two would share an identical definition anyway. Verified in both
+themes.
 
 ### Register / edit project
 

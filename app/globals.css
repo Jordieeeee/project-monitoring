@@ -481,6 +481,17 @@
   position: relative;
   display: flex;
   align-items: center;
+
+  /* 🔴 THE TRACK IS SHRINK-TO-FIT, AND THAT IS LOAD-BEARING, NOT COSMETIC.
+     The thumb is `(100% - 4px) / 3` of the TRACK while the segments are a
+     fixed 44px each, so the two only agree while the track is exactly three
+     segments wide. Dropped into a block-level parent — which is what the
+     account panel is — a plain `display: flex` stretches to the parent's
+     width, the segments stay left-packed, and the thumb grows to a third of
+     something wider and slides over the neighbouring glyph. Pinning the width
+     here rather than at each call site means no future caller can reintroduce
+     it. */
+  width: fit-content;
   padding: 2px;
   border-radius: calc(var(--radius) * 1.4);
   border: 1px solid var(--seg-edge);
@@ -584,6 +595,30 @@
   .theme-switch__option[data-theme-option="dark"]
   svg {
   stroke-width: 2.5;
+}
+
+/* ── The three-dot pending indicator ─────────────────────────────────────
+   Rendered by `app/login/_components/loading-dots.tsx`. The keyframe lives
+   here for the same reason the switcher's colours do: it is CSS, and this
+   file is where this project's CSS lives.
+
+   `transform` and `opacity` only, so it composites on its own layer and the
+   global `prefers-reduced-motion` block can neutralise it without leaving a
+   half-drawn control. 1.1s is not an arbitrary number — it is the cadence of
+   BrandedLoader's ring, so the product waits at one tempo rather than two.
+   The dots never reach zero opacity: a dot that disappears reads as a
+   rendering fault, while one that dims reads as a beat in a sequence. */
+@keyframes loading-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @layer base {

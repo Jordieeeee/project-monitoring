@@ -58,8 +58,25 @@ export default function RootLayout({
 			<head>
 				{/*
 				  Applies the stored theme before first paint. Without this the page
-				  renders light and then snaps to dark — a flash that reads as a
-				  defect in a system whose whole claim is that it is precise.
+				  renders light and then snaps to dark — a flash that reads as a defect
+				  in a system whose whole claim is that it is precise.
+
+				  🔴 A RAW INLINE `<script>`, AND `next/script` IS NOT AN ALTERNATIVE
+				  HERE — verified against the served HTML, not assumed. `<Script
+				  strategy="beforeInteractive">` does not emit this code inline; it
+				  emits `(self.__next_s=self.__next_s||[]).push([...])`, a queue that
+				  the Next runtime drains only once the framework bundle has loaded. The
+				  theme would then be applied AFTER first paint, which is the flash this
+				  exists to prevent. The strategy is built for third-party `src` scripts,
+				  where "before interactive" means before hydration, not before paint.
+
+				  🟡 React 19 logs "Encountered a script tag while rendering React
+				  component" if its CLIENT renderer ever creates this element — during
+				  hydration recovery, for instance. The warning is accurate about the
+				  mechanism and inert in its consequence here: by the time any client
+				  render happens the server-parsed copy has already run and set the
+				  class, and every later change goes through `writeThemeChoice`. Do not
+				  "fix" it by moving to `next/script`.
 				*/}
 				<script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
 			</head>

@@ -42,10 +42,28 @@ function DialogOverlay({
   )
 }
 
+/**
+ * 🔴 `showCloseButton` DEFAULTS TO FALSE HERE, WHICH IS A DEVIATION FROM THE
+ * SHADCN DEFAULT AND IS DELIBERATE (TWD's call, 2026-09-09).
+ *
+ * Every dialog in this product ends in a footer that already carries a
+ * labelled way out — "Stay signed in", "Cancel", "Keep project", "Close" —
+ * because these are confirmations for government records and the safe option
+ * has to be a word, not a glyph. A header X alongside that is a second control
+ * doing the same job on the same screen: redundant, a smaller target (32px
+ * against 36px), and it takes the top-right corner away from the title.
+ *
+ * Dismissal is not reduced. Escape and an outside press both still close, and
+ * Base UI's requirement that a `Dialog.Close` live inside the popup — so a
+ * touch screen reader can escape it — is met by the footer button in every
+ * case. Pass `showCloseButton` explicitly if a dialog ever ships WITHOUT a
+ * labelled control in its footer; that is the case this default would get
+ * wrong, and there is no such dialog today.
+ */
 function DialogContent({
   className,
   children,
-  showCloseButton = true,
+  showCloseButton = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean

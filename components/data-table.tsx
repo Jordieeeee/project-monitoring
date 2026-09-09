@@ -125,7 +125,13 @@ export function RecordCard({
 	return (
 		<li
 			className={cn(
-				"rounded-xl border bg-card p-4",
+				/*
+				  `relative` so a card whose title link carries `after:absolute
+				  after:inset-0` becomes clickable across its whole face. Harmless
+				  for cards that do not — it establishes a containing block and
+				  paints nothing.
+				*/
+				"relative rounded-xl border bg-card p-4",
 				fill,
 				accent,
 				className,

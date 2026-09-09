@@ -8,6 +8,7 @@ import { ROLE_LABELS } from "@/lib/constants";
 import { getReviewQueueCount } from "@/lib/server/review/queries";
 import { canReadUserList } from "@/lib/user-provisioning/policy";
 
+import { AccountMenu } from "./_components/account-menu";
 import { AppFooter } from "./_components/app-footer";
 import { MainNav, type NavLink } from "./_components/main-nav";
 import { MobileNav } from "./_components/mobile-nav";
@@ -95,7 +96,27 @@ export default async function AppLayout({
 			  target for every screen beneath it.
 			*/}
 			<header className="header-band sticky top-0 z-40 border-b relative">
-				<div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 px-safe sm:gap-6 sm:px-6 lg:px-8">
+				{/*
+				  🔴 THREE TRACKS FROM `lg`, NOT A FLEX ROW, AND THE REASON IS THE
+				  MIDDLE ONE. Flexed, the navigation starts wherever the institution's
+				  name happens to end, so it sits in a different place for an SLW
+				  submitter (3 links) than for an administrator (5), and moves again
+				  as the review count appears and disappears. `1fr auto 1fr` gives the
+				  nav the centre of the BAND: the side tracks are equal by definition,
+				  so the centre is centred whatever it holds and whoever is signed in.
+				  Measured at 1024 and above: every role lands `offBy: 0` with the
+				  full institution name uncut.
+
+				  🔴 AND IT STARTS AT `lg`, NOT `md`, WHICH IS THE WHOLE OF THE TRADE.
+				  Symmetric side tracks cost width. At 768 an administrator's five
+				  links are 455px wide, which leaves each side track 108px against the
+				  191px the seal and the District's name need — measured, an 83px
+				  overflow that runs the name into the navigation. The flex row at
+				  that width does not collide. §10 is unambiguous that the institution
+				  carries this band, so where centring and the District's name cannot
+				  both be had, the name wins and `md` keeps the row it has always had.
+				*/}
+				<div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 px-safe sm:gap-6 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-8">
 					<div className="flex min-w-0 items-center gap-3">
 						<TwdSeal size={34} priority />
 						{/*
@@ -114,30 +135,33 @@ export default async function AppLayout({
 						</div>
 					</div>
 
-					<div className="hidden md:contents">
+					{/* Centre track. Empty below `md`, where the nav is in the panel. */}
+					<div className="hidden md:flex md:justify-center">
 						<MainNav links={navLinksFor(user.role, reviewCount)} />
-						<div className="ml-auto flex items-center gap-2">
-							<div className="hidden text-right lg:block">
-								<div className="text-sm leading-tight font-medium">
-									{user.name}
-								</div>
-								<div className="text-xs leading-tight text-muted-foreground">
-									{ROLE_LABELS[user.role]} · {user.org.name}
-								</div>
-							</div>
-							{/*
-							  The appearance control sits with the account controls, not
-							  with the navigation: it changes how this browser renders the
-							  record, not which record is being read.
-							*/}
-							<div className="ml-2 flex items-center gap-2 border-l pl-3">
-								<ThemeSwitcher surface="band" />
-								<SignOutButton userName={user.name} />
-							</div>
-						</div>
 					</div>
 
-					<div className="ml-auto md:hidden">
+					{/*
+					  Right track, one cell at every width: the account mark at `md`
+					  and above, the navigation disclosure below it. Neither is
+					  `relative`, so the mobile panel still anchors to the band.
+
+					  EVERYTHING ABOUT THE OPERATOR IS BEHIND ONE MARK. The name, role,
+					  organisation, the appearance control and sign-out used to sit on
+					  the band in a row, and the identity half of it only from `lg` up —
+					  so at `md` the person could not see who they were signed in as at
+					  all. See `account-menu.tsx` for what moving the appearance
+					  switcher in there costs.
+					*/}
+					<div className="ml-auto flex items-center lg:ml-0 lg:justify-self-end">
+						<div className="hidden md:block">
+							<AccountMenu
+								name={user.name}
+								roleLabel={ROLE_LABELS[user.role]}
+								orgName={user.org.name}
+							/>
+						</div>
+
+						<div className="md:hidden">
 						<MobileNav
 							links={navLinksFor(user.role, reviewCount)}
 							userName={user.name}
@@ -155,6 +179,7 @@ export default async function AppLayout({
 							<ThemeSwitcher surface="band" />
 							<SignOutButton userName={user.name} />
 						</MobileNav>
+						</div>
 					</div>
 				</div>
 			</header>

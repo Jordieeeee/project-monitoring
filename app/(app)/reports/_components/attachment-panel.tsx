@@ -318,9 +318,18 @@ function RemoveButton({ id, filename }: { id: string; filename: string }) {
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
+			{/*
+			  🔴 `type="button"` IS LOAD-BEARING, not decoration. This panel now
+			  renders INSIDE the report's `<form>` (so that it sits above the action
+			  bar), and a button inside a form defaults to `type="submit"` — without
+			  this, pressing "Remove" would submit the progress report. Every other
+			  button in this file already carries it; this one was relying on the
+			  primitive's default while it lived outside any form.
+			*/}
 			<DialogTrigger
 				render={
 					<Button
+						type="button"
 						variant="ghost"
 						size="sm"
 						aria-label={`Remove ${filename}`}

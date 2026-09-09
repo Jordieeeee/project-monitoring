@@ -124,7 +124,7 @@ export function PortfolioCards({ rows }: { rows: PortfolioRow[] }) {
 					title={
 						<Link
 							href={`/dashboard/${row.id}`}
-							className="rounded-sm underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+							className="rounded-sm underline-offset-4 after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 						>
 							{row.name}
 						</Link>
@@ -214,10 +214,18 @@ export function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
 			{rows.map((row) => {
 				const note = TIER_NOTE[row.tier];
 				return (
+					/*
+					  THE WHOLE ROW OPENS THE PROJECT'S MONITORING, the same way the
+					  registry's rows open the project. Two tables of projects where
+					  one is row-clickable and the other is not is worse than either
+					  choice made consistently. `relative` plus `after:absolute
+					  after:inset-0` on the name's link — one link stretched over the
+					  row, so middle-click and "open in new tab" still work.
+					*/
 					<tr
 						key={row.id}
 						className={cn(
-							"border-b last:border-b-0",
+							"relative border-b last:border-b-0",
 							TIER_FILL[row.tier],
 							TIER_RULE[row.tier],
 						)}
@@ -225,7 +233,7 @@ export function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
 						<RowTh>
 							<Link
 								href={`/dashboard/${row.id}`}
-								className="rounded-sm font-medium text-balance underline-offset-4 transition-colors duration-(--duration-fast) hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+								className="rounded-sm font-medium text-balance underline-offset-4 transition-colors duration-(--duration-fast) after:absolute after:inset-0 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 							>
 								{row.name}
 							</Link>

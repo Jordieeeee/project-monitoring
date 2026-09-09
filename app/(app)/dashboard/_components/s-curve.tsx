@@ -422,26 +422,68 @@ export function SCurve({
 				  legend round-trip: the reader's eye lands on the line and the line
 				  says what it is.
 				*/}
-				{lastPlannedIndex >= 0 &&
-					points[lastPlannedIndex].plannedScaled !== null && (
-						<text
-							x={xFor(lastPlannedIndex, count) + 8}
-							y={yFor(points[lastPlannedIndex].plannedScaled) + 4}
-							className="fill-chart-planned text-[11px] font-medium"
-						>
-							Planned
-						</text>
-					)}
-				{lastActualIndex >= 0 &&
-					points[lastActualIndex].actualScaled !== null && (
-						<text
-							x={xFor(lastActualIndex, count) + 8}
-							y={yFor(points[lastActualIndex].actualScaled) + 4}
-							className="fill-chart-actual text-[11px] font-semibold"
-						>
-							Actual
-						</text>
-					)}
+				{/*
+				  🔴 THEY ARE PUSHED APART WHEN THEY COINCIDE. A project that is
+				  exactly on plan ends both curves on the same point, and both labels
+				  were then drawn at the same x and y — "Planned" and "Actual"
+				  overprinted into unreadable mush, which is precisely the case a
+				  reader most wants to read. Measured in the browser: both at
+				  x:813 y:572. When the two anchors are within a line's height of each
+				  other, "Actual" keeps the point's own baseline and "Planned" drops
+				  below it. Only Planned moves: raising Actual instead pushed it into
+				  the "Target completion" caption that sits along the top of the plot,
+				  which is how the first attempt at this traded one collision for
+				  another.
+				*/}
+				{(() => {
+					const plannedShown =
+						lastPlannedIndex >= 0 &&
+						points[lastPlannedIndex].plannedScaled !== null;
+					const actualShown =
+						lastActualIndex >= 0 &&
+						points[lastActualIndex].actualScaled !== null;
+					if (!plannedShown && !actualShown) return null;
+
+					const plannedX = plannedShown
+						? xFor(lastPlannedIndex, count)
+						: null;
+					const plannedY = plannedShown
+						? yFor(points[lastPlannedIndex].plannedScaled as number)
+						: null;
+					const actualX = actualShown ? xFor(lastActualIndex, count) : null;
+					const actualY = actualShown
+						? yFor(points[lastActualIndex].actualScaled as number)
+						: null;
+
+					const collide =
+						plannedShown &&
+						actualShown &&
+						Math.abs((plannedX as number) - (actualX as number)) < 24 &&
+						Math.abs((plannedY as number) - (actualY as number)) < 12;
+
+					return (
+						<>
+							{plannedShown && (
+								<text
+									x={(plannedX as number) + 8}
+									y={(plannedY as number) + (collide ? 17 : 4)}
+									className="fill-chart-planned text-[11px] font-medium"
+								>
+									Planned
+								</text>
+							)}
+							{actualShown && (
+								<text
+									x={(actualX as number) + 8}
+									y={(actualY as number) + 4}
+									className="fill-chart-actual text-[11px] font-semibold"
+								>
+									Actual
+								</text>
+							)}
+						</>
+					);
+				})()}
 
 				{/* Axis frame. */}
 				<line

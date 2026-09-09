@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 
+import { LoadingDots } from "@/components/loading-dots";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -11,7 +12,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogTrigger,
 } from "@/components/ui/dialog";
 import { signOut } from "@/lib/server/auth/actions";
 
@@ -51,22 +51,52 @@ function ConfirmButtons({ onCancel }: { onCancel: () => void }) {
 			>
 				Stay signed in
 			</Button>
-			<Button type="submit" disabled={pending}>
-				{pending ? "Signing out…" : "Sign out"}
+			<Button type="submit" disabled={pending} aria-busy={pending || undefined}>
+				{pending ? (
+					<>
+						{/*
+						  Same treatment as the sign-in button, for the same reason: the
+						  action revokes the session globally and then redirects, so the
+						  wait is a round trip this button cannot shorten. The dots carry
+						  it; `sr-only` keeps "Signing out…" as the accessible name, and
+						  `motion-reduce:not-sr-only` puts the words back on screen for
+						  anyone who would otherwise see three frozen dots.
+						*/}
+						<LoadingDots className="motion-reduce:hidden" />
+						<span className="sr-only motion-reduce:not-sr-only">
+							Signing out{"\u2026"}
+						</span>
+					</>
+				) : (
+					"Sign out"
+				)}
 			</Button>
 		</DialogFooter>
 	);
 }
 
-export function SignOutButton({ userName }: { userName?: string }) {
-	const [open, setOpen] = useState(false);
-
+/**
+ * The confirmation on its own, with its open state supplied by the caller.
+ *
+ * WHY IT IS SEPARABLE FROM ITS TRIGGER. The account menu opens this from
+ * inside a popover, and a dialog rendered *within* that popover would be
+ * destroyed the moment it opened: focus moving into the dialog closes the
+ * popover, and closing the popover unmounts its children. So the menu renders
+ * this as a SIBLING of the popover and only flips the flag. `SignOutButton`
+ * below keeps the plain trigger-plus-dialog shape for the mobile panel, which
+ * has no such problem.
+ */
+export function SignOutDialog({
+	open,
+	onOpenChange,
+	userName,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	userName?: string;
+}) {
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger render={<Button variant="outline" size="sm" />}>
-				Sign out
-			</DialogTrigger>
-
+		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Sign out?</DialogTitle>
@@ -90,9 +120,26 @@ export function SignOutButton({ userName }: { userName?: string }) {
 
 				{/* Both buttons inside the form, so `useFormStatus` governs both. */}
 				<form action={signOut}>
-					<ConfirmButtons onCancel={() => setOpen(false)} />
+					<ConfirmButtons onCancel={() => onOpenChange(false)} />
 				</form>
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+export function SignOutButton({ userName }: { userName?: string }) {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<>
+			<Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+				Sign out
+			</Button>
+			<SignOutDialog
+				open={open}
+				onOpenChange={setOpen}
+				userName={userName}
+			/>
+		</>
 	);
 }

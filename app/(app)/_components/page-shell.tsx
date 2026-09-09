@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { LinkButton } from "@/components/link-button";
 import { cn } from "@/lib/utils";
 
 const WIDTHS = {
@@ -56,13 +57,24 @@ export function PageHeader({
 	return (
 		<div className="space-y-2.5">
 			{back && (
-				<Link
+				/*
+				  A BUTTON, NOT A TEXT LINK (2026-09-09). It was muted grey text with
+				  an arrow glyph, which reads as a caption until you happen to hover
+				  it — on screens whose whole content is a record, the one way back
+				  should not be the least button-like thing on the page. `outline` and
+				  `sm` give it a border and a 32px target without competing with the
+				  page's primary action, and `LinkButton` keeps it a real anchor, so
+				  middle-click still opens the registry in a new tab.
+				*/
+				<LinkButton
 					href={back.href}
-					className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-sm text-muted-foreground underline-offset-4 transition-colors duration-(--duration-fast) hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+					variant="outline"
+					size="sm"
+					className="-ml-0.5 w-fit"
 				>
-					<span aria-hidden="true">←</span>
+					<ArrowLeft aria-hidden="true" />
 					{back.label}
-				</Link>
+				</LinkButton>
 			)}
 			<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
 				<div className="space-y-1.5">

@@ -90,13 +90,20 @@ export default async function EditReportPage({
 				isResubmission={isResubmission}
 				isUnfilled={report.isUnfilled}
 				cancelHref={`/reports/${report.id}`}
-			/>
-
-			<AttachmentPanel
-				reportId={report.id}
-				attachments={evidence.attachments}
-				canManage={evidence.canManage}
-				lockReason={evidence.lockReason}
+				/*
+				  Passed IN rather than rendered after, so the files panel lands above
+				  the action bar instead of below it. See the note at the slot in
+				  `report-form.tsx` for why that ordering, and why nesting it inside
+				  the form is safe.
+				*/
+				evidence={
+					<AttachmentPanel
+						reportId={report.id}
+						attachments={evidence.attachments}
+						canManage={evidence.canManage}
+						lockReason={evidence.lockReason}
+					/>
+				}
 			/>
 		</PageShell>
 	);

@@ -3,13 +3,18 @@
 import { Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 
 import { TwdSeal } from "@/components/brand";
 import { Field } from "@/components/field";
+import { LoadingDots } from "@/components/loading-dots";
 import { FormAlert } from "@/components/form-alert";
 import { PasswordInput } from "@/components/password-input";
-import { ThemeSwitcher } from "@/components/theme-switcher";
+import {
+	clearRememberedEmail,
+	readRememberedEmail,
+	writeRememberedEmail,
+} from "@/lib/remembered-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RESET_COPY } from "@/lib/password-reset";
@@ -17,6 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 import { GeometricPattern } from "./_components/geometric-pattern";
+import { QuickLinks } from "./_components/quick-links";
 import { SessionNotice } from "./_components/session-notice";
 
 /**
@@ -104,9 +110,35 @@ EmailInput.displayName = "EmailInput";
 export default function LoginPage() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
+	const [remember, setRemember] = useState(false);
 	const [error, setError] = useState("");
 	const [loading, setLoading] = useState(false);
 	const router = useRouter();
+
+	/*
+	  Restore the remembered address AFTER mount, never during render: the
+	  server cannot know what this browser stored, and reading storage in the
+	  render pass would make the markup disagree with itself at hydration. The
+	  field is briefly empty, which is honest — it is empty until we know.
+	*/
+	useEffect(() => {
+		const stored = readRememberedEmail();
+		if (stored !== "") {
+			setEmail(stored);
+			setRemember(true);
+		}
+	}, []);
+
+	/*
+	  Unticking erases immediately rather than at the next sign-in. Someone who
+	  unticks the box on a shared District workstation is asking for the address
+	  to be gone NOW, and making them sign in successfully first to get that
+	  would be the wrong reading of the request.
+	*/
+	function handleRememberChange(next: boolean) {
+		setRemember(next);
+		if (!next) clearRememberedEmail();
+	}
 
 	async function handleLogin(event: { preventDefault: () => void }) {
 		event.preventDefault();
@@ -144,6 +176,13 @@ export default function LoginPage() {
 			  There is no state to restore afterwards — a successful sign-in
 			  unmounts this component.
 			*/
+			/*
+			  Written here and not on submit: an address that failed to sign in is
+			  not one worth offering back tomorrow. Only ever the address — the
+			  password is never stored, by this or anything else.
+			*/
+			if (remember) writeRememberedEmail(email);
+
 			router.push("/dashboard");
 			router.refresh();
 		} catch (cause) {
@@ -215,18 +254,7 @@ export default function LoginPage() {
 
 				<div className="relative z-10 hidden md:block">
 					<div className="mb-10">
-						<h3 className="mb-3 text-sm font-bold text-white">Quick Links</h3>
-						<ul className="flex flex-col gap-2 text-sm text-[#8BA3BB]">
-							<li>
-								<Link href="#" className="hover:text-white transition-colors">User Guide</Link>
-							</li>
-							<li>
-								<Link href="#" className="hover:text-white transition-colors">FAQ</Link>
-							</li>
-							<li>
-								<Link href="#" className="hover:text-white transition-colors">Contact Admin</Link>
-							</li>
-						</ul>
+						<QuickLinks />
 					</div>
 					<span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-[#8BA3BB]">
 						Official system of record · Tanauan Water District, Batangas
@@ -245,15 +273,23 @@ export default function LoginPage() {
 					{/* Floating card */}
 					<div className="rounded-2xl bg-white p-6 shadow-xl sm:p-8 dark:bg-card">
 						{/*
-						  APPEARANCE IS SETTABLE BEFORE SIGNING IN. Someone reading this
-						  screen outdoors on a site, or at night, should not have to
-						  authenticate first to make it legible — and a preference set here
-						  is the same stored preference the signed-in shell reads, so it
-						  carries straight through.
+						  🔴 NO APPEARANCE CONTROL ON THIS CARD, AND THAT IS DELIBERATE
+						  (reversed 2026-09-09; this used to carry one).
+
+						  This screen has one job. A control that changes nothing about
+						  signing in was the first thing the eye landed on, above the
+						  heading, on the one screen where the heading has to win — and it
+						  is not the kind of control a government sign-in page carries.
+						  Appearance now lives where the rest of "you" lives, in the
+						  account panel behind the header mark.
+
+						  Nobody is stranded by this. The stored default is `system`, so an
+						  unsigned-in browser follows the operating system, and the
+						  pre-paint bootstrap applies a stored choice here exactly as it
+						  does inside — someone who chose dark in the app still gets dark
+						  on this screen. Both themes clear AA in §10, so the case this
+						  used to serve is comfort, not legibility.
 						*/}
-						<div className="mb-6 flex justify-end">
-							<ThemeSwitcher surface="paper" />
-						</div>
 
 						{/*
 						  Why an existing session ended, when the proxy ended one. In its
@@ -312,13 +348,31 @@ export default function LoginPage() {
 							</Field>
 
 							<div className="flex items-center justify-between">
-								<label className="flex items-center gap-2 text-sm text-foreground">
-									<input 
-										type="checkbox" 
-										className="size-4 rounded border-input text-primary focus:ring-primary"
+								{/*
+								  A real controlled checkbox with a real label. It was
+								  previously neither: no state, no handler, no `id` — a
+								  control that looked like a setting and did nothing.
+								  `htmlFor`/`id` rather than wrapping, so the hit area is the
+								  box and its words and nothing else on the row.
+								*/}
+								<div className="flex items-center gap-2">
+									<input
+										id="remember"
+										name="remember"
+										type="checkbox"
+										checked={remember}
+										onChange={(event) =>
+											handleRememberChange(event.target.checked)
+										}
+										className="size-4 rounded border-input text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 									/>
-									Remember me
-								</label>
+									<label
+										htmlFor="remember"
+										className="text-sm text-foreground select-none"
+									>
+										Remember me
+									</label>
+								</div>
 								<Link
 									href="/forgot-password"
 									className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -339,7 +393,24 @@ export default function LoginPage() {
 								aria-busy={loading}
 								className="h-12 w-full"
 							>
-								{loading ? "Signing in\u2026" : "Sign in"}
+								{loading ? (
+									<>
+										{/*
+										  The dots carry the wait; the words carry the meaning.
+										  `sr-only` keeps "Signing in…" as the button's
+										  accessible name at all times, and `not-sr-only` brings
+										  it back on screen for anyone who has asked for reduced
+										  motion, who would otherwise be looking at three
+										  frozen dots.
+										*/}
+										<LoadingDots className="motion-reduce:hidden" />
+										<span className="sr-only motion-reduce:not-sr-only">
+											Signing in{"\u2026"}
+										</span>
+									</>
+								) : (
+									"Sign in"
+								)}
 							</Button>
 						</form>
 
