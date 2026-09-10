@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { StatusPill } from "@/components/status-pill";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatPercentage, formatPeso } from "@/lib/money";
+import {
+	canArchiveProject,
+	canRestoreProject,
+} from "@/lib/project-lifecycle";
 import { formatDate, formatPeriod } from "@/lib/periods";
 import { getProject, getProjectHistory } from "@/lib/server/projects/queries";
 
@@ -12,6 +16,7 @@ import { ArchiveProjectDialog } from "../_components/archive-project-dialog";
 import { BaselineChart } from "../_components/baseline-chart";
 import { ProjectHistory } from "../_components/project-history";
 import { ProjectStatusBadge } from "../_components/project-status-badge";
+import { RestoreProjectDialog } from "../_components/restore-project-dialog";
 
 export const metadata = { title: "Project" };
 
@@ -50,6 +55,16 @@ export default async function ProjectDetailPage({
 
 	const isAdmin = project.user.role === "ADMIN";
 	const canEdit = isAdmin && project.canEditDetails;
+	/*
+	  Archiving and restoring are NOT the same right as editing. Editing a
+	  baseline changes what a report is measured against; archiving only decides
+	  whether the project is in front of anyone today, and it is reversible.
+	  Both predicates come from `lib/project-lifecycle.ts` — there is no literal
+	  role comparison for them here or anywhere else.
+	*/
+	const lifecycle = { role: project.user.role, status: project.status };
+	const showArchive = canArchiveProject(lifecycle);
+	const showRestore = canRestoreProject(lifecycle);
 	const reportCount = project._count.reports;
 
 	return (
@@ -64,25 +79,28 @@ export default async function ProjectDetailPage({
 						<LinkButton href={`/dashboard/${project.id}`} variant="outline">
 							Monitoring
 						</LinkButton>
-						{isAdmin ? (
-							<>
-								{canEdit && (
-									<LinkButton
-										href={`/projects/${project.id}/edit`}
-										variant="outline"
-									>
-										Edit
-									</LinkButton>
-								)}
-								{project.status !== "ARCHIVED" && (
-									<ArchiveProjectDialog
-										projectId={project.id}
-										projectName={project.name}
-										hasReports={project.hasReports}
-									/>
-								)}
-							</>
-						) : null}
+						{canEdit && (
+							<LinkButton
+								href={`/projects/${project.id}/edit`}
+								variant="outline"
+							>
+								Edit
+							</LinkButton>
+						)}
+						{showArchive && (
+							<ArchiveProjectDialog
+								projectId={project.id}
+								projectName={project.name}
+								hasReports={project.hasReports}
+								variant="destructive"
+							/>
+						)}
+						{showRestore && (
+							<RestoreProjectDialog
+								projectId={project.id}
+								projectName={project.name}
+							/>
+						)}
 					</>
 				}
 			/>

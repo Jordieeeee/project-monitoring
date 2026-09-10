@@ -2,7 +2,7 @@
 
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma, ProjectStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRole } from "@/lib/authz";
 import { parsePesoInput } from "@/lib/money";
+import { PROJECT_LIFECYCLE_ROLES } from "@/lib/project-lifecycle";
 import { prisma } from "@/lib/prisma";
 import type { ActionState } from "@/lib/types/projects";
 
@@ -292,13 +293,17 @@ export async function updateProject(
 	redirect(`/projects/${projectId}`);
 }
 
+/**
+ * Archiving is reversible and deletes nothing — see `unarchiveProject` below.
+ * The right to do it is `PROJECT_LIFECYCLE_ROLES` and is decided nowhere else.
+ */
 export async function archiveProject(
 	projectId: string,
 	_prevState: ActionState,
 	_formData: FormData,
 ): Promise<ActionState> {
 	const user = await getCurrentUser();
-	assertRole(user, "ADMIN");
+	assertRole(user, ...PROJECT_LIFECYCLE_ROLES);
 
 	const ipAddress = await clientIp();
 
@@ -337,4 +342,98 @@ export async function archiveProject(
 	revalidatePath("/projects");
 	revalidatePath(`/projects/${projectId}`);
 	return { ok: true };
+}
+
+/**
+ * Put an archived project back into the active registry.
+ *
+ * Without this the Archived filter is a one-way door: a project archived by
+ * mistake could only be recovered by hand-editing production, which is exactly
+ * the class of repair the last-admin guard in module 7 exists to avoid.
+ *
+ * 🔴 IT RESTORES TO THE STATUS THE PROJECT ACTUALLY HELD, not to `ONGOING`.
+ * The `PROJECT_ARCHIVED` row already recorded `status.from`, so the trail is
+ * read rather than a second copy being kept. Today that is always `ONGOING`
+ * because nothing in the system sets `COMPLETED` (CLAUDE.md §4) — but the day
+ * a "mark as completed" path lands, a hardcoded `ONGOING` here would silently
+ * reopen a finished project, and nothing on screen would say so. Falls back to
+ * `ONGOING` when there is no trail to read.
+ */
+export async function unarchiveProject(
+	projectId: string,
+	_prevState: ActionState,
+	_formData: FormData,
+): Promise<ActionState> {
+	const user = await getCurrentUser();
+	assertRole(user, ...PROJECT_LIFECYCLE_ROLES);
+
+	const ipAddress = await clientIp();
+
+	try {
+		await prisma.$transaction(async (tx) => {
+			const existing = await tx.project.findUnique({
+				where: { id: projectId },
+				select: { status: true },
+			});
+			if (!existing) throw new RegistryError("That project no longer exists.");
+			if (existing.status !== "ARCHIVED") {
+				throw new RegistryError("This project is already active.");
+			}
+
+			const restoredTo = await statusBeforeArchiving(tx, projectId);
+
+			await tx.project.update({
+				where: { id: projectId },
+				data: { status: restoredTo },
+			});
+
+			await tx.activityLog.create({
+				data: {
+					userId: user.id,
+					orgId: user.orgId,
+					entityType: "Project",
+					entityId: projectId,
+					action: "PROJECT_RESTORED",
+					details: { status: { from: "ARCHIVED", to: restoredTo } },
+					ipAddress,
+				},
+			});
+		});
+	} catch (error) {
+		return toFailure(error);
+	}
+
+	revalidatePath("/projects");
+	revalidatePath(`/projects/${projectId}`);
+	return { ok: true };
+}
+
+/** The status recorded by the most recent `PROJECT_ARCHIVED` entry. */
+async function statusBeforeArchiving(
+	tx: Prisma.TransactionClient,
+	projectId: string,
+): Promise<ProjectStatus> {
+	const archived = await tx.activityLog.findFirst({
+		where: {
+			entityType: "Project",
+			entityId: projectId,
+			action: "PROJECT_ARCHIVED",
+		},
+		orderBy: { createdAt: "desc" },
+		select: { details: true },
+	});
+
+	const details = archived?.details;
+	const from =
+		typeof details === "object" &&
+		details !== null &&
+		"status" in details &&
+		typeof (details as { status?: unknown }).status === "object" &&
+		(details as { status: { from?: unknown } }).status !== null
+			? (details as { status: { from?: unknown } }).status.from
+			: undefined;
+
+	// Never trust the trail to widen the outcome: only the two active statuses
+	// are restorable, and anything else means the row predates this format.
+	return from === "COMPLETED" || from === "ONGOING" ? from : "ONGOING";
 }

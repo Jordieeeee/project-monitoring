@@ -30,9 +30,8 @@ vi.mock("next/headers", () => ({
 }));
 
 const { prisma } = await import("@/lib/prisma");
-const { createProject, archiveProject, updateProject } = await import(
-	"../actions"
-);
+const { createProject, archiveProject, unarchiveProject, updateProject } =
+	await import("../actions");
 const { getProject, listProjects, getProjectHistory } = await import(
 	"../queries"
 );
@@ -41,6 +40,7 @@ const { getProject, listProjects, getProjectHistory } = await import(
 const NAME_PREFIX = `__itest__${Date.now()}`;
 
 let admin: SessionUser;
+let gm: SessionUser;
 let slw: SessionUser;
 let projectId: string;
 
@@ -90,7 +90,9 @@ beforeAll(async () => {
 	await cleanUp();
 
 	const users = await prisma.user.findMany({
-		where: { email: { in: ["admin@twd.test", "submitter@slw.test"] } },
+		where: {
+			email: { in: ["admin@twd.test", "gm@twd.test", "submitter@slw.test"] },
+		},
 		select: { id: true, orgId: true, role: true, email: true },
 	});
 	const found = (email: string) => {
@@ -99,6 +101,7 @@ beforeAll(async () => {
 		return { id: user.id, orgId: user.orgId, role: user.role };
 	};
 	admin = found("admin@twd.test");
+	gm = found("gm@twd.test");
 	slw = found("submitter@slw.test");
 });
 
@@ -289,5 +292,59 @@ describe("archive and SLW visibility", () => {
 
 		const project = await getProject(projectId);
 		expect(project?.status).toBe("ARCHIVED");
+	});
+});
+
+describe("restore — the Archived filter is a door, not a one-way door", () => {
+	it("refuses an SLW submitter, who must never retire the record of its own work", async () => {
+		actAs(slw);
+		await expect(
+			unarchiveProject(projectId, { ok: false }, new FormData()),
+		).rejects.toThrow("Forbidden");
+
+		const project = await prisma.project.findUniqueOrThrow({
+			where: { id: projectId },
+			select: { status: true },
+		});
+		expect(project.status).toBe("ARCHIVED");
+	});
+
+	it("lets the GM restore it, back to the status it actually held", async () => {
+		actAs(gm);
+
+		const result = await unarchiveProject(projectId, { ok: false }, new FormData());
+		expect(result.ok).toBe(true);
+
+		const project = await prisma.project.findUniqueOrThrow({
+			where: { id: projectId },
+			select: { status: true },
+		});
+		// Read off the PROJECT_ARCHIVED trail, not hardcoded — the project was
+		// ONGOING when it was archived earlier in this file.
+		expect(project.status).toBe("ONGOING");
+
+		const logs = await prisma.activityLog.findMany({
+			where: {
+				entityType: "Project",
+				entityId: projectId,
+				action: "PROJECT_RESTORED",
+			},
+		});
+		expect(logs).toHaveLength(1);
+		expect(logs[0].userId).toBe(gm.id);
+		expect(logs[0].details).toMatchObject({
+			status: { from: "ARCHIVED", to: "ONGOING" },
+		});
+	});
+
+	it("is visible to SLW again, and cannot be restored twice", async () => {
+		actAs(slw);
+		const { projects } = await listProjects();
+		expect(projects.some((project) => project.id === projectId)).toBe(true);
+
+		actAs(gm);
+		const second = await unarchiveProject(projectId, { ok: false }, new FormData());
+		expect(second.ok).toBe(false);
+		expect(second.formError).toBe("This project is already active.");
 	});
 });

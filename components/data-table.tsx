@@ -172,7 +172,18 @@ export function RecordCard({
 				</p>
 			)}
 
-			{action && <div className="mt-4 [&>*]:w-full">{action}</div>}
+			{/*
+			  🔴 `relative z-10`, for the same reason the registry's desktop action
+			  cell carries it. When the card's title link stretches itself over the
+			  whole face with `after:absolute after:inset-0`, that pseudo-element
+			  paints above any non-positioned content in the card, so an
+			  unpositioned action here would sit under it and pressing the action
+			  would open the record instead. On a card with no stretched link this
+			  changes nothing at all.
+			*/}
+			{action && (
+				<div className="relative z-10 mt-4 [&>*]:w-full">{action}</div>
+			)}
 		</li>
 	);
 }

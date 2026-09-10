@@ -17,17 +17,30 @@ import { archiveProject } from "@/lib/server/projects/actions";
 import { EMPTY_ACTION_STATE } from "@/lib/types/projects";
 
 /**
- * Archiving is the only way a project leaves the active registry — nothing is
- * ever deleted — so the dialog states plainly what happens and what does not.
+ * Archiving takes a project out of day-to-day monitoring. Nothing is deleted
+ * and it can be put back — `RestoreProjectDialog` is the other half — so the
+ * dialog states plainly what happens and what does not.
+ *
+ * 🔴 `variant` defaults to `outline`, NOT `destructive`, because this now
+ * renders once per row on the registry as well as on the project's own page.
+ * A column of red buttons reads as a column of delete buttons, and archiving
+ * deletes nothing. The red belongs on the confirm button inside the dialog,
+ * where the decision is actually taken — the trigger only opens a question.
  */
 export function ArchiveProjectDialog({
 	projectId,
 	projectName,
 	hasReports,
+	label = "Archive project",
+	variant = "outline",
+	size = "default",
 }: {
 	projectId: string;
 	projectName: string;
 	hasReports: boolean;
+	label?: string;
+	variant?: "outline" | "destructive";
+	size?: "default" | "sm";
 }) {
 	const [requestedOpen, setRequestedOpen] = useState(false);
 	const [state, formAction, pending] = useActionState(
@@ -41,8 +54,8 @@ export function ArchiveProjectDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={setRequestedOpen}>
-			<DialogTrigger render={<Button variant="destructive" />}>
-				Archive project
+			<DialogTrigger render={<Button variant={variant} size={size} />}>
+				{label}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
@@ -71,7 +84,8 @@ export function ArchiveProjectDialog({
 								the record permanently.
 							</li>
 							<li>
-								TWD staff can still open it from the Archived filter at any time.
+								TWD staff can still open it from the Archived filter at any
+								time, and put it back with <strong>Restore</strong>.
 							</li>
 						</ul>
 					</div>

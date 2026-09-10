@@ -9,6 +9,11 @@ import {
 	Th,
 } from "@/components/data-table";
 import { formatPeso } from "@/lib/money";
+import {
+	canArchiveProject,
+	canChangeProjectLifecycle,
+	canRestoreProject,
+} from "@/lib/project-lifecycle";
 import { formatDate } from "@/lib/periods";
 import {
 	countProjectsByStatus,
@@ -18,8 +23,10 @@ import {
 
 import { LinkButton } from "@/components/link-button";
 import { PageHeader, PageShell } from "../_components/page-shell";
+import { ArchiveProjectDialog } from "./_components/archive-project-dialog";
 import { EmptyState } from "./_components/empty-state";
 import { ProjectStatusBadge } from "./_components/project-status-badge";
+import { RestoreProjectDialog } from "./_components/restore-project-dialog";
 import { StatusFilter } from "./_components/status-filter";
 
 export const metadata = { title: "Project registry" };
@@ -34,8 +41,45 @@ export default async function ProjectsPage({
 	const counts = await countProjectsByStatus();
 
 	const isAdmin = user.role === "ADMIN";
-	const isReadOnly = user.role !== "ADMIN";
+	/*
+	  ARCHIVING IS REACHABLE FROM THE ROW, not only from the project's own page.
+	  It was on the detail screen alone, so the Archived tab could sit at zero
+	  forever while its own control was two clicks away behind a project nobody
+	  had opened — the tab named a capability the screen never offered.
+	*/
+	const canRetire = canChangeProjectLifecycle(user.role);
+	// "Read-only" has to mean it. A GM can retire and restore projects, so the
+	// sentence now describes what this particular reader can actually do.
+	const isReadOnly = !isAdmin && !canRetire;
 	const registryIsEmpty = counts.ALL === 0;
+
+	/** The row control for one project, or nothing if this reader has none. */
+	function lifecycleAction(project: (typeof projects)[number], compact: boolean) {
+		const subject = { role: user.role, status: project.status };
+		const size = compact ? ("sm" as const) : ("default" as const);
+		if (canArchiveProject(subject)) {
+			return (
+				<ArchiveProjectDialog
+					projectId={project.id}
+					projectName={project.name}
+					hasReports={project._count.reports > 0}
+					label="Archive"
+					size={size}
+				/>
+			);
+		}
+		if (canRestoreProject(subject)) {
+			return (
+				<RestoreProjectDialog
+					projectId={project.id}
+					projectName={project.name}
+					label="Restore"
+					size={size}
+				/>
+			);
+		}
+		return null;
+	}
 
 	return (
 		<PageShell>
@@ -111,11 +155,20 @@ export default async function ProjectsPage({
 					{status === "ARCHIVED" && (
 						<p>
 							Archiving takes a project out of day-to-day monitoring without
-							deleting it — nothing in this system is ever deleted. An
-							administrator archives a project from the project&rsquo;s own
-							page, beside <strong>Monitoring</strong> and{" "}
-							<strong>Edit</strong>. That control appears for administrators
-							only, which is why it is not on your screen unless you are one.
+							deleting it — nothing in this system is ever deleted, and an
+							archived project can be put back with <strong>Restore</strong>.{" "}
+							{canRetire ? (
+								<>
+									Use <strong>Archive</strong> at the end of any row on the{" "}
+									<strong>Ongoing</strong> tab, or open the project and archive
+									it from its own page.
+								</>
+							) : (
+								<>
+									Only an administrator or the General Manager can archive a
+									project, which is why that control is not on your screen.
+								</>
+							)}
 						</p>
 					)}
 					{status === "COMPLETED" && (
@@ -175,12 +228,17 @@ export default async function ProjectsPage({
 									</>
 								) : undefined
 							}
+							action={lifecycleAction(project, false)}
 						/>
 					))}
 				</RecordCardList>
 
 				<DataTable
-					caption="Every water infrastructure project monitored by Tanauan Water District, with its contractor, contract budget, target completion date and lifecycle status."
+					caption={
+						canRetire
+							? "Every water infrastructure project monitored by Tanauan Water District, with its contractor, contract budget, target completion date, lifecycle status and the control that archives or restores it."
+							: "Every water infrastructure project monitored by Tanauan Water District, with its contractor, contract budget, target completion date and lifecycle status."
+					}
 					head={
 						<>
 							<Th>Project</Th>
@@ -188,6 +246,11 @@ export default async function ProjectsPage({
 							<Th align="right">Contract budget</Th>
 							<Th>Target completion</Th>
 							<Th>Status</Th>
+							{canRetire && (
+								<Th align="right">
+									<span className="sr-only">Registry actions</span>
+								</Th>
+							)}
 						</>
 					}
 				>
@@ -238,6 +301,26 @@ export default async function ProjectsPage({
 							<Td>
 								<ProjectStatusBadge status={project.status} />
 							</Td>
+							{canRetire && (
+								<Td align="right">
+									{/*
+									  🔴 `relative z-10` IS LOAD-BEARING, not decoration.
+									  The row's title link stretches itself over every cell
+									  with `after:absolute after:inset-0`, and hit-testing
+									  follows paint order: that pseudo-element is a positioned
+									  descendant with `z-index: auto` (CSS 2.1 Appendix E
+									  step 8), while a plain button in this cell is
+									  non-positioned inline content (step 7) and therefore
+									  paints UNDERNEATH it — pressing "Archive" would open the
+									  project instead. A positive z-index lifts the wrapper to
+									  step 9, above the overlay. Do not remove it while the
+									  row is click-through.
+									*/}
+									<div className="relative z-10 flex justify-end">
+										{lifecycleAction(project, true)}
+									</div>
+								</Td>
+							)}
 						</tr>
 					))}
 				</DataTable>

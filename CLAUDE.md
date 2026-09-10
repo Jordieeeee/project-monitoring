@@ -38,7 +38,7 @@ Enum `UserRole` in `prisma/schema.prisma` (values exist in Postgres type `"UserR
 | Role | Org | Can do |
 |---|---|---|
 | `SLW_SUBMITTER` | SLW | Create/edit drafts, submit, resubmit returned reports. Sees **only** SLW's own data. |
-| `GM` | TWD | Sees everything. Approves or returns with comments. Exports official reports. **Full user management, identical to ADMIN** — see below. |
+| `GM` | TWD | Sees everything. Approves or returns with comments. Exports official reports. **Full user management, identical to ADMIN** — see below. **Archives and restores projects**, identical to ADMIN — see `lib/project-lifecycle.ts`. |
 | `TWD_VIEWER` | TWD | Read-only, **approved** data only. |
 | `ADMIN` | TWD | Manages users, projects and baselines (`ProjectTarget`). Encode-on-behalf-of-SLW fallback when SLW cannot submit. |
 
@@ -58,8 +58,23 @@ step. **What remains is detection, not prevention:** every step writes an
 `REPORT_SUBMITTED`, `REPORT_APPROVED`). If TWD's auditors ever ask for
 prevention, the whole change is `GM: []` in that matrix — nothing else.
 
-ADMIN is still the only role that registers projects and edits baselines, which
-is why the last-admin guard stays.
+ADMIN is still the only role that **registers** a project or **edits a
+baseline**, which is why the last-admin guard stays.
+
+🟡 **The GM also archives and restores projects (TWD's decision, 2026-09-10.)**
+The right is `PROJECT_LIFECYCLE_ROLES` in `lib/project-lifecycle.ts` — a pure,
+client-safe module that is the only place it is decided, in the same shape and
+for the same reason as `ROLE_ASSIGNMENT_MATRIX`. There is no literal role
+comparison for archiving in an action, a dialog, the registry row or the
+project page. What it gives up is that archiving is no longer separated from
+approving: a GM can retire a project whose reports he approved. Detection, not
+prevention, again — `PROJECT_ARCHIVED` and `PROJECT_RESTORED` name the actor.
+To take it back, delete `"GM"` from that one array; nothing else changes.
+
+The line drawn is **reversible vs. not**. Archiving deletes nothing and
+`unarchiveProject` puts the project back, so a mistaken archive is a mistake
+somebody can undo on screen. Registering a project and editing a baseline are
+neither reversible nor undoable, and stay ADMIN-only.
 
 Org membership is `User.orgId → Organization.type` (`OrgType`: `TWD` | `SLW`). Role alone is
 never enough — check org too (§8).
@@ -751,6 +766,43 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   sign-in: Not recorded", confirming the uncertainty flagged when `/account`
   was built. `/account` sidesteps it by reading `last_sign_in_at` from the auth
   record; the register cannot, for the same reason as (a).
+
+- **Archiving is reachable, reversible, and no longer ADMIN-only** (2026-09-10).
+  400 unit tests (from 396) and 118 integration (from 115); no route, data rule
+  or cross-org scope changed.
+
+  🔴 **The Archived tab named a capability the registry never offered.** The
+  archive control existed only on `/projects/[id]`, for ADMIN — so a reader
+  looking at an Archived tab reading `0` had no way to find the thing that
+  fills it, and a GM had no way at all. `Archive` / `Restore` now render at the
+  end of every registry row (and in the `RecordCard` action slot below `md`,
+  because a screen that renders one must render the other), sized `sm` and
+  `outline`. 🔴 **Not `destructive` in the row**: a column of red buttons reads
+  as a column of delete buttons and archiving deletes nothing. The red stays on
+  the confirm button inside the dialog, where the decision is actually taken.
+
+  🔴 **`relative z-10` on the row's action cell is load-bearing.** The registry
+  row is click-through — the title's link carries `after:absolute after:inset-0`
+  — and hit-testing follows paint order, so an unpositioned button in a later
+  cell sits *under* that overlay and pressing "Archive" would open the project
+  instead. `RecordCard`'s `action` slot got the same lift in
+  `components/data-table.tsx`, which fixes the same latent trap for any future
+  caller. **Reasoned from CSS 2.1 Appendix E paint order, not hit-tested in a
+  browser** — the extension was not connected in the session that wrote it, and
+  it is worth one click to confirm.
+
+  🔴 **`unarchiveProject` is new, and it restores to the status the project
+  actually held** — read from the `PROJECT_ARCHIVED` row's `details.status.from`
+  inside the same transaction, falling back to `ONGOING`. Today that is always
+  `ONGOING` because nothing sets `COMPLETED`, but a hardcoded `ONGOING` would
+  silently reopen a finished project the day a "mark as completed" path lands,
+  with nothing on screen saying so. New audit action `PROJECT_RESTORED`, and
+  `ACTIVITY_LABELS` carries it so `ProjectHistory` renders it.
+
+  🟡 The registry's "Your access is read-only" line was true of every non-ADMIN
+  and is now false for a GM; it reads off the same predicate the controls do.
+  The ARCHIVED empty state was telling readers the control is "for
+  administrators only", which is likewise no longer true.
 
 ### IN PROGRESS
 - Nothing is half-built in code.
