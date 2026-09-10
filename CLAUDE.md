@@ -512,9 +512,11 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   connector through the numerals of the four-step sequence, one closing `Note`
   panel, and the footer band carrying the single action. Widened to
   `sm:max-w-xl`: at `lg` every description in both definition lists wrapped, and
-  a 9.5rem term column now leaves ~53 characters. 🟡 The FAQ is ruled rather than
+  a 9.5rem term column now leaves ~53 characters. 🟡 ~~The FAQ is ruled rather than
   collapsed — an accordion would hide five answers behind a click and break
-  find-in-page on the one screen whose job is to unstick somebody.
+  find-in-page on the one screen whose job is to unstick somebody.~~
+  **Superseded 2026-09-10 — it is an accordion now, and both of those
+  objections are answered rather than accepted. See the entry below.**
 
 - **The account panel replaces the identity block on the desktop band.**
   `app/(app)/_components/account-menu.tsx`: one 40px mark carrying the person's
@@ -804,6 +806,60 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   The ARCHIVED empty state was telling readers the control is "for
   administrators only", which is likewise no longer true.
 
+- **The sign-in FAQ is a collapsing disclosure list** (TWD's call, 2026-09-10).
+  407 unit tests (from 400); no behaviour, authorization, data rule or route
+  changed. New primitive `components/ui/accordion.tsx`, added with the shadcn
+  CLI and then corrected — see the four defects recorded in §5 and in the file.
+
+  🔴 **This reverses a documented decision, and is only defensible because the
+  two objections behind it are answered rather than overruled.** The list was
+  ruled-and-open because an accordion hides five answers behind a click and
+  breaks the browser's find-in-page, on the one screen whose job is to unstick
+  somebody. Base UI's `hiddenUntilFound` renders a closed panel with
+  `hidden="until-found"` rather than unmounting it, so Ctrl+F still matches
+  text inside a closed answer **and the browser expands that answer to show
+  the match** — that prop is the entire reason the accordion is Base UI's
+  rather than hand-built, and it is pinned by
+  `lib/__tests__/quick-links.test.ts`: dropping it silently reintroduces the
+  exact harm, and nothing on screen would look wrong.
+
+  🟡 **It shipped with `multiple` and no longer has it (TWD, same day).** That
+  prop let every answer be open at once, which softened the other objection as
+  well — a reader who wanted the old wall of text could still have it. One at a
+  time now. **The list went from six questions to ten in the same change, which
+  is what keeps that a trade rather than a plain loss:** six open answers was a
+  page somebody could read straight through, which is why it was ruled and open
+  to begin with; ten is not, and ten collapsed questions is a list somebody can
+  actually scan. The test pins the direction it now runs and the length that
+  justifies it — if the list ever shrinks back to a handful, re-open the
+  question of whether it should collapse at all.
+
+  The four added answer what people are actually stuck on at a sign-in screen
+  and are each true of this code: **which address to sign in with** (🔴 the §4
+  drift — the address the invitation was sent to, "not necessarily the one
+  printed against your name elsewhere in the District's records", which is
+  honest without naming the defect), **"my account is not active"** (worded
+  against `SESSION_ENDED_MESSAGES["inactive-account"]`, and correctly says an
+  administrator **or the General Manager** can restore it, per module 7's
+  matrix), **an invitation that never arrived** (resend from the register,
+  single-use link — and spam first, which is the likeliest cause while custom
+  SMTP is still in testing mode), and **shared logins** (§7.6). One existing
+  question moved up so the three sign-in failures sit together; the order now
+  runs cannot-get-in → which address → account state → how the record works.
+
+  🟡 The panel transitions `height`, which §10 otherwise forbids; the amendment
+  there says why and how far it extends (not far). Under reduced motion the one
+  global block strips both the height and the chevron's rotation for free.
+
+  **Verified: `tsc`, ESLint, and the compiled CSS — every variant was checked
+  against the dev server's real stylesheet rather than assumed**
+  (`group-data-panel-open/accordion-trigger:rotate-180` →
+  `:is(:where(.group\/accordion-trigger)[data-panel-open] *)`,
+  `data-ending-style:h-0` → `[data-ending-style]`, and the two duration
+  variables). 🔴 **NOT verified in a browser** — the extension was not connected
+  in the session that built it, so the open/close animation itself has been
+  reasoned and compiled but not watched. Worth one look.
+
 ### IN PROGRESS
 - Nothing is half-built in code.
 
@@ -945,7 +1001,14 @@ Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 
   `"config": ""` — correct, leave it.
 - **shadcn here is Base UI, not Radix** (`style: "base-nova"`; `components/ui/*` import from
   `@base-ui/react/*`). Copy-pasted Radix-based shadcn snippets will not compile. Add
-  primitives with the shadcn CLI rather than by hand.
+  primitives with the shadcn CLI rather than by hand — but **read what it emits before
+  trusting it.** 🔴 `npx shadcn@latest add accordion` (CLI 4.21.0, 2026-09-10) wrote
+  `import { cn } from "cn"` and npm installed an **unrelated package named `cn` from the
+  public registry** to satisfy it. The helper is `@/lib/utils`. It also emitted
+  `animate-accordion-down` / `animate-accordion-up`, keyframes this project does not have,
+  and put Base UI's `data-starting-style` / `data-ending-style` variants on an inner
+  `<div>` where they can never match. **Check the generated file's imports, class names
+  and `git diff package.json` after every `shadcn add`.**
 - **Env var naming:** the code reads `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (new Supabase
   naming), not `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Required names: `DATABASE_URL`, `DIRECT_URL`,
   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and — added by module 5
@@ -1394,11 +1457,24 @@ glyph, and only then by tone. `MetricDeltaText` (`components/metric-delta.tsx`) 
 and `opacity` only; `ease-out` for entrances; exits are faster than entrances. Declaring
 `--ease-out` in `@theme` overrides Tailwind's weak built-in `ease-out` everywhere.
 
-Motion exists in exactly four places, each earning it: **button press** (`scale(0.98)`,
+Motion exists in exactly five places, each earning it: **button press** (`scale(0.98)`,
 140ms — confirms the control heard the click), **dialogs** (fade + `zoom-in-96`, enter 180ms
 / exit 120ms, origin centre because a modal belongs to the viewport not to a trigger),
-**select popovers** (already origin-aware via `var(--transform-origin)`), and **hover/focus
-colour changes** at 120ms.
+**select popovers** (already origin-aware via `var(--transform-origin)`), **hover/focus
+colour changes** at 120ms, and the **sign-in FAQ accordion** (height + chevron, enter 180ms
+/ exit 120ms — see the amendment below).
+
+🟡 **Amendment to "`transform` and `opacity` only": the accordion transitions `height`,
+and nothing else in the product may.** There is no transform that reveals content of
+unknown height — `scaleY` squashes the text as it grows, which on a wall of reading copy is
+worse than no animation at all. Base UI measures the panel and exposes
+`--accordion-panel-height`, so the height has a real number to travel to and `height: auto`
+(untransitionable) is never needed. The departure is contained to
+`components/ui/accordion.tsx`, uses the same duration and easing tokens as everything else,
+and **costs nothing under reduced motion**: the one global block's `transition-property`
+allowlist keeps `opacity` and drops `height` and `rotate`, so the panel simply appears and
+the chevron simply points the other way. Reach for this only where content of unknown
+height is being revealed; everywhere else the rule stands unchanged.
 
 **Deliberately NOT animated**, and this list is a decision, not an oversight: table rows,
 dashboard figures, the S-curve (no draw-on — the GM checking variance before a board meeting

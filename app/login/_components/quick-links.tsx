@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -319,12 +325,34 @@ const QUICK_LINKS: QuickLink[] = [
 		title: "Frequently asked questions",
 		description: "Answers to what people ask most often at this screen.",
 		/*
-		  RULED, NOT COLLAPSED. Six questions is little enough to read straight
-		  through, and an accordion would hide five answers behind a click, break
-		  the browser's own find-in-page, and add an interaction to a screen whose
-		  whole job is to answer somebody who is already stuck. The rules do the
-		  work an accordion would have done: they bind each answer to its question
-		  and separate it from the next.
+		  COLLAPSED, WITH BOTH OF THE OBJECTIONS TO IT ANSWERED (TWD, 2026-09-10).
+
+		  This list was deliberately ruled-and-open before, on two grounds: an
+		  accordion hides five answers behind a click, and it breaks the browser's
+		  own find-in-page — on the one screen whose whole job is to unstick
+		  somebody. Both are real, and neither is a reason to keep the wall of
+		  text if they can be answered. They are, by two props:
+
+		  🔴 `hiddenUntilFound` renders collapsed panels with `hidden="until-found"`
+		  instead of unmounting them, so Ctrl+F still finds text inside a closed
+		  answer AND the browser expands that answer to show the match. This is
+		  the whole reason the accordion is Base UI's rather than hand-built —
+		  the prop is why the second objection no longer applies.
+
+		  🟡 ONE AT A TIME (TWD, 2026-09-10). This first shipped with `multiple`,
+		  so every answer could be open at once and the first objection above was
+		  softened too — a reader who wanted the old wall of text could still
+		  have it. That is now given up: opening a question closes the one before
+		  it. The list grew from six entries to ten in the same change, which is
+		  what makes the trade a reasonable one rather than a plain loss — ten
+		  open answers is not a page anybody reads straight through, while ten
+		  collapsed questions is a list somebody can genuinely scan.
+		  `hiddenUntilFound` is untouched, so the objection that mattered most —
+		  find-in-page — stays answered whatever the open/close policy is.
+
+		  What is given up either way is that the answers no longer read straight
+		  through at a glance. The questions do, which is the scanning this
+		  screen actually needs.
 		*/
 		body: (
 			/*
@@ -332,7 +360,7 @@ const QUICK_LINKS: QuickLink[] = [
 			  it, so its first rule would land 16px under the header's and read as a
 			  doubled line. Each row still closes with one.
 			*/
-			<dl>
+			<Accordion hiddenUntilFound>
 				{[
 					{
 						q: "I have forgotten my password.",
@@ -358,6 +386,40 @@ const QUICK_LINKS: QuickLink[] = [
 						),
 					},
 					{
+						q: "Sign-in says my email or password is incorrect, but I am sure it is right.",
+						a: (
+							<>
+								That one sentence covers several different causes on purpose, so
+								this screen cannot be used to find out whose accounts exist.
+								Check the address and the capitalisation of the password first;
+								if it still fails, ask an administrator.
+							</>
+						),
+					},
+					{
+						q: "Which email address do I sign in with?",
+						a: (
+							<>
+								The address your invitation or reset link was sent to. That is
+								the only address this screen accepts, and it is not necessarily
+								the one printed against your name elsewhere in the District&rsquo;s
+								records. If you are unsure which it is, an administrator can
+								confirm it.
+							</>
+						),
+					},
+					{
+						q: "I am told my account is not active.",
+						a: (
+							<>
+								That message means access has been withdrawn, or an invitation
+								was issued and never completed. The account still exists and
+								nothing filed under it is affected. Only a Tanauan Water
+								District administrator or the General Manager can restore it.
+							</>
+						),
+					},
+					{
 						q: "I do not have an account.",
 						a: (
 							<>
@@ -367,6 +429,29 @@ const QUICK_LINKS: QuickLink[] = [
 									Contact Admin
 								</strong>{" "}
 								for what to send.
+							</>
+						),
+					},
+					{
+						q: "I was invited but no email has arrived.",
+						a: (
+							<>
+								Check the spam or junk folder first — invitations come from an
+								automated sender. If it is not there, ask the administrator to
+								send it again from the account register; nothing is re-sent
+								automatically. An invitation link works once, so use the newest
+								one if more than one arrives.
+							</>
+						),
+					},
+					{
+						q: "Can two of us share one login?",
+						a: (
+							<>
+								No. Every submission, decision and correction is recorded
+								permanently against the person who made it, and a shared login
+								would make that record wrong about who did what. Ask an
+								administrator to issue an account for each person.
 							</>
 						),
 					},
@@ -391,26 +476,13 @@ const QUICK_LINKS: QuickLink[] = [
 							</>
 						),
 					},
-					{
-						q: "Sign-in says my email or password is incorrect, but I am sure it is right.",
-						a: (
-							<>
-								That one sentence covers several different causes on purpose, so
-								this screen cannot be used to find out whose accounts exist.
-								Check the address and the capitalisation of the password first;
-								if it still fails, ask an administrator.
-							</>
-						),
-					},
 				].map((item) => (
-					<div key={item.q} className="border-b border-border py-3.5">
-						<dt className="text-sm leading-relaxed font-medium text-foreground text-pretty">
-							{item.q}
-						</dt>
-						<dd className={cn(PROSE, "mt-1")}>{item.a}</dd>
-					</div>
+					<AccordionItem key={item.q} value={item.q}>
+						<AccordionTrigger>{item.q}</AccordionTrigger>
+						<AccordionContent className={PROSE}>{item.a}</AccordionContent>
+					</AccordionItem>
 				))}
-			</dl>
+			</Accordion>
 		),
 	},
 	{
