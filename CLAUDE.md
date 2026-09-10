@@ -3,6 +3,9 @@
 # TWD–SLW Project Monitoring — persistent project context
 
 **Read this before writing code.** This file is the standing context for this repository.
+For a plain description of what the system is — architecture, modules, stack, data model,
+known gaps — see **`docs/SYSTEM.md`**, which is written for a human reader rather than for
+an agent. This file remains the authority on rules and decision history; keep both true.
 Do not re-plan the project, re-scaffold it, or propose a different stack, database, auth
 provider, or folder layout. The decisions below are made. Build on what exists. If
 something here contradicts the code, the code wins — fix this file in the same change.
@@ -864,7 +867,13 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 - Nothing is half-built in code.
 
 ### NOT STARTED
-- RLS policies as a checked-in migration — RLS was enabled outside `prisma/migrations/`, so it is not reproducible from this repo.
+- ~~RLS policies as a checked-in migration — RLS was enabled outside
+  `prisma/migrations/`, so it is not reproducible from this repo.~~ **Stale, corrected
+  2026-09-10 while writing `docs/SYSTEM.md`.** Migration `20260804080233_enable_rls`
+  exists and enables RLS on all eight public tables, so the posture IS reproducible
+  from this repo. There are no policies to check in because **deny-all is the intended
+  posture** (§7.1c) — "zero policies" is the design, not a missing step. What remains
+  genuinely outside migrations is the storage bucket and the dashboard settings below.
 - **Supabase storage setup is deployment config, not code.** The `report-attachments`
   bucket and `SUPABASE_SECRET_KEY` are both in place as of 2026-08-04 (bucket verified
   `public = false`, zero policies on `storage.objects` — deny-all, same posture as the
