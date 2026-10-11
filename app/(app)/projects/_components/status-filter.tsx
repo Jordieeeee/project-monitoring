@@ -12,10 +12,12 @@ export function StatusFilter({
 	statuses,
 	active,
 	counts,
+  q,
 }: {
 	statuses: ProjectStatus[];
 	active: string;
 	counts: Record<string, number>;
+  q?: string;
 }) {
 	const options = [
 		{ value: "ALL", label: "All projects" },
@@ -34,9 +36,7 @@ export function StatusFilter({
 						<li key={option.value}>
 							<Link
 								href={
-									option.value === "ALL"
-										? "/projects"
-										: `/projects?status=${option.value}`
+									`/projects?${new URLSearchParams({ ...(option.value !== "ALL" ? { status: option.value } : {}), ...(q ? { q } : {}) })}`
 								}
 								aria-current={isActive ? "true" : undefined}
 								className={cn(

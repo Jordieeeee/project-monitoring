@@ -29,18 +29,18 @@ export function DataTable({
 	return (
 		<div
 			className={cn(
-				// `hidden md:block` is the other half of the responsive contract: a
+				// Container queries keep the card/table pair in step with the sidebar: a
 				// screen that renders a DataTable also renders a RecordCardList, and
-				// exactly one of the two is visible at any width. See the note on
+				// exactly one is visible at any available content width. See the note on
 				// RecordCard for why this product does not scroll its tables sideways.
-				"hidden overflow-x-auto rounded-xl border bg-card md:block",
+				"hidden min-w-0 overflow-x-auto rounded-xl border bg-card @4xl:block",
 				className,
 			)}
 		>
 			<table className="w-full text-sm">
 				<caption className="sr-only">{caption}</caption>
 				<thead>
-					<tr className="border-b bg-muted/40 text-left">{head}</tr>
+					<tr className="border-b bg-muted text-left">{head}</tr>
 				</thead>
 				<tbody>{children}</tbody>
 			</table>
@@ -53,7 +53,7 @@ export function DataTable({
    ============================================================================= */
 
 /**
- * Below `md`, every data table in this product becomes a list of these cards.
+ * Below a 56rem page container, every data table in this product becomes a list of these cards.
  *
  * WHY NOT HORIZONTAL SCROLL. The portfolio, the review queue and the registry
  * all put the reader's answer in the LAST columns — variance, reporting state,
@@ -84,7 +84,7 @@ export function RecordCardList({
 	return (
 		<ul
 			aria-label={label}
-			className={cn("space-y-3 md:hidden", className)}
+			className={cn("space-y-3 @4xl:hidden", className)}
 		>
 			{children}
 		</ul>

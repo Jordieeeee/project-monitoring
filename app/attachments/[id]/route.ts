@@ -36,7 +36,7 @@ export async function GET(
 		});
 	}
 
-	return NextResponse.redirect(target.url, {
+	return NextResponse.redirect(new URL(target.url, request.url), {
 		status: 302,
 		headers: { "Cache-Control": "no-store" },
 	});

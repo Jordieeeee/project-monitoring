@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { isInternalPersonnel } from "@/lib/internal-access";
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -366,6 +367,13 @@ export async function completePasswordSetup(
 	} = await supabase.auth.getUser();
 
 	if (!user) return { outcome: "expired" };
+
+	const eligible = await prisma.user.findUnique({ where: { id: user.id }, include: { org: true } });
+  if (!eligible || !isInternalPersonnel(eligible) || eligible.status === "DEACTIVATED") {
+    await supabase.auth.signOut({ scope: "global" });
+    cookieStore.delete(ACCESS_COOKIE_NAME);
+    return { outcome: "failed", message: "This account is not authorized for the internal TWD system." };
+  }
 
 	/*
 	  🔴 THE INVITE'S PRECONDITION IS CHECKED BEFORE THE PASSWORD IS TOUCHED.

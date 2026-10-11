@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 		template: `%s · ${APP_NAME}`,
 	},
 	description:
-		"Tanauan Water District's monitoring record for the water infrastructure works executed by South Luzon Water: progress reports, review decisions and the approved official record.",
+		"Tanauan Water District internal project monitoring and document management.",
 	applicationName: APP_NAME,
 	robots: { index: false, follow: false },
 };

@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
  * skeletons that mirror the final layout, never spinners — and that stands,
  * because a skeleton tells you what is coming and a spinner only tells you to
  * wait. The routes that carry the product's weight (the portfolio, the
- * registry, the review queue, the report screens) keep their own `loading.tsx`
+ * registry, and document screens) keep their own `loading.tsx`
  * skeletons and are untouched.
  *
  * This is for the routes that have no skeleton worth drawing — the forms at
- * `/projects/new`, `/projects/[id]/edit`, `/reports/new`, `/reports/[id]/edit`,
+ * `/projects/[id]/edit`,
  * and the root-level hop through `/` — where the alternative today is a blank
  * white screen. A blank screen during a route change reads as a broken link;
  * the District's seal reads as "this is loading, and you are still in the

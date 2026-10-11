@@ -1,6 +1,6 @@
 import type { UserRole } from "@prisma/client";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LinkButton } from "@/components/link-button";
 import type { ReactNode } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,7 @@ import {
 
 import { PageHeader, PageShell } from "../_components/page-shell";
 
-export const metadata: Metadata = { title: "Your account" };
+export const metadata: Metadata = { title: "Account settings" };
 
 /**
  * The account screen — identity, entitlements and the reader's own audit trail.
@@ -75,8 +75,8 @@ export default async function AccountPage() {
 	return (
 		<PageShell width="medium">
 			<PageHeader
-				title="Your account"
-				description="Who this system has you as, what it will let you do, and what you have done with it."
+				title="Account settings"
+				description="Your identity, security and account activity."
 			/>
 
 			{/* ── Identity of record ───────────────────────────────────────── */}
@@ -122,7 +122,7 @@ export default async function AccountPage() {
 
 					<p className="mt-5 rounded-lg border border-border bg-muted/50 p-3.5 text-sm leading-relaxed text-foreground text-pretty">
 						These details are not editable here. Your name appears on every
-						report you have filed, so it is changed by a Tanauan Water District
+						document or record attributed to you, so it is changed by a Tanauan Water District
 						administrator rather than by you — which is what keeps the record
 						and the person who made it in step.
 					</p>
@@ -206,12 +206,12 @@ export default async function AccountPage() {
 							  someone here is deliberately rotating a password they know,
 							  and the label has to describe what they came to do.
 							*/}
-							<Link
+							<LinkButton variant="outline"
 								href="/forgot-password"
-								className="rounded-sm font-medium text-primary underline underline-offset-4 hover:no-underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+
 							>
 								Change your password
-							</Link>{" "}
+							</LinkButton>{" "}
 							— we email a link to your sign-in address. Setting a new password
 							signs you out everywhere, on every device.
 						</Fact>
@@ -227,8 +227,7 @@ export default async function AccountPage() {
 				<CardContent>
 					{activity.length === 0 ? (
 						<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-							Nothing recorded against this account yet. Everything you submit,
-							approve or change will be listed here.
+							Nothing recorded against this account yet. Documents you access and records you change will be listed here.
 						</p>
 					) : (
 						<>

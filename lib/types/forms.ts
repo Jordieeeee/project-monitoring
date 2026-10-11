@@ -5,6 +5,7 @@
 
 export type ActionState = {
 	ok: boolean;
+  message?: string;
 	/** Error that belongs above the form rather than next to a field. */
 	formError?: string;
 	/** Keyed by form field name. */

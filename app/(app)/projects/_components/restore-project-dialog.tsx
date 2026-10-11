@@ -62,12 +62,7 @@ export function RestoreProjectDialog({
 							<li>The project returns to the active registry.</li>
 							<li>It becomes editable again by an administrator.</li>
 							<li>
-								South Luzon Water can see it and file progress reports against
-								it again.
-							</li>
-							<li>
-								Reporting periods that ended while it was archived will show as
-								overdue on the monitoring dashboard.
+								Admin and GM can upload and replace documents. Admin can maintain project information and milestones.
 							</li>
 						</ul>
 					</div>

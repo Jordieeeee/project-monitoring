@@ -7,12 +7,13 @@ import type { UserRole } from "@prisma/client";
 const ROLES: UserRole[] = ["SLW_SUBMITTER", "GM", "ADMIN", "TWD_VIEWER"];
 
 describe("ENTITLEMENTS", () => {
-	it("covers every role, with something in both columns", () => {
+	it("retains historical role explanations without granting access", () => {
 		for (const role of ROLES) {
 			const entry = ENTITLEMENTS[role];
 			expect(entry, role).toBeDefined();
 			expect(entry.summary.length, role).toBeGreaterThan(0);
-			expect(entry.can.length, role).toBeGreaterThan(0);
+			if (role === "GM" || role === "ADMIN") expect(entry.can.length, role).toBeGreaterThan(0);
+			else expect(entry.can).toEqual([]);
 			// "You cannot" is the half people actually need. A role with an empty
 			// list would be a role whose limits nobody has written down.
 			expect(entry.cannot.length, role).toBeGreaterThan(0);
@@ -30,7 +31,7 @@ describe("ENTITLEMENTS", () => {
 	it("promises account administration to exactly the roles the matrix allows it to", () => {
 		for (const role of ROLES) {
 			const mentionsAccounts = ENTITLEMENTS[role].can.some((line) =>
-				/issue and manage accounts/i.test(line),
+				/issue and manage authorized GM and Admin accounts/i.test(line),
 			);
 			expect(mentionsAccounts, role).toBe(canReadUserList(role));
 		}

@@ -46,19 +46,13 @@ export default async function EditProjectPage({
 		);
 	}
 
-	const baselineLocked = !project.canEditBaseline;
-
 	const defaultValues: ProjectFormValues = {
 		name: project.name,
-		location: project.location,
-		contractor: project.contractor,
-		budget: project.budget.toString(),
+		location: project.location ?? "",
+		contractor: project.contractor ?? "",
+		budget: project.budget?.toString() ?? "",
 		startDate: toDateInputValue(project.startDate),
 		targetCompletionDate: toDateInputValue(project.targetCompletionDate),
-		baseline: project.targets.map((target) => ({
-			period: target.period,
-			plannedPercentage: target.plannedPercentage.toString(),
-		})),
 	};
 
 	return (
@@ -66,11 +60,7 @@ export default async function EditProjectPage({
 			<PageHeader
 				back={{ href: `/projects/${project.id}`, label: project.name }}
 				title="Edit project"
-				description={
-					baselineLocked
-						? "Progress reports have been filed. Details, budget and dates can still be corrected or revised; the planned baseline is locked."
-						: "No progress report references this project yet, so everything including the baseline can be changed."
-				}
+				description="Update project information, budget and dates. Historical records are retained."
 			/>
 
 			<ProjectForm
@@ -78,7 +68,6 @@ export default async function EditProjectPage({
 				defaultValues={defaultValues}
 				submitLabel="Save changes"
 				cancelHref={`/projects/${project.id}`}
-				baselineLocked={baselineLocked}
 				originalStartDate={
 					project.originalStartDate
 						? toDateInputValue(project.originalStartDate)

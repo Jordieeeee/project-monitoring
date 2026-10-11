@@ -47,6 +47,7 @@ export type UserListItem = {
 };
 
 export type UserFilters = {
+	view?: string;
 	role?: string;
 	status?: string;
 	q?: string;
@@ -85,6 +86,12 @@ function isStatus(value: string | undefined): value is UserStatus {
 	);
 }
 
+/** Presentation scope only; authorization remains in the existing guards. */
+function accountViewScope(view?: string): Prisma.UserWhereInput {
+    const internal: Prisma.UserWhereInput = { role: { in: ["ADMIN", "GM"] }, org: { type: "TWD" } };
+    return view === "historical" ? { NOT: internal } : internal;
+}
+
 /**
  * The register, filtered.
  *
@@ -99,7 +106,7 @@ export async function listUsers(filters: UserFilters = {}) {
 	const actor = await getCurrentUser();
 	assertCanReadUserList(actor);
 
-	const where: Prisma.UserWhereInput = {};
+	const where: Prisma.UserWhereInput = { AND: [accountViewScope(filters.view)] };
 	if (isRole(filters.role)) where.role = filters.role;
 	if (isStatus(filters.status)) where.status = filters.status;
 
@@ -176,8 +183,8 @@ export async function listUsers(filters: UserFilters = {}) {
 					mayAdminister &&
 					assignable.filter((role) => role !== row.role).length > 0,
 				canDeactivate: mayAdminister && row.status !== "DEACTIVATED",
-				canReactivate: mayAdminister && row.status === "DEACTIVATED",
-				canResendInvite: mayAdminister && row.status === "PENDING_ACTIVATION",
+				canReactivate: mayAdminister && (row.role === "ADMIN" || row.role === "GM") && row.status === "DEACTIVATED",
+				canResendInvite: mayAdminister && (row.role === "ADMIN" || row.role === "GM") && row.status === "PENDING_ACTIVATION",
 			};
 		})
 		.sort(
@@ -195,12 +202,13 @@ export async function listUsers(filters: UserFilters = {}) {
 }
 
 /** Counts per status, for the filter chips. Same authorization as the list. */
-export async function countUsersByStatus(): Promise<Record<string, number>> {
+export async function countUsersByStatus(view?: string): Promise<Record<string, number>> {
 	const actor = await getCurrentUser();
 	assertCanReadUserList(actor);
 
 	const grouped = await prisma.user.groupBy({
 		by: ["status"],
+		where: accountViewScope(view),
 		_count: { _all: true },
 	});
 

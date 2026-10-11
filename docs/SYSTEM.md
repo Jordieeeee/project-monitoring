@@ -1,3 +1,7 @@
+> **Current document-management workflow — 2026-10-11.** Progress Updates is retired from active UI, routes and mutations. Admin manages projects; Admin and GM upload and describe documents. The dashboard shows projects, logical documents, recent successful uploads and configured category counts. Historical reports/evidence remain read-only. See [the implementation and verification report](document-management-redesign-2026-10-11.md). Older progress-workflow sections below are retained historical documentation, not current behavior.
+
+> **Approved architecture update — 2026-10-11.** This repository now implements the internal TWD GM/Admin workflow described in [the deployment and migration guide](internal-repository-deployment.md). Admin explicitly publishes official updates; GM monitors and retains account management/archive rights. Historical SLW/viewer accounts and old review/evidence records are retained without operational access. Files belong to the dedicated PC backend. Existing Supabase Auth/PostgreSQL hosting remains. The older workflow descriptions below are historical context and do not override the approved internal architecture. Production cutover has not been performed.
+
 # TWD–SLW Project Monitoring — System Documentation
 
 **Status:** in development · **Last verified against the code:** 2026-09-10

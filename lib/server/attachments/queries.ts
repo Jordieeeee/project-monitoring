@@ -2,25 +2,10 @@ import "server-only";
 
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import {
-	canEditReport,
-	editLockReason,
-	reportScopeFor,
-} from "@/lib/server/reports/lookups";
 
 import { signObject } from "./storage";
 
-/**
- * Reads for report attachments.
- *
- * Files are scoped exactly as rows are. Every function starts from the PARENT
- * REPORT under `reportScopeFor`, in the `where` clause — an attachment on a
- * report the caller cannot read does not exist as far as they are concerned,
- * and no signed URL is ever minted for one. That single join is what makes
- * cross-org isolation apply to bytes as well as to numbers, and it is why
- * `TWD_VIEWER` reaches attachments on APPROVED reports and nothing else without
- * a rule of its own.
- */
+/** Historical attachments use the same internal identity scope as their reports. */
 
 const ATTACHMENT_SELECT = {
 	id: true,
@@ -82,7 +67,7 @@ export async function getReportAttachments(
 	const user = await getCurrentUser();
 
 	const report = await prisma.progressReport.findFirst({
-		where: { AND: [{ id: reportId }, reportScopeFor(user)] },
+		where: { AND: [{ id: reportId }, (user.role === "ADMIN" || user.role === "GM" ? { project: { deletedAt: null } } : { id: { in: [] } })] },
 		select: {
 			id: true,
 			status: true,
@@ -101,8 +86,8 @@ export async function getReportAttachments(
 
 	return {
 		attachments: report.attachments.map(toItem),
-		canManage: canEditReport(user, report),
-		lockReason: editLockReason(user, report),
+		canManage: false,
+		lockReason: "Historical attachments are retained. Manage new files through Project documents.",
 	};
 }
 
@@ -123,7 +108,7 @@ export async function getAttachmentDownloadUrl(
 
 	const attachment = await prisma.attachment.findFirst({
 		where: {
-			AND: [{ id: attachmentId }, { report: reportScopeFor(user) }],
+			AND: [{ id: attachmentId }, { report: (user.role === "ADMIN" || user.role === "GM" ? { project: { deletedAt: null } } : { id: { in: [] } }) }],
 		},
 		select: {
 			id: true,
@@ -134,6 +119,11 @@ export async function getAttachmentDownloadUrl(
 	});
 	if (!attachment) return null;
 
+  const imported = await prisma.documentVersion.findUnique({ where: { sourceAttachmentId: attachmentId }, select: { id: true, documentId: true, backend: true, state: true } });
+  if (imported?.backend === "LOCAL") {
+    if (imported.state !== "READY") return null;
+    return { url: `/documents/${imported.documentId}/versions/${imported.id}`, filename: attachment.filename };
+  }
 	const url = await signObject(
 		attachment.storagePath,
 		attachment.mimeType,

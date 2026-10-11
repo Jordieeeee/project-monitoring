@@ -1,4 +1,5 @@
 import "server-only";
+import { isInternalPersonnel } from "@/lib/internal-access";
 
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
@@ -71,7 +72,7 @@ export async function findAccountForRecovery(
 
 	const appUser = await prisma.user.findUnique({
 		where: { id: authId },
-		select: { id: true, orgId: true, status: true },
+		select: { id: true, orgId: true, status: true, role: true, org: { select: { type: true } } },
 	});
 
 	// An auth account with no `users` row, or one that is not ACTIVE, is not an
@@ -83,7 +84,7 @@ export async function findAccountForRecovery(
 	// has been invited but has not set a password has an invite link sitting in
 	// their inbox already; the route back in is that link or a fresh invite from
 	// an administrator, not a password reset for a password that does not exist.
-	if (!appUser || appUser.status !== "ACTIVE") return null;
+	if (!appUser || appUser.status !== "ACTIVE" || !isInternalPersonnel(appUser)) return null;
 
 	return { userId: appUser.id, orgId: appUser.orgId };
 }

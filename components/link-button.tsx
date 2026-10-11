@@ -21,8 +21,15 @@ export function LinkButton({
 }: ComponentProps<typeof Link> & VariantProps<typeof buttonVariants>) {
 	return (
 		<Link
+			data-slot="button"
 			className={cn(buttonVariants({ variant, size }), className)}
 			{...props}
 		/>
 	);
+}
+
+/** File routes use native anchors so navigation never prefetches file bytes. */
+export function AnchorButton({ variant, size, className, ...props }:
+  ComponentProps<"a"> & VariantProps<typeof buttonVariants>) {
+  return <a data-slot="button" className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }

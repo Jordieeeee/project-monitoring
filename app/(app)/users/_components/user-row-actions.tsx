@@ -25,7 +25,7 @@ import {
 import type { UserListItem } from "@/lib/server/users/queries";
 import { EMPTY_USER_ACTION_STATE } from "@/lib/types/users";
 
-import { NativeSelect } from "./native-select";
+import { FormSelect } from "@/components/ui/form-select";
 import { useCloseOnSuccess } from "./use-close-on-success";
 
 /**
@@ -202,19 +202,11 @@ function ChangeRoleDialog({
 						htmlFor={`${formId}-role`}
 						errors={state.fieldErrors?.role}
 					>
-						<NativeSelect
-							id={`${formId}-role`}
+						<FormSelect id={`${formId}-role`}
 							name="role"
 							value={next}
 							onChange={(event) => setNext(event.target.value as UserRole)}
-							aria-invalid={Boolean(state.fieldErrors?.role) || undefined}
-						>
-							{options.map((role) => (
-								<option key={role} value={role}>
-									{ROLE_LABELS[role]}
-								</option>
-							))}
-						</NativeSelect>
+							aria-invalid={Boolean(state.fieldErrors?.role) || undefined} options={options.map(value => ({ value, label: ROLE_LABELS[value] }))} />
 					</Field>
 
 					<p className="text-sm leading-relaxed text-muted-foreground text-pretty">

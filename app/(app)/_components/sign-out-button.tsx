@@ -109,12 +109,10 @@ export function SignOutDialog({
 
 				<div className="space-y-3 text-sm">
 					<p className="leading-relaxed text-muted-foreground text-pretty">
-						Anything you have typed but not saved will be lost — a progress
-						report you have not pressed <strong>Save draft</strong> on, or a
-						project you have not registered yet.
+						Unsaved changes to project information or document descriptions will be lost. Save your work before signing out.
 					</p>
 					<p className="leading-relaxed text-muted-foreground text-pretty">
-						Saved drafts, submitted reports and approved records are unaffected.
+						Stored documents, saved project information and version history remain available after you sign in again.
 					</p>
 				</div>
 

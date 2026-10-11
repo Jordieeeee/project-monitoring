@@ -1,3 +1,4 @@
+import { isInternalPersonnel } from '@/lib/internal-access'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
@@ -184,12 +185,12 @@ export async function updateSession(request: NextRequest) {
     which trades a small, already-covered risk for a large certain one.
   */
   if (user?.sub && !isPublicPath(pathname)) {
-    let profile: { status: string } | null = null
+    let profile: { status: string; role: string; org: { type: string } } | null = null
     let lookupFailed = false
     try {
       profile = await prisma.user.findUnique({
         where: { id: user.sub },
-        select: { status: true },
+        select: { status: true, role: true, org: { select: { type: true } } },
       })
     } catch (error) {
       lookupFailed = true
@@ -199,7 +200,7 @@ export async function updateSession(request: NextRequest) {
       )
     }
 
-    if (!lookupFailed && (!profile || profile.status !== 'ACTIVE')) {
+    if (!lookupFailed && (!profile || profile.status !== 'ACTIVE' || !isInternalPersonnel(profile))) {
       const reason: SessionEndedReason = profile
         ? 'inactive-account'
         : 'unknown-account'

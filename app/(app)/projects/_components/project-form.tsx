@@ -16,14 +16,12 @@ import { formatDate, toUtcDate } from "@/lib/periods";
 import {
 	EMPTY_ACTION_STATE,
 	type ActionState,
-	type BaselineRow,
 	type ProjectFormValues,
 } from "@/lib/types/projects";
 
 import { LinkButton } from "@/components/link-button";
 import { Field } from "@/components/field";
 
-import { BaselineEditor } from "./baseline-editor";
 import { DateField } from "./date-field";
 import { LocationSelect } from "./location-select";
 import { MoneyInput } from "./money-input";
@@ -39,7 +37,6 @@ export function ProjectForm({
 	defaultValues,
 	submitLabel,
 	cancelHref,
-	baselineLocked = false,
 	originalStartDate,
 	originalTargetCompletionDate,
 }: {
@@ -47,8 +44,6 @@ export function ProjectForm({
 	defaultValues: ProjectFormValues;
 	submitLabel: string;
 	cancelHref: string;
-	/** True when progress reports exist: the comparison basis is frozen. */
-	baselineLocked?: boolean;
 	originalStartDate?: string | null;
 	originalTargetCompletionDate?: string | null;
 }) {
@@ -59,9 +54,6 @@ export function ProjectForm({
 	const [startDate, setStartDate] = useState(defaultValues.startDate);
 	const [targetCompletionDate, setTargetCompletionDate] = useState(
 		defaultValues.targetCompletionDate,
-	);
-	const [baseline, setBaseline] = useState<BaselineRow[]>(
-		defaultValues.baseline,
 	);
 
 	const fieldErrors = state.fieldErrors ?? {};
@@ -93,7 +85,8 @@ export function ProjectForm({
 	})();
 
 	return (
-		<form action={formAction} className="space-y-6">
+		<form data-track-changes aria-busy={pending} action={formAction} className="space-y-6">
+      <fieldset disabled={pending} className="space-y-6">
 			{state.formError && (
 				<div
 					role="alert"
@@ -107,7 +100,7 @@ export function ProjectForm({
 				<CardHeader>
 					<CardTitle>Project details</CardTitle>
 					<CardDescription>
-						How the project is identified in every report and export.
+						How the project is identified throughout the project repository.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="grid gap-5 sm:grid-cols-2">
@@ -150,7 +143,7 @@ export function ProjectForm({
 							id="contractor"
 							name="contractor"
 							defaultValue={defaultValues.contractor}
-							placeholder="South Luzon Water"
+							placeholder="Contractor or responsible organization"
 							aria-invalid={Boolean(fieldErrors.contractor) || undefined}
 							autoComplete="off"
 						/>
@@ -176,9 +169,7 @@ export function ProjectForm({
 				<CardHeader>
 					<CardTitle>Schedule</CardTitle>
 					<CardDescription>
-						{baselineLocked
-							? "These dates can be revised. The original is kept and shown on the project, so progress can be read against both."
-							: "These dates generate the reporting periods below."}
+						Set the project start date and target completion date. Date revisions are recorded in its history.
 					</CardDescription>
 				</CardHeader>
 				{/*
@@ -260,26 +251,6 @@ export function ProjectForm({
 				</CardContent>
 			</Card>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>Planned baseline</CardTitle>
-					<CardDescription>
-						Cumulative planned accomplishment per reporting period. Every
-						progress report is compared against these figures.
-					</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<BaselineEditor
-						startDate={startDate}
-						targetCompletionDate={targetCompletionDate}
-						value={baseline}
-						onChange={setBaseline}
-						errors={fieldErrors.baseline}
-						locked={baselineLocked}
-					/>
-				</CardContent>
-			</Card>
-
 			<div className="flex items-center justify-end gap-2">
 				<LinkButton href={cancelHref} variant="ghost">
 					Cancel
@@ -288,6 +259,7 @@ export function ProjectForm({
 					{pending ? "Saving…" : submitLabel}
 				</Button>
 			</div>
+      </fieldset>
 		</form>
 	);
 }

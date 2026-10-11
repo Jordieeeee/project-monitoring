@@ -31,11 +31,13 @@ const STATUS_OPTIONS = [
 ] as const;
 
 function href(params: {
+	view?: string;
 	role?: string;
 	status?: string;
 	q?: string;
 }): string {
 	const search = new URLSearchParams();
+	if (params.view === "historical") search.set("view", "historical");
 	if (params.role && params.role !== "ALL") search.set("role", params.role);
 	if (params.status && params.status !== "ALL") search.set("status", params.status);
 	if (params.q) search.set("q", params.q);
@@ -77,6 +79,7 @@ function Chip({
 }
 
 export function UserFilters({
+	view,
 	role,
 	status,
 	q,
@@ -89,6 +92,7 @@ export function UserFilters({
 	counts: Record<string, number>;
 	/** Every role present in the register, so the chips are never a dead end. */
 	roles: readonly UserRole[];
+	view: string;
 }) {
 	return (
 		<div className="space-y-3">
@@ -98,7 +102,7 @@ export function UserFilters({
 						active={status === "ALL"}
 						label="All accounts"
 						count={counts.ALL}
-						to={href({ role, q })}
+						to={href({ view, role, q })}
 					/>
 					{STATUS_OPTIONS.map((option) => (
 						<Chip
@@ -106,7 +110,7 @@ export function UserFilters({
 							active={status === option}
 							label={USER_STATUS_LABELS[option]}
 							count={counts[option]}
-							to={href({ role, status: option, q })}
+							to={href({ view, role, status: option, q })}
 						/>
 					))}
 				</ul>
@@ -118,14 +122,14 @@ export function UserFilters({
 						<Chip
 							active={role === "ALL"}
 							label="All roles"
-							to={href({ status, q })}
+							to={href({ view, status, q })}
 						/>
 						{roles.map((option) => (
 							<Chip
 								key={option}
 								active={role === option}
 								label={ROLE_LABELS[option]}
-								to={href({ role: option, status, q })}
+								to={href({ view, role: option, status, q })}
 							/>
 						))}
 					</ul>
@@ -137,7 +141,7 @@ export function UserFilters({
 				  See `user-search.tsx`; the chips above are `<Link>`s and were
 				  already soft, which is why only this control needed changing.
 				*/}
-				<UserSearch q={q} role={role} status={status} />
+				<UserSearch key={view} view={view} q={q} role={role} status={status} />
 			</div>
 		</div>
 	);

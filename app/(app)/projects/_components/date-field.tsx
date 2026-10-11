@@ -1,5 +1,6 @@
 "use client";
 
+import { FormSelect } from "@/components/ui/form-select";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Popover } from "@base-ui/react/popover";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -242,7 +243,7 @@ export function DateField({
 							aria-invalid={invalid || undefined}
 							aria-describedby={describedBy}
 							className={cn(
-								"flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-base transition-[color,background-color,border-color,box-shadow] duration-(--duration-fast) ease-out sm:h-9 sm:text-sm",
+								"flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-base transition-[color,background-color,border-color,box-shadow] duration-(--duration-fast) ease-out md:h-10 md:text-sm",
 								"hover:border-ring/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 								"aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
 							)}
@@ -259,14 +260,14 @@ export function DateField({
 				</Popover.Trigger>
 
 				<Popover.Portal>
-					<Popover.Positioner sideOffset={6} align="start" className="z-50">
+					<Popover.Positioner sideOffset={6} align="start" collisionPadding={8} className="z-50">
 						{/*
 						  Origin-aware scale-in from the trigger — the popover rule in
 						  CLAUDE.md §10. 180ms in, 120ms out, transform and opacity only.
 						*/}
 						<Popover.Popup
 							className={cn(
-								"w-[min(20.5rem,var(--available-width))] origin-(--transform-origin) rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg",
+								"max-h-(--available-height) w-[min(20.5rem,var(--available-width))] origin-(--transform-origin) overflow-y-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg",
 								"transition-[transform,opacity] duration-(--duration-enter) ease-out",
 								"data-starting-style:scale-[0.97] data-starting-style:opacity-0",
 								"data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit)",
@@ -286,34 +287,18 @@ export function DateField({
 								</Button>
 
 								<div className="flex flex-1 items-center gap-1.5">
-									<select
-										aria-label="Month"
+									<FormSelect aria-label="Month"
 										value={view.month}
 										onChange={(event) =>
 											setView({ ...view, month: Number(event.target.value) })
 										}
-										className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-									>
-										{MONTH_NAMES.map((month, index) => (
-											<option key={month} value={index}>
-												{month}
-											</option>
-										))}
-									</select>
-									<select
-										aria-label="Year"
+										className="h-9 w-auto flex-1 md:h-9" options={MONTH_NAMES.map((label, index) => ({ value: String(index), label }))} />
+									<FormSelect aria-label="Year"
 										value={view.year}
 										onChange={(event) =>
 											setView({ ...view, year: Number(event.target.value) })
 										}
-										className="num h-8 rounded-md border border-input bg-card px-2 text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-									>
-										{yearOptions.map((year) => (
-											<option key={year} value={year}>
-												{year}
-											</option>
-										))}
-									</select>
+										className="num h-9 w-24 md:h-9" options={yearOptions.map(year => ({ value: String(year), label: String(year) }))} />
 								</div>
 
 								<Button

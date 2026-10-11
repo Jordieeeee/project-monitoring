@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
+  provider = "postgresql"
 }
 
 enum OrgType {
@@ -35,6 +35,7 @@ enum ProjectStatus {
 }
 
 enum ReportStatus {
+  PUBLISHED
   DRAFT
   SUBMITTED
   RETURNED
@@ -59,18 +60,18 @@ model Organization {
 }
 
 model User {
-  id        String   @id                 // matches Supabase auth user id
+  id        String     @id // matches Supabase auth user id
   orgId     String
   name      String
   // Stored trimmed and lowercased. A unique index on lower(email) exists in the
   // database as well (migration 20260806…_user_provisioning); Prisma cannot
   // express a functional index, so `@unique` here is the plain one and the
   // case-insensitive rule is enforced in SQL.
-  email     String   @unique
+  email     String     @unique
   role      UserRole
   status    UserStatus @default(ACTIVE)
   lastLogin DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime   @default(now())
 
   // Provisioning trail. Kept on the row rather than derived from ActivityLog
   // because the list screen sorts and filters on it, and because the resend
@@ -81,16 +82,21 @@ model User {
   deactivatedAt   DateTime?
   deactivatedById String?
 
-  org                 Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  invitedBy           User?            @relation("UserInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
-  usersInvited        User[]           @relation("UserInvitedBy")
-  deactivatedBy       User?            @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: Restrict)
-  usersDeactivated    User[]           @relation("UserDeactivatedBy")
-  projectsCreated     Project[]        @relation("ProjectCreatedBy")
-  reportsSubmitted    ProgressReport[] @relation("ReportSubmittedBy")
-  attachmentsUploaded Attachment[]
-  reviewActions       ReviewAction[]
-  activityLogs        ActivityLog[]
+  org                   Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  invitedBy             User?              @relation("UserInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  usersInvited          User[]             @relation("UserInvitedBy")
+  deactivatedBy         User?              @relation("UserDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: Restrict)
+  usersDeactivated      User[]             @relation("UserDeactivatedBy")
+  documentsUploaded     DocumentVersion[]
+  documentsDeleted      Document[]         @relation("DocumentDeletedBy")
+  projectsResponsible   Project[]          @relation("ProjectResponsible")
+  milestonesResponsible ProjectMilestone[]
+  projectsDeleted       Project[]          @relation("ProjectDeletedBy")
+  projectsCreated       Project[]          @relation("ProjectCreatedBy")
+  reportsSubmitted      ProgressReport[]   @relation("ReportSubmittedBy")
+  attachmentsUploaded   Attachment[]
+  reviewActions         ReviewAction[]
+  activityLogs          ActivityLog[]
 
   @@index([orgId])
   @@index([status])
@@ -98,34 +104,44 @@ model User {
 }
 
 model Project {
-  id                   String        @id @default(uuid())
-  name                 String
-  location             String
-  budget               Decimal       @db.Decimal(15, 2)
-  contractor           String
-  startDate            DateTime
-  targetCompletionDate DateTime
+  id                           String        @id @default(uuid())
+  name                         String
+  location                     String?
+  description                  String?
+  responsibleId                String?
+  completedAt                  DateTime?
+  deletedAt                    DateTime?
+  deletedById                  String?
+  budget                       Decimal?       @db.Decimal(15, 2)
+  contractor                   String?
+  startDate                    DateTime?
+  targetCompletionDate         DateTime?
   // Set the first time a date is revised after reports exist; the contract
   // dates the baseline was drawn against are never overwritten.
   originalStartDate            DateTime?
   originalTargetCompletionDate DateTime?
-  status               ProjectStatus @default(ONGOING)
-  createdById          String
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
+  status                       ProjectStatus @default(ONGOING)
+  createdById                  String
+  createdAt                    DateTime      @default(now())
+  updatedAt                    DateTime      @updatedAt
 
-  createdBy User @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  targets   ProjectTarget[]
-  reports   ProgressReport[]
+  createdBy   User               @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  deletedBy   User?              @relation("ProjectDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+  responsible User?              @relation("ProjectResponsible", fields: [responsibleId], references: [id], onDelete: Restrict)
+  milestones  ProjectMilestone[]
+  documents   Document[]
+  targets     ProjectTarget[]
+  reports     ProgressReport[]
 
   @@index([status])
+  @@index([deletedAt])
   @@map("projects")
 }
 
 model ProjectTarget {
   id                String  @id @default(uuid())
   projectId         String
-  period            String                        // "2026-08"
+  period            String // "2026-08"
   plannedPercentage Decimal @db.Decimal(5, 2)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
@@ -137,7 +153,7 @@ model ProjectTarget {
 model ProgressReport {
   id               String       @id @default(uuid())
   projectId        String
-  period           String                          // "2026-08"
+  period           String // "2026-08"
   actualPercentage Decimal      @db.Decimal(5, 2)
   workAccomplished String
   issues           String?
@@ -149,16 +165,19 @@ model ProgressReport {
   correctionReason String?
   submittedById    String
   submittedAt      DateTime?
+  publishedAt      DateTime?
+  origin           String       @default("LEGACY_SLW")
   revisionNo       Int          @default(1)
   supersedesId     String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  project      Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  submittedBy  User             @relation("ReportSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
-  supersedes   ProgressReport?  @relation("ReportRevision", fields: [supersedesId], references: [id])
-  supersededBy ProgressReport[] @relation("ReportRevision")
-  attachments  Attachment[]
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  submittedBy   User             @relation("ReportSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  supersedes    ProgressReport?  @relation("ReportRevision", fields: [supersedesId], references: [id])
+  supersededBy  ProgressReport[] @relation("ReportRevision")
+  documents     ReportDocument[]
+  attachments   Attachment[]
   reviewActions ReviewAction[]
 
   @@unique([projectId, period, revisionNo])
@@ -168,14 +187,15 @@ model ProgressReport {
 }
 
 model Attachment {
-  id           String   @id @default(uuid())
-  reportId     String
-  filename     String
-  storagePath  String
-  fileSize     Int
-  mimeType     String
-  uploadedById String
-  uploadedAt   DateTime @default(now())
+  repositoryVersion DocumentVersion?
+  id                String           @id @default(uuid())
+  reportId          String
+  filename          String
+  storagePath       String
+  fileSize          Int
+  mimeType          String
+  uploadedById      String
+  uploadedAt        DateTime         @default(now())
 
   report     ProgressReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
   uploadedBy User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
@@ -185,12 +205,12 @@ model Attachment {
 }
 
 model ReviewAction {
-  id       String           @id @default(uuid())
-  reportId String
-  action   ReviewActionType
-  comments String?
+  id        String           @id @default(uuid())
+  reportId  String
+  action    ReviewActionType
+  comments  String?
   actedById String
-  actedAt  DateTime         @default(now())
+  actedAt   DateTime         @default(now())
 
   report  ProgressReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
   actedBy User           @relation(fields: [actedById], references: [id], onDelete: Restrict)
@@ -217,4 +237,107 @@ model ActivityLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("activity_logs")
+}
+
+// Local project repository. Historical Attachment rows remain intact.
+enum DocumentCategory {
+  CONTRACTS
+  PLANS
+  REPORTS
+  PHOTOS
+  OTHER
+}
+
+enum DocumentState {
+  PENDING
+  READY
+  QUARANTINED
+  MISSING
+  FAILED
+}
+
+enum StorageBackend {
+  LOCAL
+  SUPABASE
+}
+
+model Document {
+  id               String            @id @default(uuid())
+  projectId        String
+  title            String
+  category         DocumentCategory  @default(OTHER)
+  currentVersionNo Int               @default(0)
+  // Maintained by database triggers from the current READY version, never browser input.
+  currentMimeType  String?
+  deletedAt        DateTime?
+  deletedById      String?
+  deletedBy        User?             @relation("DocumentDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  versions         DocumentVersion[]
+
+  @@index([projectId, deletedAt, category])
+  @@index([deletedAt, currentMimeType])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id                 String           @id @default(uuid())
+  documentId         String
+  versionNo          Int
+  filename           String
+  storageKey         String           @unique
+  backend            StorageBackend   @default(LOCAL)
+  mimeType           String
+  fileSize           Int
+  sha256             String?
+  state              DocumentState    @default(PENDING)
+  uploadedById       String
+  uploadedAt         DateTime         @default(now())
+  replacementNote    String?
+  description          String?
+  descriptionState     String @default("UNAVAILABLE")
+  descriptionSource    String?
+  descriptionUpdatedAt DateTime?
+  descriptionJobToken  String?
+  descriptionStartedAt DateTime?
+  descriptionRevision  Int @default(0)
+  descriptionError     String?
+  sourceAttachmentId String?          @unique
+  sourceAttachment   Attachment?      @relation(fields: [sourceAttachmentId], references: [id], onDelete: Restrict)
+  operationId        String           @unique
+  failureReason      String?
+  document           Document         @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  uploadedBy         User             @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  reports            ReportDocument[]
+
+  @@unique([documentId, versionNo])
+  @@index([state, uploadedAt])
+  @@map("document_versions")
+}
+
+model ReportDocument {
+  reportId  String
+  versionId String
+  report    ProgressReport  @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  version   DocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@id([reportId, versionId])
+  @@map("report_documents")
+}
+
+model ProjectMilestone {
+  id            String    @id @default(uuid())
+  projectId     String
+  title         String
+  dueDate       DateTime
+  completedAt   DateTime?
+  responsibleId String?
+  createdAt     DateTime  @default(now())
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  responsible   User?     @relation(fields: [responsibleId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, dueDate])
+  @@map("project_milestones")
 }

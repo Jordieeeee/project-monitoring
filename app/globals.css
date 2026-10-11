@@ -6,8 +6,8 @@
 
 /* =============================================================================
    DESIGN LANGUAGE — TWD Project Monitoring
-   The full rationale lives in CLAUDE.md §10. This file is the source of truth
-   for the values; that file is the source of truth for when to reach for them.
+   Light colors follow TWD-ADMIN/client/src/utils/palette.js.
+   Shared semantic tokens preserve the existing component and dark-theme APIs.
    ============================================================================= */
 
 @theme inline {
@@ -44,6 +44,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -109,161 +110,94 @@
 }
 
 :root {
-  /* ---------------------------------------------------------------------
-     THE INSTITUTIONAL BLUE SCALE — the client's supplied palette, unaltered.
-     These seven values are fixed; everything else in this file is derived.
-     Their measured contrast and the role each one is allowed to play are in
-     CLAUDE.md §10. Read that table before using one: --brand-600, -500 and
-     -400 CANNOT carry white text at normal size (4.80:1, 3.67:1, 2.81:1) and
-     are restricted to strokes, rules and dark-theme text.
-     --------------------------------------------------------------------- */
-  --brand-900: oklch(0.2275 0.0647 250); /* #001D39 */
-  --brand-800: oklch(0.3716 0.1025 252); /* #0A4174 */
-  --brand-600: oklch(0.5509 0.0813 247); /* #49769F */
-  --brand-500: oklch(0.6119 0.0722 220); /* #4E8EA2 */
-  --brand-400: oklch(0.6819 0.0604 220); /* #6EA2B3 */
-  --brand-300: oklch(0.7702 0.0913 238); /* #7BBDE8 */
-  --brand-200: oklch(0.8677 0.0373 235); /* #BDD8E9 */
+  /* Source of truth: TWD-ADMIN/client/src/utils/palette.js and index.css.
+     Source colors are centralized here rather than copied into components. */
+  --twd-bg: #E8F1F8;
+  /* The current TWD Admin reference uses a white sidebar. */
+  --twd-sidebar: #FFFFFF;
+  --twd-surface: #FFFFFF;
+  --twd-primary: #1A4F8B;
+  --twd-primary-hover: #153F6F;
+  --twd-heading: #0D2E5C;
+  --twd-accent: #4A90C4;
+  --twd-muted: #6B8CAE;
+  --twd-active-bg: #EAF2FB;
+  --twd-border: #D4E3F0;
+  --twd-success: #1A7A4A;
+  --twd-warning: #E67E22;
+  --twd-danger: #C0392B;
 
-  /* THE HEADER BAND. The one saturated surface in the product, and the only
-     place the institution asserts itself. It is the SAME in both themes: the
-     District's seal has one correct backdrop, and a band that does not
-     re-render between themes is a band that is measured once and stays
-     right. White on --brand-900 is 16.05:1. */
-  --header: var(--brand-900);
-  --header-foreground: oklch(0.98 0.004 250);
-  --header-muted: oklch(0.795 0.045 245); /* 9.00:1 on the band */
-  --header-border: oklch(0.34 0.06 250);
-  /* A recessed WELL inside the band, for a control that groups several
-     targets — today only the appearance switcher. It is deliberately DARKER
-     than the band rather than lighter: lifting the track towards white is
-     what breaks the icons sitting on it (--header-muted lands at 2.89:1 on a
-     14%-white track, against a 4.5:1 floor), whereas sinking it leaves every
-     foreground on the band with MORE contrast, not less. 9.76:1 for a muted
-     icon, 9.03:1 for the focus ring. Its own edge against the band is only
-     1.08:1, so the pill's hairline is what states the shape. */
-  --header-well: oklch(0.19 0.06 250);
+  /* Retained institutional scale supports the existing dark theme and charts. */
+  --brand-900: oklch(0.2275 0.0647 250);
+  --brand-800: oklch(0.3716 0.1025 252);
+  --brand-600: oklch(0.5509 0.0813 247);
+  --brand-500: oklch(0.6119 0.0722 220);
+  --brand-400: oklch(0.6819 0.0604 220);
+  --brand-300: oklch(0.7702 0.0913 238);
+  --brand-200: oklch(0.8677 0.0373 235);
 
-  /* THE ACTIVE SEGMENT OF THE APPEARANCE SWITCHER — one colour, every surface.
-     The control sits on two surfaces of opposite polarity (the navy band and
-     plain paper) and on both themes, and "the selected option looks the same
-     everywhere" is a requirement, not a nicety: it is the same control doing
-     the same job, and a reader who learns it in the header should not have to
-     re-learn it on the sign-in screen.
+  /* One dimension controls the sidebar brand and the content header. */
+  --app-header-height: 5rem;
+  --header: var(--twd-surface);
+  --header-foreground: var(--twd-heading);
+  --header-muted: var(--twd-primary);
+  --header-border: var(--twd-border);
+  --header-well: var(--twd-active-bg);
+  --switch-active: var(--twd-primary);
+  --switch-active-foreground: var(--twd-surface);
 
-     🔴 --brand-600 IS THE ONLY VALUE IN THE PALETTE THAT SURVIVES ALL FOUR
-     CONTEXTS. Measured as a fill against every track it must sit on:
-       icon on thumb            4.60:1
-       vs the band's well       3.84:1
-       vs --muted, light        4.25:1
-       vs --muted, dark         3.06:1
-     --brand-800 disappears on the band (1.77:1) and in dark theme (1.41:1);
-     --brand-300 disappears on light paper (1.81:1). Both were measured before
-     this was chosen — do not swap in a "nicer" blue without repeating that.
+  --background: var(--twd-bg);
+  --foreground: var(--twd-heading);
+  --card: var(--twd-surface);
+  --card-foreground: var(--twd-heading);
+  --popover: var(--twd-surface);
+  --popover-foreground: var(--twd-heading);
+  --primary: var(--twd-primary);
+  --primary-hover: var(--twd-primary-hover);
+  --primary-foreground: var(--twd-surface);
+  --secondary: var(--twd-active-bg);
+  --secondary-foreground: var(--twd-primary);
+  --muted: var(--twd-active-bg);
+  /* Keep small secondary text readable using the source primary blue. */
+  --muted-foreground: var(--twd-primary);
+  --accent: var(--twd-active-bg);
+  --accent-foreground: var(--twd-primary);
+  --destructive: var(--twd-danger);
+  --surface-selected: var(--twd-active-bg);
+  --border: var(--twd-border);
+  --input: var(--twd-accent);
+  --ring: var(--twd-primary);
 
-     These two are deliberately theme-INDEPENDENT, like the header band: the
-     active state is identity, not palette, so it is measured once. */
-  --switch-active: var(--brand-600);
-  --switch-active-foreground: var(--header-foreground);
-
-  /* BASE. Cool-tinted institutional neutrals at hue 250 — the chroma is
-     0.0015–0.012, below a perceptible cast, but enough that the greys belong
-     to the same family as the blues above rather than reading as a foreign
-     warm paper the navy was dropped onto. A saturated surface is deliberately
-     NOT used as the page: this is a dense table application and #BDD8E9
-     behind a column of figures costs legibility.
-     `--card` sits ABOVE `--background` in lightness so a card has presence
-     without needing a shadow: a document laid on a desk. */
-  --background: oklch(0.985 0.003 250);
-  --foreground: oklch(0.205 0.042 250); /* 17.15:1 on --background */
-  --card: oklch(0.999 0.0015 250);
-  --card-foreground: oklch(0.205 0.042 250);
-  --popover: oklch(0.999 0.0015 250);
-  --popover-foreground: oklch(0.205 0.042 250);
-
-  /* PRIMARY ACTION. #0A4174 — the one blue in the scale that carries white
-     text comfortably (9.95:1). Buttons, links, active navigation. */
-  --primary: var(--brand-800);
-  --primary-foreground: oklch(0.985 0.003 250);
-  --secondary: oklch(0.958 0.008 250);
-  --secondary-foreground: var(--brand-800);
-  --muted: oklch(0.958 0.008 250);
-  /* Darkened from the shadcn default (0.556) so secondary text clears WCAG AA
-     on muted surfaces: 5.19:1 on --muted, 5.61:1 on --background, 5.84:1 on
-     --card. Do not revert it. */
-  --muted-foreground: oklch(0.505 0.024 250);
-  --accent: oklch(0.945 0.02 245);
-  --accent-foreground: oklch(0.3 0.09 252);
-  --destructive: oklch(0.505 0.2 27);
-
-  /** Selected / current row. Derived from #BDD8E9, used as a surface only. */
-  --surface-selected: oklch(0.93 0.03 240);
-
-  /* STATUS PALETTE.
-     Two rules hold this together and both are load-bearing.
-
-     1. The label ALWAYS renders. Colour is reinforcement, never the only
-        carrier of meaning — see WCAG 1.4.1, and the ~8% of men with red-green
-        colour blindness who use this system unscreened.
-     2. Lightness is staggered by SEVERITY, so the ladder survives greyscale:
-        overdue is the darkest fill and the darkest text, archived the
-        lightest. Printed in black and white, or read by a monochromat, the
-        urgency ordering still comes through. Every pair is >= 5.6:1 against
-        its own fill and >= 6.6:1 as text on --background or --card.
-
-     3. NEW, and the reason this block changed: STATUS IS NEVER BLUE. The blue
-        scale above now owns every structural surface in the product — the
-        header, the primary button, the focus ring, the active nav item, the
-        chart ink. A blue status pill in that company stops reading as a
-        status and starts reading as chrome. "Submitted / with TWD" was
-        oklch(...240), one hue-step from --brand-800, and has been moved to
-        violet 300. Red, amber, violet, green, grey: five hues that are told
-        apart at a glance and stay apart in greyscale. */
-  --status-overdue: oklch(0.94 0.045 25); /* 7.95:1 */
-  --status-overdue-foreground: oklch(0.4 0.17 27);
-  --status-returned: oklch(0.95 0.055 85); /* 6.99:1 */
-  --status-returned-foreground: oklch(0.435 0.115 70);
-  --status-ongoing: oklch(0.962 0.03 300); /* 7.28:1 */
+  /* Status meaning is retained. Success/danger use the Admin palette;
+     violet continues to distinguish ongoing records from navigation blue. */
+  --status-overdue: rgb(192 57 43 / 12%);
+  --status-overdue-foreground: var(--twd-danger);
+  --status-returned: rgb(230 126 34 / 12%);
+  --status-returned-foreground: var(--twd-heading);
+  --status-ongoing: oklch(0.962 0.03 300);
   --status-ongoing-foreground: oklch(0.445 0.16 300);
-  --status-completed: oklch(0.966 0.042 155); /* 6.36:1 */
-  --status-completed-foreground: oklch(0.455 0.1 160);
-  --status-archived: oklch(0.978 0.004 250); /* 5.62:1 */
-  --status-archived-foreground: oklch(0.5 0.02 250);
+  --status-completed: rgb(26 122 74 / 12%);
+  --status-completed-foreground: var(--twd-success);
+  --status-archived: var(--twd-active-bg);
+  --status-archived-foreground: var(--twd-primary);
 
-  /* --border is a DECORATIVE hairline: card edges, table row rules, dividers.
-     It is not the boundary of any control, so WCAG 1.4.11's 3:1 does not
-     apply to it and forcing it there would put a grey cage around every table
-     in the product. --input IS a control boundary — for a text field with no
-     fill of its own it is the only thing saying "type here" — so it clears
-     3:1 in both themes (3.92:1 on --card, 3.77:1 on --background). That is a
-     deliberate departure from the shadcn default, which fails. */
-  --border: oklch(0.9 0.012 250);
-  --input: oklch(0.6 0.035 250);
-  --ring: var(--brand-600); /* 4.60:1 on --background */
-
-  /* Chart ink. Actual is the news and takes the strong navy; planned is the
-     agreement it is measured against and takes the mid blue. Both are also
-     distinguished by line weight and dash pattern — see lib note in
-     `s-curve.tsx`; colour here is the third signal, not the first. */
-  --chart-actual: var(--brand-800); /* 10.36:1 on --card */
-  --chart-planned: var(--brand-600); /* 4.78:1 on --card */
-  --chart-grid: oklch(0.9 0.012 250);
-
-  --chart-1: var(--brand-800);
-  --chart-2: var(--brand-600);
+  --chart-actual: var(--twd-primary);
+  --chart-planned: var(--twd-accent);
+  --chart-grid: var(--twd-border);
+  --chart-1: var(--twd-primary);
+  --chart-2: var(--twd-accent);
   --chart-3: var(--brand-500);
   --chart-4: var(--brand-400);
   --chart-5: var(--brand-300);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.003 250);
-  --sidebar-foreground: oklch(0.205 0.042 250);
-  --sidebar-primary: var(--brand-800);
-  --sidebar-primary-foreground: oklch(0.985 0.003 250);
-  --sidebar-accent: oklch(0.958 0.008 250);
-  --sidebar-accent-foreground: var(--brand-800);
-  --sidebar-border: oklch(0.9 0.012 250);
-  --sidebar-ring: var(--brand-600);
-
+  --radius: 0.5rem;
+  --sidebar: var(--twd-sidebar);
+  --sidebar-foreground: var(--twd-heading);
+  --sidebar-primary: var(--twd-primary);
+  --sidebar-primary-foreground: var(--twd-surface);
+  --sidebar-accent: var(--twd-active-bg);
+  --sidebar-accent-foreground: var(--twd-primary);
+  --sidebar-border: var(--twd-border);
+  --sidebar-ring: var(--twd-primary);
   color-scheme: light;
 }
 
@@ -271,15 +205,15 @@
   /* The scale itself does not change — it is the client's identity, not a
      theme. What changes is which end of it is reachable: --brand-800 is
      2.02:1 on black and unusable here, so the dark theme's primary action,
-     focus ring and chart ink move up to --brand-300 / --brand-400. The header
-     band alone is inherited unchanged from :root. */
+     focus ring and chart ink move up to --brand-300 / --brand-400. The header follows the card surface in dark appearance. */
   --background: oklch(0.168 0.018 250);
   --foreground: oklch(0.975 0.004 250);
   --card: oklch(0.212 0.022 250);
   --card-foreground: oklch(0.975 0.004 250);
   --popover: oklch(0.212 0.022 250);
   --popover-foreground: oklch(0.975 0.004 250);
-  --primary: var(--brand-300); /* 9.04:1 with --primary-foreground */
+  --primary: var(--brand-300); /* Existing accessible dark appearance. */
+  --primary-hover: var(--brand-200);
   --primary-foreground: oklch(0.19 0.04 250);
   --secondary: oklch(0.278 0.022 250);
   --secondary-foreground: oklch(0.975 0.004 250);
@@ -331,6 +265,12 @@
   --sidebar-accent-foreground: oklch(0.975 0.004 250);
   --sidebar-border: oklch(0.34 0.025 250);
   --sidebar-ring: oklch(0.66 0.09 243);
+  --header: oklch(0.212 0.022 250);
+  --header-foreground: oklch(0.975 0.004 250);
+  --header-muted: oklch(0.735 0.022 250);
+  --header-border: oklch(0.34 0.025 250);
+  --header-well: oklch(0.278 0.022 250);
+  --switch-active: var(--brand-600);
 
   color-scheme: dark;
 }
@@ -346,8 +286,8 @@
    RESPONSIVE
    Breakpoints are Tailwind's defaults, unchanged — sm 640, md 768, lg 1024,
    xl 1280, 2xl 1536 — and the meaning each one carries in this product is
-   documented in CLAUDE.md §11. The one that matters most is `md`: below it a
-   data table becomes a card list, at and above it the table appears.
+   kept for the shell. Record tables use the page container at 56rem instead
+   of the viewport, so opening a sidebar cannot squeeze a desktop table.
    Everything here is mobile-first, so the un-prefixed class is the phone.
    ============================================================================= */
 
@@ -362,6 +302,20 @@
  */
 @utility pb-safe {
   padding-bottom: max(var(--spacing-safe-fallback, 0px), env(safe-area-inset-bottom));
+}
+
+/* One safe gutter for the header, page and footer, at every shell width. */
+@utility page-gutter {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  @media (min-width: 640px) {
+    padding-left: max(1.5rem, env(safe-area-inset-left));
+    padding-right: max(1.5rem, env(safe-area-inset-right));
+  }
+  @media (min-width: 1024px) {
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
+  }
 }
 
 @utility px-safe {
@@ -393,31 +347,18 @@
   }
 }
 
-/**
- * THE HEADER BAND — the one saturated surface in the product.
- *
- * Rather than restyling every control that happens to sit on navy, this
- * re-scopes the surface tokens for its subtree. `bg-muted`, `text-foreground`,
- * `border` and `focus-visible:ring-ring` already resolve through those
- * variables, so the existing nav links, the ghost theme toggle and the outline
- * sign-out button render correctly on the band with no per-component override
- * and no second copy of their styles to keep in sync.
- *
- * The band is identical in light and dark, so these pairs are measured once:
- * label 16.05:1, secondary label 9.00:1, focus ring 8.33:1, active nav label
- * on its own fill 11.50:1.
- */
+/** Shared header surface. Control colors stay readable in both appearances. */
 @utility header-band {
   background-color: var(--header);
   --background: var(--header);
   --foreground: var(--header-foreground);
   --muted-foreground: var(--header-muted);
-  --muted: color-mix(in oklch, var(--header-foreground) 14%, transparent);
-  --accent: color-mix(in oklch, var(--header-foreground) 14%, transparent);
+  --muted: var(--header-well);
+  --accent: var(--header-well);
   --accent-foreground: var(--header-foreground);
   --border: var(--header-border);
   --input: var(--header-border);
-  --ring: var(--brand-300);
+  --ring: var(--sidebar-ring);
   color: var(--header-foreground);
 }
 

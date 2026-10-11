@@ -9,8 +9,8 @@ import type {
 export const ROLE_LABELS: Record<UserRole, string> = {
 	ADMIN: "Administrator",
 	GM: "General Manager",
-	TWD_VIEWER: "Viewer",
-	SLW_SUBMITTER: "Submitter",
+	TWD_VIEWER: "Historical viewer",
+	SLW_SUBMITTER: "Historical SLW submitter",
 };
 
 export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
@@ -20,6 +20,7 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 };
 
 export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+	PUBLISHED: "Published",
 	DRAFT: "Draft",
 	SUBMITTED: "Submitted",
 	RETURNED: "Returned",
@@ -28,9 +29,10 @@ export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
 
 /** What each status means to the person reading it, in one line. */
 export const REPORT_STATUS_MEANING: Record<ReportStatus, string> = {
-	DRAFT: "Not sent. Only your organisation can see this.",
-	SUBMITTED: "With TWD for review. It can no longer be edited.",
-	RETURNED: "TWD sent this back for correction. Fix it and resubmit.",
+	PUBLISHED: "Published by a TWD administrator. This is an immutable official update.",
+	DRAFT: "Unpublished internal draft. Excluded from official progress.",
+	SUBMITTED: "Historical submission awaiting a decision at cutover. Retained unchanged.",
+	RETURNED: "Historical return for correction. Retained unchanged; Admin can create a new revision.",
 	APPROVED: "Accepted by TWD. It is now part of the official record.",
 };
 
@@ -42,7 +44,24 @@ export const REVIEW_ACTION_LABELS: Record<ReviewActionType, string> = {
 
 /** Audit actions written by the registry, submission and review modules. */
 export const ACTIVITY_LABELS: Record<string, string> = {
-	PROJECT_CREATED: "Project registered",
+	REPORT_PUBLISHED: "Progress update published",
+  REPORT_REVISION_STARTED: "Progress correction started",
+  DOCUMENT_PREVIEWED: "Document previewed",
+  DOCUMENT_DOWNLOADED: "Document downloaded",
+  DOCUMENT_METADATA_UPDATED: "Document details updated",
+  DOCUMENT_ACCESSED: "Document viewed or downloaded",
+  REPORT_DOCUMENT_LINKED: "Document linked to progress update",
+  REPORT_DOCUMENT_UNLINKED: "Document unlinked from draft",
+  DOCUMENT_UPDATED: "Document details updated",
+  DOCUMENT_UPLOADED: "Project document uploaded",
+  DOCUMENT_REPLACED: "Document version replaced",
+  DOCUMENT_DELETED: "Document moved to trash",
+  DOCUMENT_RESTORED: "Document restored",
+  PROJECT_COMPLETED: "Project completed",
+  PROJECT_REOPENED: "Project reopened",
+  MILESTONE_CREATED: "Milestone created",
+  MILESTONE_UPDATED: "Milestone updated",
+  PROJECT_CREATED: "Project registered",
 	PROJECT_UPDATED: "Project updated",
 	PROJECT_ARCHIVED: "Project archived",
 	PROJECT_RESTORED: "Project restored to the active registry",

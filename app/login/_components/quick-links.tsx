@@ -275,40 +275,23 @@ const QUICK_LINKS: QuickLink[] = [
 		label: "User Guide",
 		title: "Using this system",
 		description:
-			"What this portal holds and how one reporting period runs through it.",
+			"Manage internal project records and documents securely.",
 		body: (
 			<div className="space-y-6">
 				<Band title="Who does what">
 					<DefinitionList>
-						<Definition term="South Luzon Water">
-							Files progress for each reporting period, with the supporting
-							documents.
-						</Definition>
-						<Definition term="General Manager">
-							Reviews what was filed and either approves it or returns it with
-							comments.
-						</Definition>
-						<Definition term="Administrator">
-							Registers projects and their planned baselines, and issues
-							accounts.
-						</Definition>
-						<Definition term="District staff">
-							Read the approved record. Nothing is a record until it is
-							approved.
-						</Definition>
+						<Definition term="South Luzon Water">Provides project documents to TWD personnel.</Definition>
+                        <Definition term="General Manager">Views projects and uploads, reviews, previews and downloads documents.</Definition>
+                        <Definition term="Administrator">Creates and maintains projects, organizes documents and manages authorized accounts.</Definition>
 					</DefinitionList>
 				</Band>
 
-				<Band title="A reporting period, start to finish">
-					<Steps
-						items={[
-							"An administrator registers the project and the planned percentage it should reach in each period.",
-							"South Luzon Water enters what was actually accomplished, attaches the evidence, and submits it to the District.",
-							"The General Manager approves it, or returns it with the reason. A returned report is corrected and submitted again.",
-							"An approved report is the official figure. It is never edited afterwards — a correction is filed as a new revision that names the report it replaces.",
-						]}
-					/>
-				</Band>
+                <Band title="From project file to retained record"><Steps items={[
+                  "An administrator registers a project with its information and dates.",
+                  "An authorized Admin or GM uploads the project documents received from SLW.",
+                  "The backend checks and centrally stores each file, then extracts a description for review.",
+                  "Authorized personnel search, preview and download files. Replacements retain earlier versions and important actions are logged.",
+                ]} /></Band>
 
 				<Note>
 					Every screen shows only what your account is entitled to, and every
@@ -448,7 +431,7 @@ const QUICK_LINKS: QuickLink[] = [
 						q: "Can two of us share one login?",
 						a: (
 							<>
-								No. Every submission, decision and correction is recorded
+								No. Every upload, replacement and important change is recorded
 								permanently against the person who made it, and a shared login
 								would make that record wrong about who did what. Ask an
 								administrator to issue an account for each person.
@@ -456,25 +439,12 @@ const QUICK_LINKS: QuickLink[] = [
 						),
 					},
 					{
-						q: "Why can I not see a report I know was filed?",
-						a: (
-							<>
-								Until the General Manager approves it, a report is visible only
-								to the organisation that filed it and to the District officers
-								reviewing it. Approval is what turns a submission into the
-								record.
-							</>
-						),
+						q: "Where are project documents stored?",
+						a: <>Files are stored centrally on the backend PC. Authorized Admin and GM accounts can preview and download them from Documents. The storage computer must be online.</>,
 					},
 					{
-						q: "There is a mistake in a report that was already approved.",
-						a: (
-							<>
-								Approved figures are never edited. The correction is filed as a
-								new revision that points at the report it replaces, so the
-								original and the correction both stay on the record.
-							</>
-						),
+						q: "How do I correct a document or description?",
+						a: <>Open its details. Upload a replacement version to retain the earlier file, or edit the description for the relevant version. Changes are recorded in the project activity history.</>,
 					},
 				].map((item) => (
 					<AccordionItem key={item.q} value={item.q}>
@@ -502,7 +472,7 @@ const QUICK_LINKS: QuickLink[] = [
 						</Definition>
 						<Definition term="Figures and decisions">
 							The Office of the General Manager. Nothing about an approved
-							report is changed by a system administrator.
+							record is changed by a system administrator.
 						</Definition>
 					</DefinitionList>
 				</Band>
@@ -539,7 +509,7 @@ const QUICK_LINKS: QuickLink[] = [
 export function QuickLinks() {
 	return (
 		<div>
-			<h3 className="mb-3 text-sm font-bold text-white">Quick Links</h3>
+			<h3 className="mb-3 text-sm font-bold text-foreground">Quick Links</h3>
 			<ul className="flex flex-col gap-2 text-sm">
 				{QUICK_LINKS.map((link) => (
 					<li key={link.key}>
@@ -548,14 +518,7 @@ export function QuickLinks() {
 								render={
 									<button
 										type="button"
-										/*
-										  Full-strength --brand-300 for the focus ring, not the
-										  `ring-ring/50` used on paper: --ring is --brand-600 here
-										  and half-opacity brand-600 on this navy is nowhere near
-										  WCAG 1.4.11's 3:1. brand-300 on the band measures 8.33:1
-										  (CLAUDE.md §10).
-										*/
-										className="rounded-sm text-left text-[#8BA3BB] transition-colors duration-(--duration-fast) hover:text-white focus-visible:text-white focus-visible:ring-3 focus-visible:ring-brand-300 focus-visible:outline-none"
+									className="rounded-sm text-left text-primary transition-colors duration-(--duration-fast) hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 									/>
 								}
 							>

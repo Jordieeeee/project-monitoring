@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { lockProject, ProjectUnavailableError } from "@/lib/server/project-lock";
 
 import type { Prisma, ProjectStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -14,7 +15,7 @@ import { PROJECT_LIFECYCLE_ROLES } from "@/lib/project-lifecycle";
 import { prisma } from "@/lib/prisma";
 import type { ActionState } from "@/lib/types/projects";
 
-import { type BaselineEntry, parseProjectForm } from "./schema";
+import { parseProjectForm } from "./schema";
 
 /** A rule violation the user can understand and act on. */
 class RegistryError extends Error {}
@@ -26,7 +27,8 @@ async function clientIp(): Promise<string | null> {
 }
 
 function toFailure(error: unknown): ActionState {
-	if (error instanceof RegistryError) {
+	if ((error as { code?: string })?.code === "P2002") return { ok: false, fieldErrors: { name: ["A project with this title already exists. Use its Documents section, or enter a distinct project title."] } };
+	if (error instanceof RegistryError || error instanceof ProjectUnavailableError) {
 		return { ok: false, formError: error.message };
 	}
 	throw error;
@@ -38,104 +40,17 @@ function changed(from: string, to: string): FieldChange | null {
 	return from === to ? null : { from, to };
 }
 
-function decimalString(value: { toString(): string }): string {
+function decimalString(value: { toString(): string } | null): string {
+	if (!value) return "";
 	const parsed = parsePesoInput(value.toString());
 	return parsed.ok ? parsed.value : value.toString();
 }
 
-function dateString(value: Date): string {
-	return value.toISOString().slice(0, 10);
+function dateString(value: Date | null): string {
+	return value?.toISOString().slice(0, 10) ?? "";
 }
 
-function sameBaseline(
-	existing: { period: string; plannedPercentage: { toString(): string } }[],
-	next: BaselineEntry[],
-): boolean {
-	if (existing.length !== next.length) return false;
-	const before = [...existing]
-		.map((row) => `${row.period}:${Number(row.plannedPercentage.toString())}`)
-		.sort();
-	const after = [...next]
-		.map((row) => `${row.period}:${Number(row.plannedPercentage)}`)
-		.sort();
-	return before.every((value, index) => value === after[index]);
-}
-
-export async function createProject(
-	_prevState: ActionState,
-	formData: FormData,
-): Promise<ActionState> {
-	const user = await getCurrentUser();
-	assertRole(user, "ADMIN");
-
-	const parsed = parseProjectForm(formData, { withBaseline: true });
-	if (!parsed.ok) {
-		return {
-			ok: false,
-			fieldErrors: parsed.fieldErrors,
-			formError: parsed.formErrors[0],
-		};
-	}
-
-	const baseline = parsed.data.baseline ?? [];
-	const ipAddress = await clientIp();
-	let projectId: string;
-
-	try {
-		projectId = await prisma.$transaction(async (tx) => {
-			const project = await tx.project.create({
-				data: {
-					name: parsed.data.name,
-					location: parsed.data.location,
-					budget: parsed.data.budget,
-					contractor: parsed.data.contractor,
-					startDate: parsed.data.startDate,
-					targetCompletionDate: parsed.data.targetCompletionDate,
-					createdById: user.id,
-					targets: {
-						create: baseline.map((entry) => ({
-							period: entry.period,
-							plannedPercentage: entry.plannedPercentage,
-						})),
-					},
-				},
-				select: { id: true },
-			});
-
-			await tx.activityLog.create({
-				data: {
-					userId: user.id,
-					orgId: user.orgId,
-					entityType: "Project",
-					entityId: project.id,
-					action: "PROJECT_CREATED",
-					details: {
-						name: parsed.data.name,
-						budget: parsed.data.budget,
-						periods: baseline.length,
-					},
-					ipAddress,
-				},
-			});
-
-			return project.id;
-		});
-	} catch (error) {
-		return toFailure(error);
-	}
-
-	revalidatePath("/projects");
-	redirect(`/projects/${projectId}`);
-}
-
-/**
- * Editing rules once progress reports exist:
- *   name / location / contractor / budget — editable, every change logged.
- *   startDate / targetCompletionDate      — editable, the original preserved.
- *   planned baseline                      — locked, it is what actuals are
- *                                           measured against.
- * The lock is decided from the database, never from the submitted form.
- */
+/** Project metadata and date revisions remain editable; historical percentage baselines are never mutated. */
 export async function updateProject(
 	projectId: string,
 	_prevState: ActionState,
@@ -144,12 +59,7 @@ export async function updateProject(
 	const user = await getCurrentUser();
 	assertRole(user, "ADMIN");
 
-	const reportsBeforeParse = await prisma.progressReport.count({
-		where: { projectId },
-	});
-	const baselineLocked = reportsBeforeParse > 0;
-
-	const parsed = parseProjectForm(formData, { withBaseline: !baselineLocked });
+	const parsed = parseProjectForm(formData);
 	if (!parsed.ok) {
 		return {
 			ok: false,
@@ -162,6 +72,7 @@ export async function updateProject(
 
 	try {
 		await prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
 			const existing = await tx.project.findUnique({
 				where: { id: projectId },
 				select: {
@@ -174,7 +85,6 @@ export async function updateProject(
 					originalStartDate: true,
 					originalTargetCompletionDate: true,
 					status: true,
-					targets: { select: { period: true, plannedPercentage: true } },
 				},
 			});
 			if (!existing) throw new RegistryError("That project no longer exists.");
@@ -182,27 +92,15 @@ export async function updateProject(
 				throw new RegistryError("Archived projects cannot be edited.");
 			}
 
-			// Authoritative re-check: a report submitted while this form was open
-			// locks the baseline, even though the form was rendered unlocked.
 			const reports = await tx.progressReport.count({ where: { projectId } });
-			if (reports > 0 && parsed.data.baseline !== null) {
-				throw new RegistryError(
-					"A progress report was filed while you were editing. The planned baseline is now locked — reopen the project and try again.",
-				);
-			}
-			if (reports === 0 && parsed.data.baseline === null) {
-				throw new RegistryError(
-					"This project changed while you were editing it. Reopen the project and try again.",
-				);
-			}
 
 			const changes: Record<string, FieldChange> = {};
 			const nameChange = changed(existing.name, parsed.data.name);
 			if (nameChange) changes.name = nameChange;
-			const locationChange = changed(existing.location, parsed.data.location);
+			const locationChange = changed(existing.location ?? "", parsed.data.location);
 			if (locationChange) changes.location = locationChange;
 			const contractorChange = changed(
-				existing.contractor,
+				existing.contractor ?? "",
 				parsed.data.contractor,
 			);
 			if (contractorChange) changes.contractor = contractorChange;
@@ -222,11 +120,7 @@ export async function updateProject(
 			);
 			if (targetChange) changes.targetCompletionDate = targetChange;
 
-			const baselineChanged =
-				parsed.data.baseline !== null &&
-				!sameBaseline(existing.targets, parsed.data.baseline);
-
-			if (Object.keys(changes).length === 0 && !baselineChanged) return;
+			if (Object.keys(changes).length === 0) return;
 
 			const data: Prisma.ProjectUpdateInput = {
 				name: parsed.data.name,
@@ -250,17 +144,6 @@ export async function updateProject(
 
 			await tx.project.update({ where: { id: projectId }, data });
 
-			if (baselineChanged && parsed.data.baseline) {
-				// Safe only because no report references this project.
-				await tx.projectTarget.deleteMany({ where: { projectId } });
-				await tx.projectTarget.createMany({
-					data: parsed.data.baseline.map((entry) => ({
-						projectId,
-						period: entry.period,
-						plannedPercentage: entry.plannedPercentage,
-					})),
-				});
-			}
 
 			await tx.activityLog.create({
 				data: {
@@ -271,14 +154,7 @@ export async function updateProject(
 					action: "PROJECT_UPDATED",
 					details: {
 						...changes,
-						...(baselineChanged
-							? {
-									baseline: {
-										from: `${existing.targets.length} periods`,
-										to: `${parsed.data.baseline?.length ?? 0} periods`,
-									},
-								}
-							: {}),
+
 					},
 					ipAddress,
 				},
@@ -288,7 +164,9 @@ export async function updateProject(
 		return toFailure(error);
 	}
 
-	revalidatePath("/projects");
+	revalidatePath("/dashboard");
+  revalidatePath("/documents");
+  revalidatePath("/projects");
 	revalidatePath(`/projects/${projectId}`);
 	redirect(`/projects/${projectId}`);
 }
@@ -309,6 +187,7 @@ export async function archiveProject(
 
 	try {
 		await prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
 			const existing = await tx.project.findUnique({
 				where: { id: projectId },
 				select: { status: true },
@@ -339,7 +218,9 @@ export async function archiveProject(
 		return toFailure(error);
 	}
 
-	revalidatePath("/projects");
+	revalidatePath("/dashboard");
+  revalidatePath("/documents");
+  revalidatePath("/projects");
 	revalidatePath(`/projects/${projectId}`);
 	return { ok: true };
 }
@@ -371,6 +252,7 @@ export async function unarchiveProject(
 
 	try {
 		await prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
 			const existing = await tx.project.findUnique({
 				where: { id: projectId },
 				select: { status: true },
@@ -403,7 +285,9 @@ export async function unarchiveProject(
 		return toFailure(error);
 	}
 
-	revalidatePath("/projects");
+	revalidatePath("/dashboard");
+  revalidatePath("/documents");
+  revalidatePath("/projects");
 	revalidatePath(`/projects/${projectId}`);
 	return { ok: true };
 }

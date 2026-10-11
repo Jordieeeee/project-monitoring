@@ -96,7 +96,7 @@ export function LocationSelect({
 						aria-describedby={describedBy}
 						autoComplete="off"
 						className={cn(
-							"h-11 w-full rounded-lg border border-input bg-card pr-10 pl-3 text-base outline-none sm:h-9 sm:text-sm",
+							"h-11 w-full rounded-lg border border-input bg-card pr-10 pl-3 text-base outline-none md:h-10 md:text-sm",
 							"transition-[color,background-color,border-color,box-shadow] duration-(--duration-fast) ease-out",
 							"placeholder:text-muted-foreground",
 							"focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -105,18 +105,18 @@ export function LocationSelect({
 					/>
 					<Combobox.Trigger
 						aria-label="Show all barangays"
-						className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+						className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg border-l border-input bg-secondary text-secondary-foreground transition-colors duration-(--duration-fast) hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 					>
 						<ChevronsUpDown aria-hidden="true" className="size-4" />
 					</Combobox.Trigger>
 				</Combobox.InputGroup>
 
 				<Combobox.Portal>
-					<Combobox.Positioner sideOffset={6} className="z-50">
+					<Combobox.Positioner sideOffset={6} align="start" collisionPadding={8} className="z-50">
 						<Combobox.Popup
 							className={cn(
 								"max-h-[min(20rem,var(--available-height))] w-[var(--anchor-width)] max-w-[var(--available-width)] overflow-y-auto overscroll-contain",
-								"origin-(--transform-origin) rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg",
+								"origin-(--transform-origin) rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg shadow-primary/10",
 								"transition-[transform,opacity] duration-(--duration-enter) ease-out",
 								"data-starting-style:scale-[0.97] data-starting-style:opacity-0",
 								"data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit)",
@@ -143,15 +143,15 @@ export function LocationSelect({
 										key={item.value}
 										value={item}
 										className={cn(
-											"grid cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-md px-2 py-2 text-sm outline-none select-none",
+											"grid min-h-11 cursor-pointer grid-cols-[1fr_1rem] items-center gap-3 rounded-md px-3 py-2 text-sm md:min-h-10 outline-none select-none",
 											"data-highlighted:bg-accent data-highlighted:text-accent-foreground",
-											"data-selected:font-medium",
+											"data-selected:bg-secondary data-selected:font-semibold data-selected:text-secondary-foreground",
 										)}
 									>
-										<Combobox.ItemIndicator className="col-start-1">
+										<Combobox.ItemIndicator className="col-start-2 row-start-1">
 											<Check aria-hidden="true" className="size-4" />
 										</Combobox.ItemIndicator>
-										<span className="col-start-2 min-w-0">
+										<span className="col-start-1 row-start-1 min-w-0">
 											<span className="block truncate">{item.label}</span>
 											{item.legacy && (
 												<span className="block text-xs text-muted-foreground">

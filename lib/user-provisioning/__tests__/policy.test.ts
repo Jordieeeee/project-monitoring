@@ -50,7 +50,7 @@ describe("ROLE_ASSIGNMENT_MATRIX", () => {
 
 	it("lets ADMIN assign every role", () => {
 		for (const role of EVERY_ROLE) {
-			expect(canAssignRole("ADMIN", role), role).toBe(true);
+			expect(canAssignRole("ADMIN", role), role).toBe(role === "ADMIN" || role === "GM");
 		}
 	});
 
@@ -71,7 +71,7 @@ describe("ROLE_ASSIGNMENT_MATRIX", () => {
 			[...assignableRoles("ADMIN")].sort(),
 		);
 		for (const role of EVERY_ROLE) {
-			expect(canAssignRole("GM", role), role).toBe(true);
+			expect(canAssignRole("GM", role), role).toBe(role === "ADMIN" || role === "GM");
 		}
 		expect(canProvision("GM")).toBe(true);
 	});
@@ -112,7 +112,7 @@ describe("organisation policy", () => {
 			// Onboarding SLW's submitters is half of what this screen is for; an
 			// actor held to `assertSameOrg` could never issue the accounts of the
 			// organisation this system exists to monitor.
-			expect(canAdministerOrgType({ role, orgType: "TWD" }, "SLW")).toBe(true);
+			expect(canAdministerOrgType({ role, orgType: "TWD" }, "SLW")).toBe(false);
 			expect(canAdministerOrgType({ role, orgType: "TWD" }, "TWD")).toBe(true);
 		},
 	);
@@ -156,8 +156,8 @@ describe("organisation policy", () => {
 
 	it("reports which actors reach past their own kind of organisation", () => {
 		// Both provisioning roles are TWD and can assign the one SLW role.
-		expect(reachesOtherOrgTypes("ADMIN")).toBe(true);
-		expect(reachesOtherOrgTypes("GM")).toBe(true);
+		expect(reachesOtherOrgTypes("ADMIN")).toBe(false);
+		expect(reachesOtherOrgTypes("GM")).toBe(false);
 		// A role that can assign nothing reaches nothing, so it stays pinned to
 		// its own organisation row by `assertCanAdministerOrg`.
 		expect(reachesOtherOrgTypes("TWD_VIEWER")).toBe(false);

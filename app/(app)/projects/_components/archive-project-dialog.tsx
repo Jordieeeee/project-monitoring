@@ -30,14 +30,12 @@ import { EMPTY_ACTION_STATE } from "@/lib/types/projects";
 export function ArchiveProjectDialog({
 	projectId,
 	projectName,
-	hasReports,
 	label = "Archive project",
 	variant = "outline",
 	size = "default",
 }: {
 	projectId: string;
 	projectName: string;
-	hasReports: boolean;
 	label?: string;
 	variant?: "outline" | "destructive";
 	size?: "default" | "sm";
@@ -71,7 +69,7 @@ export function ArchiveProjectDialog({
 						<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 							<li>The project moves out of the active registry.</li>
 							<li>It can no longer be edited.</li>
-							<li>South Luzon Water stops seeing it and cannot report on it.</li>
+							<li>Project and document changes are paused.</li>
 						</ul>
 					</div>
 					<div>
@@ -79,8 +77,7 @@ export function ArchiveProjectDialog({
 						<ul className="mt-1.5 list-disc space-y-1.5 pl-5 leading-relaxed text-muted-foreground">
 							<li>Nothing is deleted.</li>
 							<li>
-								The project, its baseline
-								{hasReports ? " and its progress reports remain" : " remains"} in
+								The project, documents and historical records remain in
 								the record permanently.
 							</li>
 							<li>

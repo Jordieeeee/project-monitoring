@@ -36,49 +36,10 @@ import type { OrgType, UserRole, UserStatus } from "@prisma/client";
    THE MATRIX
    ========================================================================== */
 
-/**
- * Which roles each actor role may CREATE or ASSIGN.
- *
- * **THE GENERAL MANAGER HAS THE SAME PROVISIONING RIGHTS AS THE ADMINISTRATOR.**
- * TWD decided this on 2026-08-06; it is the client's call and it is recorded
- * here rather than argued with. What follows is the consequence, written down
- * because whoever reads this next is entitled to know what the system now
- * allows and what is left holding the line.
- *
- * 🟡 THE SEPARATION OF DUTIES THIS USED TO ENFORCE IS GONE, AND THE AUDIT TRAIL
- * IS NOW THE ONLY CONTROL IN ITS PLACE.
- *
- * The GM is this system's approving authority (CLAUDE.md §2–§3): approval is
- * what turns a figure into TWD's official record. A GM can now issue an
- * `SLW_SUBMITTER` account, file an accomplishment report through it, and
- * approve that report as GM — one person completing a transaction end to end
- * with no second pair of eyes. `assertNotSelf` still forbids self-promotion,
- * but a GM may invite a second `ADMIN` at an address they control, which
- * reaches the same place by one extra step.
- *
- * What remains: every one of those steps writes an `ActivityLog` row naming the
- * actor, the target and the time (`USER_INVITED`, `USER_ROLE_CHANGED`,
- * `REPORT_SUBMITTED`, `REPORT_APPROVED`). The pattern is therefore detectable
- * after the fact rather than prevented before it. If TWD's auditors ever ask
- * for prevention rather than detection, the edit is `GM: []` here — and
- * nothing else, see below.
- *
- * 🔴 THIS MAP IS THE ONLY PLACE PROVISIONING RIGHTS ARE DECIDED, AND THAT IS
- * NOW LITERALLY TRUE RATHER THAN NEARLY TRUE. An earlier revision kept a second
- * list, `CROSS_ORG_PROVISIONERS`, naming who could provision outside their own
- * organisation — so opening the matrix to the GM would ALSO have required
- * editing that list, and a GM would otherwise have been unable to invite the
- * SLW submitters that are half the point. Cross-organisation reach is now
- * DERIVED from this map and `ORG_TYPE_FOR_ROLE` (see `reachesOtherOrgTypes`),
- * so there is one edit and no second list to forget.
- *
- * `TWD_VIEWER` and `SLW_SUBMITTER` stay empty for the obvious reason: a
- * read-only role and an external contractor's submitter have no business
- * minting accounts in a government system of record.
- */
+/** Only internal GM/Admin accounts may be newly issued. Legacy roles are historical. */
 export const ROLE_ASSIGNMENT_MATRIX: Record<UserRole, readonly UserRole[]> = {
-	ADMIN: ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"],
-	GM: ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"],
+	ADMIN: ["ADMIN", "GM"],
+	GM: ["ADMIN", "GM"],
 	TWD_VIEWER: [],
 	SLW_SUBMITTER: [],
 } as const;
@@ -161,7 +122,7 @@ export function canAdministerOrgType(
 	actor: { role: UserRole; orgType: OrgType },
 	targetOrgType: OrgType,
 ): boolean {
-	if (!canProvision(actor.role)) return false;
+	if (!canProvision(actor.role) || actor.orgType !== "TWD" || targetOrgType !== "TWD") return false;
 	if (actor.orgType === targetOrgType) return true;
 	return assignableRoles(actor.role).some(
 		(role) => ORG_TYPE_FOR_ROLE[role] === targetOrgType,

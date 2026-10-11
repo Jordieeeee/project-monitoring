@@ -58,8 +58,8 @@ export function toUtcDate(isoDate: string): Date | null {
 }
 
 /** "YYYY-MM-DD" for an <input type="date"> default value. */
-export function toDateInputValue(date: Date): string {
-	return date.toISOString().slice(0, 10);
+export function toDateInputValue(date: Date | null): string {
+	return date?.toISOString().slice(0, 10) ?? "";
 }
 
 export function nextPeriod(period: Period): Period {
@@ -120,7 +120,13 @@ export function formatPeriod(period: Period): string {
 }
 
 /** Unambiguous project date rendering: "02 Aug 2026". */
-export function formatDate(date: Date): string {
+export function formatDate(date: Date | null): string {
+	if (!date) return "Not set";
 	const day = `${date.getUTCDate()}`.padStart(2, "0");
 	return `${day} ${MONTH_LABELS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+/** Audit timestamps use the District's timezone, independently of the host timezone. */
+export function formatDateTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" }).format(date);
 }

@@ -103,8 +103,8 @@ EmailInput.displayName = "EmailInput";
  * what it holds before they type anything. SLW is named in that sentence as
  * the monitored party — in words, not as a second logo.
  *
- * VISUAL REDESIGN (2026-08). Split-screen with geometric wireframe overlays,
- * gradient navy left panel, floating card on off-white right panel. All auth
+ * Split-screen with geometric wireframe overlays, the shared TWD card surface
+ * on the left and page background on the right. All auth
  * logic, error handling, and accessibility decisions are preserved exactly.
  */
 export default function LoginPage() {
@@ -200,12 +200,12 @@ export default function LoginPage() {
 		/*
 		  SPLIT-SCREEN AT `md`, STACKED BELOW IT.
 
-		  Left: the institution on a deep navy gradient, with the geometric
-		  wireframe overlay. Right: the form on an off-white surface with a
+		  Left: the institution on the shared card surface, with the geometric
+		  wireframe overlay. Right: the form on the shared page background with a
 		  floating card — legibility of the fields someone actually has to fill
 		  beats visual interest.
 
-		  Below `md` the navy panel becomes a compact strip above the form rather
+		  Below `md` the institution panel becomes a compact strip above the form rather
 		  than disappearing: an auditor opening this on a phone still has to be
 		  able to tell whose system it is before typing anything. `min-h-dvh`
 		  rather than `min-h-screen` because `vh` on mobile Safari is the
@@ -214,22 +214,20 @@ export default function LoginPage() {
 		<div className="flex min-h-dvh flex-col md:flex-row">
 			{/* ── Left Panel — Institution ───────────────────────────────── */}
 			<aside
-				className="relative flex flex-col justify-between gap-8 overflow-hidden px-6 pt-8 pb-8 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14"
-				style={{
-					background: "linear-gradient(180deg, #0B1E36 0%, #162B48 100%)",
-				}}
+				className="relative flex flex-col justify-between gap-8 overflow-hidden border-b border-border bg-card px-6 pt-8 pb-8 text-card-foreground px-safe sm:px-10 md:w-1/2 md:border-r md:border-b-0 md:px-12 md:py-14"
 			>
-				<GeometricPattern variant="dark" />
+				<GeometricPattern variant="light" idPrefix="institution-light" className="dark:hidden" />
+				<GeometricPattern variant="dark" idPrefix="institution-dark" className="hidden dark:block" />
 
 				{/* Branding */}
 				<div className="relative z-10 flex items-center gap-4">
 					<TwdSeal size={56} priority className="md:hidden" />
 					<TwdSeal size={72} priority className="hidden md:block" />
 					<div className="min-w-0 leading-tight">
-						<div className="text-base font-bold tracking-tight text-white text-balance md:text-lg">
+						<div className="text-base font-bold tracking-tight text-foreground text-balance md:text-lg">
 							Tanauan Water District
 						</div>
-						<div className="text-sm text-[#8BA3BB]">
+						<div className="text-sm text-muted-foreground">
 							Batangas, Philippines
 						</div>
 					</div>
@@ -237,16 +235,16 @@ export default function LoginPage() {
 
 				{/* Main copy — hidden on mobile to keep the strip compact */}
 				<div className="relative z-10 hidden max-w-md md:block">
-					<p className="text-[0.6875rem] font-medium uppercase leading-4 tracking-[0.07em] text-[#7BBDE8]">
+					<p className="text-[0.6875rem] font-medium uppercase leading-4 tracking-[0.07em] text-primary">
 						Project Monitoring
 					</p>
-					<p className="mt-3 text-lg font-semibold leading-relaxed text-white text-balance">
+					<p className="mt-3 text-lg font-semibold leading-relaxed text-foreground text-balance">
 						The District&rsquo;s record of the water infrastructure works
-						carried out by South Luzon Water under their joint venture.
+						managed by Tanauan Water District.
 					</p>
-					<p className="mt-4 text-sm leading-relaxed text-[#8BA3BB] text-pretty">
-						South Luzon Water files progress for each reporting period; the
-						General Manager reviews, returns or approves it. Every submission,
+					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
+						TWD administrators publish progress updates; the
+						General Manager monitors projects and documents. Every update,
 						decision and correction is recorded permanently against the person
 						who made it.
 					</p>
@@ -256,7 +254,7 @@ export default function LoginPage() {
 					<div className="mb-10">
 						<QuickLinks />
 					</div>
-					<span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs text-[#8BA3BB]">
+					<span className="inline-flex items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs text-secondary-foreground">
 						Official system of record · Tanauan Water District, Batangas
 					</span>
 				</div>
@@ -264,14 +262,14 @@ export default function LoginPage() {
 
 			{/* ── Right Panel — Sign in ──────────────────────────────────── */}
 			<main
-				className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#F4F6F8] px-6 py-10 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14 dark:bg-background"
+				className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-background px-6 py-10 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14"
 			>
-				<GeometricPattern variant="light" className="dark:hidden" />
-				<GeometricPattern variant="dark" className="hidden dark:block" />
+				<GeometricPattern variant="light" idPrefix="form-light" className="dark:hidden" />
+				<GeometricPattern variant="dark" idPrefix="form-dark" className="hidden dark:block" />
 
 				<div className="relative z-10 w-full max-w-md animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out">
 					{/* Floating card */}
-					<div className="rounded-2xl bg-white p-6 shadow-xl sm:p-8 dark:bg-card">
+					<div className="rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8">
 						{/*
 						  🔴 NO APPEARANCE CONTROL ON THIS CARD, AND THAT IS DELIBERATE
 						  (reversed 2026-09-09; this used to carry one).
@@ -364,7 +362,7 @@ export default function LoginPage() {
 										onChange={(event) =>
 											handleRememberChange(event.target.checked)
 										}
-										className="size-4 rounded border-input text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+										className="size-4 rounded border-input accent-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 									/>
 									<label
 										htmlFor="remember"

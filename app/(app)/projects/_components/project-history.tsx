@@ -1,3 +1,4 @@
+import { LinkButton } from "@/components/link-button";
 import type { UserRole } from "@prisma/client";
 
 import {
@@ -6,11 +7,13 @@ import {
 	ROLE_LABELS,
 } from "@/lib/constants";
 import { formatPeso } from "@/lib/money";
-import { formatDate, toUtcDate } from "@/lib/periods";
+import { formatDate, formatDateTime, toUtcDate } from "@/lib/periods";
 
 type Entry = {
 	id: string;
 	action: string;
+  entityType?: string;
+  entityId?: string;
 	details: unknown;
 	createdAt: Date;
 	user: { name: string; role: UserRole };
@@ -83,13 +86,15 @@ export function ProjectHistory({ entries }: { entries: Entry[] }) {
 					>
 						<div className="flex flex-wrap items-baseline gap-x-2">
 							<span className="font-medium">
-								{ACTIVITY_LABELS[entry.action] ?? entry.action}
+								{ACTIVITY_LABELS[entry.action] ?? entry.action.replaceAll("_", " ").toLowerCase()}
 							</span>
 							<span className="text-xs text-muted-foreground">
-								{formatDate(entry.createdAt)} · {entry.user.name} (
+								{formatDateTime(entry.createdAt)} · {entry.user.name} (
 								{ROLE_LABELS[entry.user.role]})
 							</span>
 						</div>
+            {entry.entityType && entry.entityId && (["ProgressReport", "Report", "Document"].includes(entry.entityType)) && <LinkButton variant="outline" size="sm" className="mt-2" href={`/${entry.entityType === "Document" ? "documents" : "history/reports"}/${entry.entityId}`}>Open record</LinkButton>}
+
 						{summary && (
 							<p className="mt-1 text-muted-foreground">{summary}</p>
 						)}

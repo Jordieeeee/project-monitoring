@@ -5,27 +5,30 @@
  * via `<pattern>` so it covers any container size without distortion.
  *
  * Two variants control stroke colour and opacity:
- *  - `dark`: light strokes on the navy panel (white at ~6% opacity)
- *  - `light`: dark strokes on the off-white panel (navy at ~4% opacity)
+ *  - `dark`: shared foreground at 6% opacity
+ *  - `light`: shared primary blue at 4% opacity
  *
  * The SVG is purely decorative (`aria-hidden`) and positioned absolutely so
  * it never affects layout or intercepts pointer events.
  */
 export function GeometricPattern({
 	variant,
+	idPrefix = "geo",
 	className,
 }: {
 	variant: "dark" | "light";
+	idPrefix?: string;
 	className?: string;
 }) {
 	const stroke =
 		variant === "dark"
-			? "rgba(255, 255, 255, 0.06)"
-			: "rgba(11, 30, 54, 0.04)";
+			? "color-mix(in srgb, var(--foreground) 6%, transparent)"
+			: "color-mix(in srgb, var(--primary) 4%, transparent)";
 	const dotFill =
 		variant === "dark"
-			? "rgba(255, 255, 255, 0.08)"
-			: "rgba(11, 30, 54, 0.05)";
+			? "color-mix(in srgb, var(--foreground) 8%, transparent)"
+			: "color-mix(in srgb, var(--primary) 5%, transparent)";
+	const patternId = `${idPrefix}-${variant}`;
 
 	return (
 		<svg
@@ -38,7 +41,7 @@ export function GeometricPattern({
 		>
 			<defs>
 				<pattern
-					id={`geo-${variant}`}
+					id={patternId}
 					x="0"
 					y="0"
 					width="400"
@@ -64,7 +67,7 @@ export function GeometricPattern({
 					<circle cx="200" cy="173" r="4" fill={dotFill} />
 				</pattern>
 			</defs>
-			<rect width="100%" height="100%" fill={`url(#geo-${variant})`} />
+			<rect width="100%" height="100%" fill={`url(#${patternId})`} />
 		</svg>
 	);
 }

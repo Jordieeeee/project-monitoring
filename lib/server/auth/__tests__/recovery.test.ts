@@ -32,7 +32,7 @@ type LogCall = { data: Record<string, unknown> };
 
 const activityLogCreate = vi.fn(async (_args: LogCall) => ({}));
 const queryRaw = vi.fn(async (..._args: unknown[]) => world.authRows);
-const userFindUnique = vi.fn(async () => world.appUser);
+const userFindUnique = vi.fn(async () => world.appUser ? { ...world.appUser, role: "GM", org: { type: "TWD" } } : null);
 
 vi.mock("@/lib/prisma", () => ({
 	prisma: {
@@ -406,6 +406,7 @@ describe("redeeming the link", () => {
    ========================================================================== */
 
 describe("setting the new password", () => {
+  beforeEach(() => accountExists());
 	const GOOD = "kawayan-tanauan-7";
 
 	it("🔴 refuses without the recovery cookie", async () => {

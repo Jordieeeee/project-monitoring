@@ -45,11 +45,13 @@ import { Input } from "@/components/ui/input";
 const DEBOUNCE_MS = 300;
 
 export function UserSearch({
+	view,
 	q,
 	role,
 	status,
 }: {
 	q: string;
+	view: string;
 	/** Carried so searching does not silently discard the reader's filter. */
 	role: string;
 	status: string;
@@ -84,6 +86,7 @@ export function UserSearch({
 
 	function navigate(next: string) {
 		const params = new URLSearchParams();
+		if (view === "historical") params.set("view", "historical");
 		if (role !== "ALL") params.set("role", role);
 		if (status !== "ALL") params.set("status", status);
 		const term = next.trim();
@@ -130,6 +133,7 @@ export function UserSearch({
 			  The no-JavaScript path still needs the current filter, and a hidden
 			  field is the only way a GET form can carry it.
 			*/}
+			{view === "historical" && <input type="hidden" name="view" value={view} />}
 			{role !== "ALL" && <input type="hidden" name="role" value={role} />}
 			{status !== "ALL" && <input type="hidden" name="status" value={status} />}
 

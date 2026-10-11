@@ -130,6 +130,7 @@ vi.mock("@/lib/prisma", () => ({
 			update: (args: unknown) => userUpdate(args),
 		},
 		activityLog: {
+      findFirst: vi.fn(async () => null),
 			create: (args: { data: Record<string, unknown> }) => activityLogCreate(args),
 			count: async () => world.recentInviteSends,
 		},
@@ -166,7 +167,7 @@ function inviteForm(over: Partial<Record<string, string>> = {}): FormData {
 	const data = new FormData();
 	data.set("name", "Maria Santos");
 	data.set("email", "Maria.Santos@Tanauanwd.gov.ph");
-	data.set("role", "TWD_VIEWER");
+	data.set("role", "GM");
 	data.set("orgId", TWD_ORG.id);
 	for (const [key, value] of Object.entries(over)) {
 		if (value === undefined) data.delete(key);
@@ -199,7 +200,7 @@ beforeEach(() => {
 			"target-invited",
 			row({
 				id: "target-invited",
-				role: "TWD_VIEWER",
+				role: "ADMIN",
 				status: "PENDING_ACTIVATION",
 				activatedAt: null,
 				invitedAt: new Date(Date.now() - 10 * 60 * 1000),
@@ -207,7 +208,7 @@ beforeEach(() => {
 		],
 		[
 			"target-off",
-			row({ id: "target-off", role: "TWD_VIEWER", status: "DEACTIVATED" }),
+			row({ id: "target-off", role: "GM", status: "DEACTIVATED" }),
 		],
 		[
 			"target-slw",
@@ -318,12 +319,7 @@ describe("authorization", () => {
 			// both roles can assign SLW_SUBMITTER, so both reach SLW.
 			world.actor = { ...world.actor, role };
 
-			const result = await inviteUser(
-				{ ok: false },
-				inviteForm({ role: "SLW_SUBMITTER", orgId: SLW_ORG.id }),
-			);
-
-			expect(result.ok).toBe(true);
+			await expect(inviteUser({ ok: false }, inviteForm({ role: "SLW_SUBMITTER", orgId: SLW_ORG.id }))).rejects.toThrow(ProvisioningForbiddenError);
 		},
 	);
 
@@ -338,18 +334,10 @@ describe("authorization", () => {
 		}
 	});
 
-	it("lets an ADMIN provision across the organisation boundary", async () => {
-		// TWD's administrator must be able to issue South Luzon Water's
-		// submitter accounts — that is the onboarding path this module exists
-		// for, and `assertSameOrg` alone would forbid it.
-		const result = await inviteUser(
-			{ ok: false },
-			inviteForm({ role: "SLW_SUBMITTER", orgId: SLW_ORG.id }),
-		);
-
-		expect(result.ok).toBe(true);
-		expect(provider.callsOfType("invite")).toHaveLength(1);
-	});
+  it("refuses external account provisioning", async () => {
+    await expect(inviteUser({ ok: false }, inviteForm({ role: "SLW_SUBMITTER", orgId: SLW_ORG.id }))).rejects.toThrow(ProvisioningForbiddenError);
+    expect(provider.callsOfType("invite")).toHaveLength(0);
+  });
 });
 
 /* =============================================================================
@@ -648,7 +636,7 @@ describe("reactivation", () => {
 			"target-off",
 			row({
 				id: "target-off",
-				role: "TWD_VIEWER",
+				role: "GM",
 				status: "DEACTIVATED",
 				activatedAt: null,
 			}),
@@ -689,7 +677,7 @@ describe("role change", () => {
 		const result = await changeUserRole(
 			"target-admin",
 			{ ok: false },
-			roleForm("TWD_VIEWER"),
+			roleForm("GM"),
 		);
 
 		expect(result.ok).toBe(false);
@@ -698,17 +686,14 @@ describe("role change", () => {
 	});
 
 	it("refuses a role that would move somebody between organisations", async () => {
-		const result = await changeUserRole("target-slw", { ok: false }, roleForm("GM"));
-
-		expect(result.ok).toBe(false);
-		expect(result.formError).toContain("do not move between organisations");
+		await expect(changeUserRole("target-slw", { ok: false }, roleForm("GM"))).rejects.toThrow("Forbidden");
 	});
 
 	it("refuses a no-op", async () => {
 		const result = await changeUserRole(
-			"target-viewer",
+			"target-admin",
 			{ ok: false },
-			roleForm("TWD_VIEWER"),
+			roleForm("ADMIN"),
 		);
 
 		expect(result.ok).toBe(false);

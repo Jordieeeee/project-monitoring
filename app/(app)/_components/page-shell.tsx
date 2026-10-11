@@ -33,7 +33,7 @@ export function PageShell({
 		*/
 		<div
 			className={cn(
-				"mx-auto space-y-6 px-4 px-safe py-6 sm:px-6 sm:py-8 lg:px-8",
+				"@container mx-auto min-w-0 space-y-6 page-gutter py-6 sm:py-8",
 				WIDTHS[width],
 			)}
 		>
@@ -77,14 +77,14 @@ export function PageHeader({
 				</LinkButton>
 			)}
 			<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-				<div className="space-y-1.5">
+				<div className="min-w-0 space-y-1.5">
 					{/*
 					  The one h1 on the page. `text-balance` earns its place here:
 					  project names in this registry run long ("Replacement of 8-inch
 					  AC transmission main, Brgy. Darasa to Brgy. Sambat") and a
 					  ragged two-line title reads as an accident.
 					*/}
-					<h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
+					<h1 className="text-2xl leading-tight font-semibold tracking-tight break-words text-balance">
 						{title}
 					</h1>
 					{description && (
@@ -94,7 +94,7 @@ export function PageHeader({
 					)}
 				</div>
 				{actions && (
-					<div className="flex shrink-0 items-center gap-2">{actions}</div>
+                    <div className="flex flex-wrap items-center gap-2">{actions}</div>
 				)}
 			</div>
 		</div>

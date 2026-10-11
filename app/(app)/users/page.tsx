@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { UserRole } from "@prisma/client";
 
 import { LinkButton } from "@/components/link-button";
@@ -42,23 +43,25 @@ const ROLE_ORDER: readonly UserRole[] = [
 export default async function UsersPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ role?: string; status?: string; q?: string }>;
+	searchParams: Promise<{ view?: string; role?: string; status?: string; q?: string }>;
 }) {
 	const params = await searchParams;
-	const role = params.role ?? "ALL";
+	const historical = params.view === "historical" || (!params.view && ["TWD_VIEWER", "SLW_SUBMITTER"].includes(params.role ?? ""));
+    const view = historical ? "historical" : "internal";
+    const role = !historical && ["TWD_VIEWER", "SLW_SUBMITTER"].includes(params.role ?? "") ? "ALL" : params.role ?? "ALL";
 	const status = params.status ?? "ALL";
 	const q = params.q ?? "";
 
 	const [{ actor, users, assignableRoles, canInvite }, counts, inviteContext] =
 		await Promise.all([
-			listUsers({ role, status, q }),
-			countUsersByStatus(),
+			listUsers({ view, role, status, q }),
+			countUsersByStatus(view),
 			getInviteContext(),
 		]);
 
 	const registerIsEmpty = counts.ALL === 0;
 
-	const inviteAction = canInvite ? (
+	const inviteAction = canInvite && !historical ? (
 		<InviteDialog
 			assignableRoles={assignableRoles}
 			organizations={inviteContext.organizations}
@@ -68,22 +71,24 @@ export default async function UsersPage({
 	return (
 		<PageShell>
 			<PageHeader
-				title="User accounts"
-				description={
-					canInvite
-						? "Every account issued for the monitoring system. Accounts are invited by email — nobody sets another person’s password, and nothing here is ever deleted."
-						: "Every account issued for the monitoring system. Your access is read-only; accounts are issued and withdrawn by an administrator."
-				}
+				title={historical ? "Historical accounts" : "User accounts"}
+                description={historical ? "Previous accounts retained with their original records. Historical roles have no application access." : "Manage authorized TWD General Manager and Administrator accounts."}
 				actions={inviteAction}
 			/>
 
-			{!registerIsEmpty && (
+            <nav aria-label="Account register views" className="flex gap-4 border-b pb-3 text-sm">
+                <Link href="/users" aria-current={!historical ? "page" : undefined} className={!historical ? "font-semibold underline underline-offset-4" : "text-muted-foreground hover:underline"}>TWD accounts</Link>
+                <Link href="/users?view=historical" aria-current={historical ? "page" : undefined} className={historical ? "font-semibold underline underline-offset-4" : "text-muted-foreground hover:underline"}>Historical accounts</Link>
+            </nav>
+
+            {!registerIsEmpty && (
 				<UserFilters
+                    view={view}
 					role={role}
 					status={status}
 					q={q}
 					counts={counts}
-					roles={ROLE_ORDER}
+					roles={historical ? ROLE_ORDER : ["ADMIN", "GM"]}
 				/>
 			)}
 
@@ -93,17 +98,16 @@ export default async function UsersPage({
 				  themselves a row — but written rather than left to render an
 				  empty table if the register is ever read before it is seeded.
 				*/
-				<EmptyState title="No accounts yet" action={inviteAction}>
+				<EmptyState title={historical ? "No historical accounts" : "No accounts yet"} action={inviteAction}>
 					<p>
-						Accounts are issued by invitation. The invited person receives a link
-						and chooses their own password.
+						{historical ? "No previous accounts are stored in this register." : "Accounts are issued by invitation. The invited person receives a link and chooses their own password."}
 					</p>
 				</EmptyState>
 			) : users.length === 0 ? (
 				<EmptyState
 					title="No accounts match this filter"
 					action={
-						<LinkButton href="/users" variant="outline">
+						<LinkButton href={historical ? "/users?view=historical" : "/users"} variant="outline">
 							Show all accounts
 						</LinkButton>
 					}

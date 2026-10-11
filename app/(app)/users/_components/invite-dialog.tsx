@@ -22,7 +22,7 @@ import { EMPTY_USER_ACTION_STATE } from "@/lib/types/users";
 import { ORG_TYPE_FOR_ROLE } from "@/lib/user-provisioning/policy";
 
 import { ConflictNotice } from "./conflict-notice";
-import { NativeSelect } from "./native-select";
+import { FormSelect } from "@/components/ui/form-select";
 import { useCloseOnSuccess } from "./use-close-on-success";
 
 /**
@@ -45,8 +45,8 @@ import { useCloseOnSuccess } from "./use-close-on-success";
  * a "General Manager" inside the organisation the General Manager approves,
  * which is not a preference — it is a contradiction.
  *
- * Both dropdowns render through `NativeSelect`, which is where the reasoning
- * about native-versus-primitive and the control's geometry lives.
+ * Both dropdowns use the shared FormSelect, including its native form-data
+ * bridge and keyboard-accessible popup.
  */
 export function InviteDialog({
 	assignableRoles,
@@ -68,7 +68,7 @@ export function InviteDialog({
 	*/
 	const { open, setOpen } = useCloseOnSuccess(state);
 
-	const [role, setRole] = useState<UserRole>(assignableRoles[0] ?? "TWD_VIEWER");
+	const [role, setRole] = useState<UserRole>(assignableRoles[0] ?? "ADMIN");
 	const formId = useId();
 
 	const eligibleOrgs = organizations.filter(
@@ -153,19 +153,11 @@ export function InviteDialog({
 							errors={state.fieldErrors?.role}
 							subgrid
 						>
-							<NativeSelect
-								id="invite-role"
+							<FormSelect id="invite-role"
 								name="role"
 								value={role}
 								onChange={(event) => setRole(event.target.value as UserRole)}
-								aria-invalid={Boolean(state.fieldErrors?.role) || undefined}
-							>
-								{assignableRoles.map((option) => (
-									<option key={option} value={option}>
-										{ROLE_LABELS[option]}
-									</option>
-								))}
-							</NativeSelect>
+								aria-invalid={Boolean(state.fieldErrors?.role) || undefined} options={assignableRoles.map(value => ({ value, label: ROLE_LABELS[value] }))} />
 						</Field>
 
 						<Field
@@ -175,8 +167,7 @@ export function InviteDialog({
 							errors={state.fieldErrors?.orgId}
 							subgrid
 						>
-							<NativeSelect
-								id="invite-org"
+							<FormSelect id="invite-org"
 								name="orgId"
 								/*
 								  `key` forces a remount when the eligible set changes, so
@@ -186,14 +177,7 @@ export function InviteDialog({
 								  server is about to reject.
 								*/
 								key={ORG_TYPE_FOR_ROLE[role]}
-								aria-invalid={Boolean(state.fieldErrors?.orgId) || undefined}
-							>
-								{eligibleOrgs.map((org) => (
-									<option key={org.id} value={org.id}>
-										{org.name}
-									</option>
-								))}
-							</NativeSelect>
+								aria-invalid={Boolean(state.fieldErrors?.orgId) || undefined} options={eligibleOrgs.map(org => ({ value: org.id, label: org.name }))} />
 						</Field>
 					</div>
 

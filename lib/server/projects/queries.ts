@@ -3,32 +3,17 @@ import "server-only";
 import type { Prisma, ProjectStatus, UserRole } from "@prisma/client";
 
 import { getCurrentUser } from "@/lib/auth";
-import { periodOf } from "@/lib/periods";
 import { prisma } from "@/lib/prisma";
 
-/**
- * Read scope by role, applied in the `where` clause of every project read.
- *
- * TWD (ADMIN, GM, TWD_VIEWER) sees the whole registry — it is their own
- * infrastructure programme.
- *
- * SLW_SUBMITTER sees only projects that are not ARCHIVED. `Project` has no
- * `orgId` (see CLAUDE.md §6): every registered project is TWD's, executed by
- * the JV partner, so the meaningful boundary is administrative lifecycle, not
- * ownership — SLW reports against live projects and never sees the archive.
- * Budget stays visible: it is public procurement information.
- *
- * Exported so the monitoring dashboard scopes against the same definition
- * rather than a second copy that could drift from it.
- */
-export function projectScopeFor(role: UserRole): Prisma.ProjectWhereInput {
-	if (role === "SLW_SUBMITTER") return { status: { not: "ARCHIVED" } };
-	return {};
+/** Shared registry scope: internal roles see all projects, retired roles none. */
+export function projectScopeFor(role: UserRole, trash = false): Prisma.ProjectWhereInput {
+	if (role !== "ADMIN" && role !== "GM") return { id: { in: [] } };
+	return { deletedAt: trash && role === "ADMIN" ? { not: null } : null };
 }
 
 /** Statuses a role is allowed to filter by, used to keep the UI honest. */
 export function visibleStatusesFor(role: UserRole): ProjectStatus[] {
-	if (role === "SLW_SUBMITTER") return ["ONGOING", "COMPLETED"];
+	if (role !== "ADMIN" && role !== "GM") return [];
 	return ["ONGOING", "COMPLETED", "ARCHIVED"];
 }
 
@@ -44,30 +29,31 @@ export type ProjectHistoryEntry = Awaited<
  * Registry list. `status` filters within the caller's scope; an out-of-scope
  * status simply yields nothing rather than widening the scope.
  */
-export async function listProjects(options: { status?: string } = {}) {
+export async function listProjects(options: { status?: string; q?: string; trash?: boolean } = {}) {
 	const user = await getCurrentUser();
-	const scope = projectScopeFor(user.role);
+	const scope = projectScopeFor(user.role, options.trash);
 
-	const requested = options.status;
+	const requested = options.trash && user.role === "ADMIN" ? undefined : options.status;
 	const statusFilter: Prisma.ProjectWhereInput =
-		requested && requested !== "ALL"
+		requested && visibleStatusesFor(user.role).includes(requested as ProjectStatus)
 			? { status: requested as ProjectStatus }
 			: {};
 
 	const projects = await prisma.project.findMany({
-		where: { AND: [scope, statusFilter] },
-		orderBy: [{ status: "asc" }, { targetCompletionDate: "asc" }],
+		where: { AND: [scope, statusFilter, ...(options.q ? [{ OR: [
+        { name: { contains: options.q.slice(0,180), mode: "insensitive" as const } },
+        { location: { contains: options.q.slice(0,180), mode: "insensitive" as const } },
+        { contractor: { contains: options.q.slice(0,180), mode: "insensitive" as const } },
+      ] }] : [])] },
+		orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }],
 		select: {
 			id: true,
 			name: true,
 			location: true,
-			contractor: true,
-			budget: true,
-			startDate: true,
-			targetCompletionDate: true,
-			originalTargetCompletionDate: true,
 			status: true,
-			_count: { select: { reports: true, targets: true } },
+      createdAt: true,
+      createdBy: { select: { name: true } },
+      _count: { select: { documents: { where: { deletedAt: null, currentVersionNo: { gt: 0 }, currentMimeType: { not: null } } } } },
 		},
 	});
 
@@ -94,8 +80,7 @@ export async function countProjectsByStatus() {
 
 /**
  * One project with its baseline. Returns null when the id does not exist OR is
- * outside the caller's scope — the caller cannot tell the difference, and an
- * SLW user asking for an archived project gets nothing from the database.
+ * outside the caller's scope — the caller cannot tell the difference.
  */
 export async function getProject(id: string) {
 	const user = await getCurrentUser();
@@ -113,40 +98,29 @@ export async function getProject(id: string) {
 			originalStartDate: true,
 			originalTargetCompletionDate: true,
 			status: true,
-			createdAt: true,
+			description: true,
+      responsibleId: true,
+      responsible: { select: { name: true } },
+      completedAt: true,
+      createdAt: true,
 			updatedAt: true,
 			createdBy: { select: { name: true, email: true } },
-			targets: {
-				orderBy: { period: "asc" },
-				select: { id: true, period: true, plannedPercentage: true },
-			},
-			_count: { select: { reports: true } },
+
 		},
 	});
 
 	if (!project) return null;
 
-	const hasReports = project._count.reports > 0;
 	const isArchived = project.status === "ARCHIVED";
-	const currentPeriod = periodOf(new Date());
-	const plannedToDate =
-		[...project.targets]
-			.filter((target) => target.period <= currentPeriod)
-			.at(-1) ?? null;
 
 	return {
 		...project,
 		user,
-		hasReports,
 		/** Descriptive fields, budget and dates stay editable for an ADMIN. */
 		canEditDetails: !isArchived,
-		/** The comparison basis is frozen the moment actuals exist. */
-		canEditBaseline: !isArchived && !hasReports,
 		datesRevised:
 			project.originalStartDate !== null ||
 			project.originalTargetCompletionDate !== null,
-		currentPeriod,
-		plannedToDate,
 	};
 }
 

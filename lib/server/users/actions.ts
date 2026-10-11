@@ -429,6 +429,8 @@ export async function resendInvite(
 			{ orgId: target.orgId, orgType: target.org.type },
 		);
 
+		if (target.role !== "ADMIN" && target.role !== "GM") throw new ProvisioningError("Historical roles cannot receive an invitation. Assign an authorized role first.");
+
 		if (target.status !== "PENDING_ACTIVATION") {
 			throw new ProvisioningError(
 				`${target.name} is not waiting on an invitation — this account is ${USER_STATUS_LABELS[target.status].toLowerCase()}.`,
@@ -677,7 +679,10 @@ export async function reactivateUser(
 			throw new ProvisioningError(`${target.name} is not deactivated.`);
 		}
 
-		const restoredStatus = target.activatedAt ? "ACTIVE" : "PENDING_ACTIVATION";
+    if (target.role !== "ADMIN" && target.role !== "GM") throw new Error("Forbidden");
+    const lastDeactivation = await prisma.activityLog.findFirst({ where: { entityType: "User", entityId: targetId, action: "USER_DEACTIVATED" }, orderBy: { createdAt: "desc" }, select: { details: true } });
+    const prior = lastDeactivation?.details as { status?: { from?: string } } | null;
+    const restoredStatus = target.activatedAt || prior?.status?.from === "ACTIVE" ? "ACTIVE" : "PENDING_ACTIVATION";
 
 		await prisma.$transaction(async (tx) => {
 			const claimed = await tx.user.updateMany({

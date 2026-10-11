@@ -11,5 +11,5 @@ import { BrandedLoader } from "@/components/branded-loader";
  * which a centred indicator cannot. The skeleton this replaced is in git.
  */
 export default function Loading() {
-	return <BrandedLoader label="Loading the monitoring dashboard…" />;
+	return <BrandedLoader label="Loading projects and documents…" />;
 }

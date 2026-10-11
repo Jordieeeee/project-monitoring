@@ -6,11 +6,6 @@
 // Defined once in ./forms; re-exported so project screens keep one import.
 export { EMPTY_ACTION_STATE, type ActionState } from "./forms";
 
-export type BaselineRow = {
-	period: string;
-	plannedPercentage: string;
-};
-
 /** Values a project form is seeded with, in the exact shape the inputs use. */
 export type ProjectFormValues = {
 	name: string;
@@ -21,15 +16,5 @@ export type ProjectFormValues = {
 	/** "YYYY-MM-DD" for <input type="date">. */
 	startDate: string;
 	targetCompletionDate: string;
-	baseline: BaselineRow[];
 };
 
-export const BLANK_PROJECT_FORM: ProjectFormValues = {
-	name: "",
-	location: "",
-	contractor: "",
-	budget: "",
-	startDate: "",
-	targetCompletionDate: "",
-	baseline: [],
-};

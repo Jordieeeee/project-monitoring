@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+/** Safe backend setup/self-test. Does not access application data or its database. */
+import { config } from "dotenv";
+import { access, lstat, mkdir, realpath, mkdtemp, writeFile, readFile, link, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { configuredStorageRoot, scannerConfiguration } from "../lib/server/documents/runtime.mjs";
+const args = process.argv.slice(2);
+if (args.includes("--help")) {
+  console.log("storage-check [--init]: verifies backend storage permissions, atomic no-overwrite writes, clean-file scanning and EICAR rejection. --init creates a configured private root outside the application. No application database access or historical file changes.");
+  process.exit(0);
+}
+config({ path: ".env.local", quiet: true });
+const run = promisify(execFile);
+let probe;
+try {
+  const configured = configuredStorageRoot();
+  const code = await realpath(process.cwd());
+  const parent = await realpath(path.dirname(configured));
+  const requested = path.join(parent, path.basename(configured));
+  if (requested === code || requested.startsWith(code + path.sep)) throw new Error("Storage must be outside the application directory.");
+  if (args.includes("--init")) await mkdir(requested, { mode: 0o700 }).catch(e => { if (e.code !== "EEXIST") throw e; });
+  const info = await lstat(requested);
+  if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("Storage root must be a real directory.");
+  const root = await realpath(requested);
+  await access(root, constants.R_OK | constants.W_OK | constants.X_OK);
+  if (process.platform !== "win32" && (info.mode & 0o077)) throw new Error("Restrict the storage root to the backend service account (chmod 700), then retry.");
+  probe = await mkdtemp(path.join(root, "storage-probe-"));
+  const clean = path.join(probe, "clean.pdf");
+  const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF");
+  await writeFile(clean, pdf, { mode: 0o600, flag: "wx" });
+  const immutable = path.join(probe, "immutable.pdf");
+  await link(clean, immutable);
+  let refused = false;
+  try { await link(clean, immutable); } catch (e) { if (e.code !== "EEXIST") throw e; refused = true; }
+  if (!refused || !(await readFile(immutable)).equals(pdf)) throw new Error("Atomic immutable-file test failed.");
+  const scanner = scannerConfiguration();
+  await access(scanner.executable, constants.X_OK);
+  const scan = file => run(scanner.executable, [...scanner.args, "--", file], { timeout: 60000, maxBuffer: 65536, windowsHide: true });
+  await scan(clean);
+  const infected = path.join(probe, "antivirus-test.txt");
+  // Inert industry-standard antivirus test string, not executable malware.
+  await writeFile(infected, 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*', { mode: 0o600, flag: "wx" });
+  let detected = false;
+  try { await scan(infected); } catch (e) { if (e.code !== 1) throw e; detected = true; }
+  if (!detected) throw new Error("Scanner failed to reject the EICAR antivirus test. Uploads must not be enabled with this scanner.");
+  console.log("PASS: private storage, atomic no-overwrite writes, clean PDF scan, EICAR rejection. All probe files removed. Backend storage is ready; restart the application after changing environment configuration.");
+} catch (e) {
+  if (e.code === "EEXIST" && args.includes("--init")) console.error("The storage root already exists. Run npm run storage:check without --init.");
+  else console.error("Storage check failed:", e.message);
+  process.exitCode = 1;
+} finally {
+  if (probe) await rm(probe, { recursive: true, force: true });
+}

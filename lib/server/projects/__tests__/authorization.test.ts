@@ -18,6 +18,7 @@ const PROJECTS: Row[] = [
 	{
 		id: "project-ongoing",
 		status: "ONGOING",
+    deletedAt: null,
 		name: "Pipe replacement",
 		targets: [],
 		_count: { reports: 0, targets: 0 },
@@ -25,10 +26,12 @@ const PROJECTS: Row[] = [
 	{
 		id: "project-archived",
 		status: "ARCHIVED",
+    deletedAt: null,
 		name: "Old reservoir",
 		targets: [],
 		_count: { reports: 0, targets: 0 },
 	},
+  { id: "project-deleted", status: "ONGOING", name: "Deleted project", deletedAt: new Date(), targets: [] },
 ];
 
 const TWD_ORG = "org-twd";
@@ -49,6 +52,9 @@ function matches(row: Row, where: unknown): boolean {
 	if (Array.isArray(clause.AND)) {
 		return clause.AND.every((part) => matches(row, part));
 	}
+	if (clause.deletedAt === null && row.deletedAt != null) return false;
+  if (clause.deletedAt && row.deletedAt == null) return false;
+  if (clause.id && typeof clause.id === "object" && !(clause.id as { in: string[] }).in.includes(row.id)) return false;
 	if (typeof clause.id === "string" && row.id !== clause.id) return false;
 	if (clause.status !== undefined) {
 		const status = clause.status as string | { not?: string; in?: string[] };
@@ -96,8 +102,8 @@ const EXISTING_PROJECT = {
 };
 
 const tx = {
+  $queryRaw: vi.fn(async () => [{ id: "project-1" }]),
 	project: {
-		create: vi.fn(async () => ({ id: "new-project" })),
 		update: vi.fn(async () => ({})),
 		findUnique: vi.fn(async () => ({ ...EXISTING_PROJECT })),
 	},
@@ -135,7 +141,7 @@ vi.mock("next/headers", () => ({
 	headers: async () => ({ get: () => null }),
 }));
 
-const { createProject, updateProject, archiveProject } = await import(
+const { updateProject, archiveProject } = await import(
 	"../actions"
 );
 const { listProjects, getProject } = await import("../queries");
@@ -143,12 +149,6 @@ const { listProjects, getProject } = await import("../queries");
 function signedInAs(user: (typeof USERS)[keyof typeof USERS]) {
 	getCurrentUser.mockResolvedValue(user);
 }
-
-const DEFAULT_BASELINE = [
-	{ period: "2026-09", plannedPercentage: "33.33" },
-	{ period: "2026-10", plannedPercentage: "66.67" },
-	{ period: "2026-11", plannedPercentage: "100.00" },
-];
 
 function validProjectForm(overrides: Record<string, string> = {}): FormData {
 	const formData = new FormData();
@@ -158,7 +158,7 @@ function validProjectForm(overrides: Record<string, string> = {}): FormData {
 	formData.set("budget", "1,250,000.00");
 	formData.set("startDate", "2026-09-01");
 	formData.set("targetCompletionDate", "2026-11-30");
-	formData.set("baseline", JSON.stringify(DEFAULT_BASELINE));
+	formData.set("baseline", "");
 	for (const [key, value] of Object.entries(overrides)) {
 		formData.set(key, value);
 	}
@@ -178,16 +178,6 @@ beforeEach(() => {
 });
 
 describe("SLW_SUBMITTER cannot mutate the registry", () => {
-	it("is rejected when creating a project, before any database write", async () => {
-		signedInAs(USERS.slw);
-
-		await expect(
-			createProject({ ok: false }, validProjectForm()),
-		).rejects.toThrow("Forbidden");
-		expect(transaction).not.toHaveBeenCalled();
-		expect(tx.project.create).not.toHaveBeenCalled();
-	});
-
 	it("is rejected when editing a project", async () => {
 		signedInAs(USERS.slw);
 
@@ -208,92 +198,39 @@ describe("SLW_SUBMITTER cannot mutate the registry", () => {
 		expect(tx.project.update).not.toHaveBeenCalled();
 	});
 
-	it("rejects on role, not organisation: GM and TWD_VIEWER cannot create either", async () => {
+	it("rejects GM and TWD_VIEWER edits before any database write", async () => {
 		for (const user of [USERS.gm, USERS.viewer]) {
 			signedInAs(user);
 			await expect(
-				createProject({ ok: false }, validProjectForm()),
+				updateProject("project-ongoing", { ok: false }, validProjectForm()),
 			).rejects.toThrow("Forbidden");
 		}
 		expect(transaction).not.toHaveBeenCalled();
 	});
 });
 
-describe("SLW_SUBMITTER read scope is enforced in the query", () => {
-	it("never lists archived projects", async () => {
-		signedInAs(USERS.slw);
-
-		const { projects } = await listProjects();
-
-		expect(projects.map((project) => project.id)).toEqual(["project-ongoing"]);
-		expect(findMany).toHaveBeenCalledWith(
-			expect.objectContaining({
-				where: expect.objectContaining({
-					AND: expect.arrayContaining([{ status: { not: "ARCHIVED" } }]),
-				}),
-			}),
-		);
-	});
-
-	it("returns nothing when an archived project is requested by id", async () => {
-		signedInAs(USERS.slw);
-
-		await expect(getProject("project-archived")).resolves.toBeNull();
-	});
-
-	it("cannot widen its own scope through the status filter", async () => {
-		signedInAs(USERS.slw);
-
-		const { projects } = await listProjects({ status: "ARCHIVED" });
-
-		expect(projects).toEqual([]);
-	});
-
-	it("still reads projects that are in scope", async () => {
-		signedInAs(USERS.slw);
-
-		const project = await getProject("project-ongoing");
-
-		expect(project?.id).toBe("project-ongoing");
-	});
+describe("retired project scopes", () => {
+  it("never grants a retired role a project scope", async () => {
+    const { projectScopeFor } = await import("../queries");
+    expect(projectScopeFor("SLW_SUBMITTER")).toEqual({ id: { in: [] } });
+    expect(projectScopeFor("TWD_VIEWER")).toEqual({ id: { in: [] } });
+  });
 });
 
 describe("TWD roles read the whole registry", () => {
 	it.each([
 		["ADMIN", USERS.admin],
 		["GM", USERS.gm],
-		["TWD_VIEWER", USERS.viewer],
 	])("%s sees archived projects too", async (_label, user) => {
 		signedInAs(user);
 
 		const { projects } = await listProjects();
-		expect(projects).toHaveLength(PROJECTS.length);
+		expect(projects).toHaveLength(PROJECTS.length - 1);
 		await expect(getProject("project-archived")).resolves.not.toBeNull();
 	});
 });
 
 describe("ADMIN mutations", () => {
-	it("writes the project and its audit log in one transaction", async () => {
-		signedInAs(USERS.admin);
-
-		await expect(
-			createProject({ ok: false }, validProjectForm()),
-		).rejects.toThrow("NEXT_REDIRECT"); // success path ends in redirect()
-
-		expect(transaction).toHaveBeenCalledTimes(1);
-		expect(tx.project.create).toHaveBeenCalledTimes(1);
-		expect(tx.activityLog.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({
-					userId: USERS.admin.id,
-					orgId: TWD_ORG,
-					entityType: "Project",
-					action: "PROJECT_CREATED",
-				}),
-			}),
-		);
-	});
-
 	it("keeps descriptive fields and budget editable once reports exist, logging both values", async () => {
 		signedInAs(USERS.admin);
 		withReports(2);
@@ -360,7 +297,7 @@ describe("ADMIN mutations", () => {
 		const result = await updateProject(
 			"project-ongoing",
 			{ ok: false },
-			validProjectForm(), // still carries the baseline JSON
+			validProjectForm({ baseline: "[{}]" }), // stale retired client
 		);
 
 		expect(result.ok).toBe(false);
@@ -377,11 +314,11 @@ describe("ADMIN mutations", () => {
 		const result = await updateProject(
 			"project-ongoing",
 			{ ok: false },
-			validProjectForm(),
+			validProjectForm({ baseline: "[{}]" }),
 		);
 
 		expect(result.ok).toBe(false);
-		expect(result.formError).toContain("now locked");
+		expect(result.fieldErrors?.baseline?.[0]).toContain("locked");
 		expect(tx.project.update).not.toHaveBeenCalled();
 	});
 
@@ -397,10 +334,23 @@ describe("ADMIN mutations", () => {
 			]),
 		);
 
-		const result = await createProject({ ok: false }, formData);
+		const result = await updateProject("project-ongoing", { ok: false }, formData);
 
 		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.baseline?.[0]).toContain("cannot go down");
+		expect(result.fieldErrors?.baseline?.[0]).toContain("retired");
 		expect(transaction).not.toHaveBeenCalled();
 	});
 });
+
+ describe("Project Trash scopes", () => {
+  it("shows only deleted projects to Admin in Trash, and hides their details", async () => {
+    signedInAs(USERS.admin);
+    expect((await listProjects({ trash: true })).projects.map(p => p.id)).toEqual(["project-deleted"]);
+    expect(await getProject("project-deleted")).toBeNull();
+  });
+  it("ignores a forged GM Trash request", async () => {
+    signedInAs(USERS.gm);
+    expect((await listProjects({ trash: true })).projects.map(p => p.id)).not.toContain("project-deleted");
+    expect(await getProject("project-deleted")).toBeNull();
+  });
+ });

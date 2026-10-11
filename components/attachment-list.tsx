@@ -5,6 +5,7 @@ import {
 	FileText,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { AnchorButton } from "@/components/link-button";
 
 import {
 	formatFileSize,
@@ -92,6 +93,9 @@ export function AttachmentList({
 								</span>
 							</p>
 						</div>
+						<AnchorButton href={`/attachments/${attachment.id}`} target="_blank" rel="noopener noreferrer" variant="outline" size="sm">
+							Open file<span className="sr-only"> {attachment.filename} (opens in a new tab)</span>
+						</AnchorButton>
 						{action?.(attachment)}
 					</li>
 				);
