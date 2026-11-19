@@ -4,6 +4,12 @@
 
 > **Upload permission update — 2026-10-11.** The user explicitly approved GM and Admin document uploads and replacement versions. Metadata editing, trash and restoration remain Admin-only. Current local scanner/storage configuration and deployment acceptance limits are recorded in [the setup report](docs/local-upload-setup-2026-10-11.md).
 
+> **Local database and sign-in — 2026-10-19 (approved Stage 2 of [the local storage review](docs/local-storage-architecture-review-2026-10-19.md)).** Supabase Auth, the Supabase-hosted database and Resend are being retired. Sign-in is now local: scrypt password hashes on `users.passwordHash`, httpOnly `twd-session` cookie whose SHA-256 is in `user_sessions`, and one-time setup/reset codes (`account_codes`) that an administrator hands over in person — **no e-mail is sent by anything**. `users.id` keeps the old Supabase ids. Everything in §4 modules 6–7, §5 and §7 about Supabase clients, GoTrue, `verifyOtp`, the recovery cookie, the dual write, `ProvisioningProvider`, email templates, Resend and `auth.users` describes the RETIRED design; the code in `lib/server/auth/` wins. The live cut-over (`npm run db:move-to-local`, then `deploy/README.md` §10) **has not been performed**; production still points at Supabase until it is.
+
+> **UX redesign — 2026-11-19 ([report](docs/ux-redesign-2026-11-19.md)).** No authorization, data rule or route changed. Decisions that supersede text below: **breadcrumbs replace the outline "back" button** (`PageHeader breadcrumbs=`, collapses to "‹ Parent" below `sm`); **`--muted-foreground` is neutral slate `#4A5D73`, not the primary blue**, so links and captions differ; **`ghost` buttons are borderless** (it was identical to `outline`); **tabs are underline tabs** (`WorkspaceNav`, User accounts); one date format (`formatDateTime` → "22 Jun 2026, 10:11 PM", Manila); new `--attention` token for "needs a person" icons. The sidebar has one link per destination ("Project Archive" removed — it is the Archived tab; "My account" / "User accounts"). The dashboard answers *needs attention → recent → due next* from one SQL snapshot. Projects-list rows carry one action (Archive/Restore); **"Move to trash" lives on the project page**. The upload form shows whether a typed project title matches an existing project before uploading (`matchProjectTitle` in `lib/upload-queue.ts`, mirroring `twd_project_title()`). Consequential actions confirm in `ConfirmActionDialog`, never `window.confirm()` (`ActionForm` has no confirm option). Document categories are shown, filterable and Admin-editable. User-row actions keep buttons (see the comment in `user-row-actions.tsx`) but only the code-issuing one is outlined.
+
+> **Projects-first redesign — 2026-11-19 ([report](docs/projects-workspace-redesign-2026-11-19.md)).** Supersedes the Documents module and parts of the UX redesign below. **Projects are the workspace**: `/projects` is a card grid whose details open in a URL-addressed right-hand drawer (`?project=<id>`); `/projects/new` creates a project (title, description) and its files go through the shell-level **upload tray** (`components/upload-tray.tsx` → `app/uploads/route.ts` → `uploadDocument`, one file at a time, XHR progress). `/documents` and `/account` are gone (old file links redirect to `/projects/<id>/files/<fileId>`). The profile menu holds only Appearance and Sign out. **User accounts**: one list, *+ New user* with an administrator-set **temporary password** (`users."mustChangePassword"`, enforced in the proxy AND `getCurrentUser()`, replaced on `/change-password`), Edit, Delete (erases only an account with no records — `recordCountsFor` — otherwise removes access and hides it). Users have a **username** (sign in with it or the address). PPTX and ZIP are accepted (ZIP download-only, ClamAV-scanned). `proxyClientMaxBodySize` must track `MAX_ATTACHMENT_BYTES` — the proxy otherwise truncates bodies at 10 MB. **QA audit 2026-11-19 ([report](docs/qa-audit-2026-11-19.md)):** 15 defects fixed (1 high, 6 medium, 8 low; none critical); search escapes LIKE wildcards; GM is redirected away from project trash; branded `not-found.tsx` in `app/` and `app/(app)/`. The integration suite runs against a disposable `twd_qa` database (`TWD_TEST_DATABASE_URL`).
+
 @AGENTS.md
 
 # TWD–SLW Project Monitoring — persistent project context
@@ -869,8 +875,46 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   in the session that built it, so the open/close animation itself has been
   reasoned and compiled but not watched. Worth one look.
 
+- **Local sign-in and the database move (Stage 2, 2026-10-19).** Code complete and
+  rehearsed; the live cut-over is an operator step that has not been run.
+  - **Sign-in:** `lib/server/auth/{password,session,account-codes,proxy,actions,lookups}.ts`
+    and the pure `account-code.mjs`. Passwords are scrypt (N=2^15, r=8, p=1, via
+    `node:crypto`); sessions are a random 32-byte token in the `twd-session` cookie with
+    only its SHA-256 stored, 12h idle / 7d absolute. Sign-in is enumeration-resistant (one
+    failure sentence, a dummy scrypt for unknown addresses, a 400ms floor) and throttled
+    in memory, which is correct only because the app runs as ONE process (`deploy/README.md` §6).
+    `lib/prisma.ts` omits `passwordHash` from every query unless a caller selects it.
+  - **Codes, not e-mail.** `INVITE` (72h) and `RESET` (24h), 100 random bits, only the
+    SHA-256 stored, single-use (redeemed under `FOR UPDATE`), and a new code revokes the
+    previous one. Redeeming one sets the password, ends every session of the account and
+    is audited in the same transaction. `/set-password` and `/reset-password` still do
+    nothing on arrival — a shared link only pre-fills the field. `/forgot-password` is now
+    a static page saying who to ask.
+  - **Provisioning** (`lib/server/users/actions.ts`) is single-system now: invite = user +
+    code + audit in one transaction; deactivation ends sessions and withdraws codes in the
+    same transaction as the status change. `issueSetupCode` / `issueResetCode` replace
+    `resendInvite`; the throttle counts `account_codes`, not audit rows.
+  - **Operator tools:** `npm run db:move-to-local` (`scripts/migrate-to-local.mjs`, rules in
+    `lib/server/database/cutover-plan.mjs`) copies the public schema from Supabase into an
+    empty LOCAL database, checks row counts, applies migration
+    `20261019090000_local_authentication`, adopts each account's `auth.users` address (the
+    §4 drift resolved in favour of the address people sign in with, audited as
+    `USER_EMAIL_ADOPTED`) and prints one reset code for the acting admin. It refuses a
+    remote or non-empty target and any record still pointing at Supabase Storage.
+    `npm run accounts` lists accounts and issues codes from the console (break-glass).
+  - **Rehearsed 2026-10-19** against a local stand-in for Supabase (auth schema, anon/
+    authenticated grants, the 11 earlier migrations, the real address drift): move,
+    refusals, then in a browser — redeem the code, wrong then right password, issue a
+    GM reset code from Accounts, account page. Unit 478, local-auth integration 16
+    (`TWD_TEST_DATABASE_URL`, localhost only), lint, tsc and build all pass.
+  - **Removed:** `lib/supabase/*`, `ProvisioningProvider`, `lib/server/attachments/storage.ts`,
+    `@supabase/ssr`. `@supabase/supabase-js` is a devDependency used only by
+    `repository copy`. Historical attachments not yet copied answer 503, not a redirect.
+
 ### IN PROGRESS
-- Nothing is half-built in code.
+- **The live cut-over** (deploy/README.md §10): copy the 8 historical attachments off
+  Supabase Storage, `db:move-to-local --apply`, switch `DATABASE_URL`, issue everyone a
+  code, then retire Supabase and Resend. Operator steps; none has been run.
 
 ### NOT STARTED
 - ~~RLS policies as a checked-in migration — RLS was enabled outside
@@ -981,10 +1025,10 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
 
 ## 5. Stack and version-specific gotchas
 
-Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 19.2.4**,
+Installed (from `package.json` / `prisma --version`): **next 16.4.0**, **react 19.2.4**,
 **prisma + @prisma/client 7.9.1**, **@prisma/adapter-pg 7.9.1**, **pg 8**,
-**@supabase/ssr 0.12.4**, **@supabase/supabase-js 2**, **tailwindcss 4**, **@base-ui/react 1.6**,
-**typescript 5**.
+**tailwindcss 4**, **@base-ui/react 1.6**, **typescript 5**. `@supabase/supabase-js 2` remains as
+a devDependency for the operator's `repository copy` only; `@supabase/ssr` is gone.
 
 - **Middleware is called Proxy in Next 16.** The file is `proxy.ts` at the project root and
   exports `proxy` (verified: `node_modules/next/dist/docs/01-app/01-getting-started/16-proxy.md`).
@@ -1024,25 +1068,15 @@ Installed (from `package.json` / `prisma --version`): **next 16.2.12**, **react 
   and put Base UI's `data-starting-style` / `data-ending-style` variants on an inner
   `<div>` where they can never match. **Check the generated file's imports, class names
   and `git diff package.json` after every `shadcn add`.**
-- **Env var naming:** the code reads `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (new Supabase
-  naming), not `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Required names: `DATABASE_URL`, `DIRECT_URL`,
-  `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and — added by module 5
-  — `SUPABASE_SECRET_KEY` (legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback).
-  Module 6 adds **`NEXT_PUBLIC_SITE_URL`** (absolute origin, no trailing slash), which is
-  where recovery links are told to land. `recoveryRedirectUrl()` throws rather than
-  guessing if it is missing.
-- **`@supabase/ssr` hard-codes `flowType: "pkce"`** for both its browser and server
-  clients (`node_modules/@supabase/ssr/dist/main/createServerClient.js:33`). That is
-  correct for sign-in and **wrong for anything opened from an email**, because the PKCE
-  verifier lives in the browser that started the flow. Email-link flows use
-  `verifyOtp({ token_hash, type })`, which reads no local storage. See module 6.
-- **The secret key is for Storage only**, read at call time in
-  `lib/server/attachments/storage.ts` (`server-only`) and nowhere else. It exists for the
-  same reason Prisma connects as `postgres`: authorization is decided in server code, and
-  both the tables and `storage.objects` are RLS-deny-all for the publishable key. Uploading
-  with the user's own session instead would need storage policies that re-derive report
-  ownership in SQL — a second, divergent copy of `lib/server/reports/lookups.ts`. Do not add
-  a third use of this key without the same kind of reason.
+- **Env vars:** `.env.example` is the list, and `lib/__tests__/env-example.test.ts` fails when
+  the code reads a variable it does not document or documents one nothing reads. Sign-in
+  needs only `DATABASE_URL`, `DIRECT_URL` and **`NEXT_PUBLIC_SITE_URL`** (absolute origin, no
+  trailing slash): code links are built from it, never from the `Host` header, and the
+  session cookie is `Secure` exactly when it is `https`. The Supabase variables survive only
+  as commented cut-over lines for `repository copy` and `db:move-to-local`.
+- **No Supabase in the application.** `lib/__tests__/secret-containment.test.ts` asserts no
+  module under `app/`, `components/` or `lib/` reads a Supabase variable, and that no client
+  module can reach the credential modules in `lib/server/auth/`.
 - **Server Action bodies default to 1 MB.** `next.config.ts` raises
   `experimental.serverActions.bodySizeLimit` above `MAX_ATTACHMENT_BYTES`, deriving it from
   that one constant. Raising the file limit without it turns "file too large" into an opaque

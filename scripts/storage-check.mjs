@@ -7,6 +7,13 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { configuredStorageRoot, scannerConfiguration } from "../lib/server/documents/runtime.mjs";
+import {
+  WINDOWS_ACL_SCRIPT,
+  broadAccessFromSids,
+  windowsAclRemedy,
+  hardLinksUnsupported,
+  HARD_LINK_MESSAGE,
+} from "../lib/server/documents/host-checks.mjs";
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log("storage-check [--init]: verifies backend storage permissions, atomic no-overwrite writes, clean-file scanning and EICAR rejection. --init creates a configured private root outside the application. No application database access or historical file changes.");
@@ -27,12 +34,26 @@ try {
   const root = await realpath(requested);
   await access(root, constants.R_OK | constants.W_OK | constants.X_OK);
   if (process.platform !== "win32" && (info.mode & 0o077)) throw new Error("Restrict the storage root to the backend service account (chmod 700), then retry.");
+  if (process.platform === "win32") {
+    // POSIX modes mean nothing on NTFS; the ACL is what keeps people out.
+    let broad;
+    try {
+      const { stdout } = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_ACL_SCRIPT], {
+        env: { ...process.env, TWD_ACL_PATH: root }, timeout: 30000, maxBuffer: 65536, windowsHide: true,
+      });
+      broad = broadAccessFromSids(stdout);
+    } catch {
+      throw new Error(`Could not read the storage folder's permissions. Check them with: icacls "${root}"`);
+    }
+    if (broad.length) throw new Error(`The storage folder grants access to ${broad.join(", ")}. Make it private to the backend service account, SYSTEM and Administrators, for example: ${windowsAclRemedy(root)}`);
+  }
   probe = await mkdtemp(path.join(root, "storage-probe-"));
   const clean = path.join(probe, "clean.pdf");
   const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF");
   await writeFile(clean, pdf, { mode: 0o600, flag: "wx" });
   const immutable = path.join(probe, "immutable.pdf");
-  await link(clean, immutable);
+  try { await link(clean, immutable); }
+  catch (e) { if (hardLinksUnsupported(e.code)) throw new Error(HARD_LINK_MESSAGE); throw e; }
   let refused = false;
   try { await link(clean, immutable); } catch (e) { if (e.code !== "EEXIST") throw e; refused = true; }
   if (!refused || !(await readFile(immutable)).equals(pdf)) throw new Error("Atomic immutable-file test failed.");

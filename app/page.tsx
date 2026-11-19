@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { currentSession } from "@/lib/auth";
 
 /**
  * The root route is a doorway, not a page.
@@ -22,18 +22,13 @@ import { createClient } from "@/lib/supabase/server";
  *    someone who is already authenticated reads as "your session died" and
  *    invites them to type credentials they do not need to type.
  *
- * No loop is possible: a session whose Supabase user has no `users` row is
- * bounced from `/dashboard` back to `/login` by `getCurrentUser()`, and
- * `/login` is outside this route.
+ * No loop is possible: `currentSession()` applies the same checks as
+ * `getCurrentUser()` (live session, ACTIVE TWD Admin or GM), so anyone sent to
+ * `/dashboard` is admitted there, and `/login` is outside this route.
  *
  * `redirect()` throws, so nothing after it runs and this component never
  * renders anything.
  */
 export default async function Home() {
-	const supabase = await createClient();
-	const {
-		data: { user },
-	} = await supabase.auth.getUser();
-
-	redirect(user ? "/dashboard" : "/login");
+	redirect((await currentSession()) ? "/dashboard" : "/login");
 }

@@ -1,8 +1,11 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getDocumentDelivery } from "@/lib/server/documents/queries";
 import { openStoredFile } from "@/lib/server/documents/storage";
+import { StorageIntegrityError } from "@/lib/server/documents/storage-errors";
 import { prisma } from "@/lib/prisma";
 export const runtime = "nodejs";
+const NOT_YET_LOCAL =
+  "This historical file has not been moved to the office server yet. Ask the administrator to run the repository copy.";
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string; versionId: string }> },
@@ -15,10 +18,10 @@ export async function GET(
       status: 404,
       headers: { "Cache-Control": "no-store" },
     });
-  if (target.kind === "redirect")
-    return new Response(null, {
-      status: 302,
-      headers: { Location: target.url, "Cache-Control": "private, no-store" },
+  if (target.kind === "not_local")
+    return new Response(NOT_YET_LOCAL, {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
     });
   const version = target.version;
   try {
@@ -96,14 +99,23 @@ export async function GET(
       headers,
     });
   } catch (error) {
-    console.error("[documents] delivery failed", { versionId, error });
+    if (!(error instanceof StorageIntegrityError)) {
+      // Unmounted volume, permissions, open-file limit, I/O: the version is not
+      // known to be damaged, so its state is left alone and a retry can succeed.
+      console.error("[documents] storage unavailable; version state unchanged", { versionId, error });
+      return new Response(
+        "Document storage is temporarily unavailable. Try again shortly; if this continues, contact the administrator.",
+        { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "30" } },
+      );
+    }
+    console.error("[documents] stored file failed verification", { versionId, error });
     await prisma.documentVersion
       .updateMany({
         where: { id: versionId, state: "READY" },
         data: {
           state: "MISSING",
           failureReason:
-            "File unavailable or integrity check failed. Restore from a verified backup.",
+            "File absent or integrity check failed. Restore from a verified backup, then run repository reconcile.",
         },
       })
       .catch(() => undefined);

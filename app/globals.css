@@ -66,6 +66,7 @@
   --color-status-returned-foreground: var(--status-returned-foreground);
   --color-status-overdue: var(--status-overdue);
   --color-status-overdue-foreground: var(--status-overdue-foreground);
+  --color-attention: var(--attention);
 
   /* THE INSTITUTIONAL BLUE SCALE. The client's supplied palette, verbatim, as
      the one identity layer. Roles are documented in CLAUDE.md §10 — the short
@@ -158,8 +159,11 @@
   --secondary: var(--twd-active-bg);
   --secondary-foreground: var(--twd-primary);
   --muted: var(--twd-active-bg);
-  /* Keep small secondary text readable using the source primary blue. */
-  --muted-foreground: var(--twd-primary);
+  /* Secondary text is a neutral slate, NOT the primary blue (2026-11-19).
+     When captions, metadata and links were all #1A4F8B nothing on a screen
+     read as clickable and nothing read as secondary. #4A5D73 measures 6.76:1
+     on white, 5.92:1 on --background and 5.99:1 on --muted. */
+  --muted-foreground: #4A5D73;
   --accent: var(--twd-active-bg);
   --accent-foreground: var(--twd-primary);
   --destructive: var(--twd-danger);
@@ -178,6 +182,10 @@
   --status-ongoing-foreground: oklch(0.445 0.16 300);
   --status-completed: rgb(26 122 74 / 12%);
   --status-completed-foreground: var(--twd-success);
+  /* "Needs a person" — an amber for icons and short labels on the dashboard and
+     upload form. --twd-warning (#E67E22) is 2.85:1 on white and cannot carry
+     either; #9A5000 is 5.96:1 on white, 5.22:1 on --background. */
+  --attention: #9A5000;
   --status-archived: var(--twd-active-bg);
   --status-archived-foreground: var(--twd-primary);
 
@@ -237,6 +245,7 @@
   --status-ongoing-foreground: oklch(0.84 0.09 300);
   --status-completed: oklch(0.26 0.05 160); /* 8.26:1 */
   --status-completed-foreground: oklch(0.79 0.11 160);
+  --attention: #F2B66D; /* 8.29:1 on the dark card */
   --status-archived: oklch(0.245 0.02 250); /* 6.92:1 */
   --status-archived-foreground: oklch(0.735 0.022 250);
 

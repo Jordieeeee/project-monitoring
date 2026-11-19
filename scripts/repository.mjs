@@ -14,6 +14,8 @@ import {
   readFile,
   writeFile,
   readdir,
+  rm,
+  statfs,
 } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -21,18 +23,28 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { configuredStorageRoot, scannerConfiguration } from "../lib/server/documents/runtime.mjs";
+import { reconcileDecision, volumeLooksAbsent } from "../lib/server/documents/reconcile-plan.mjs";
+import { backupSetTime, retainedBackupSets } from "../lib/server/documents/backup-retention.mjs";
+import { healthProblems, signatureDateFromVersion } from "../lib/server/documents/health-rules.mjs";
 const run = promisify(execFile);
+/** A refusal whose message names no credential or path and is printed to the operator. */
+class OperatorError extends Error {}
 const args = process.argv.slice(2);
 const command = args[0];
 if (!command || args.includes("--help")) {
   console.log(
-    "repository.mjs inventory|import|copy|reconcile|backup [--apply --writes-stopped --actor <active Admin UUID>]. Backup also requires DOCUMENT_BACKUP_ROOT on a separate protected destination. Configure environment; default is read-only. Import creates historical mappings; copy verifies and scans local copies. Reconcile verifies files; --recover <version UUID> retries one quarantined upload; --fail <version UUID> --reason <text> abandons an unrecoverable pending version while retaining its bytes and history. No source objects or old versions are deleted.",
+    "repository.mjs inventory|import|copy|reconcile|backup [--apply --writes-stopped --actor <active Admin UUID>]. Backup also requires DOCUMENT_BACKUP_ROOT on a separate protected destination. Configure environment; default is read-only. Import creates historical mappings; copy verifies and scans local copies. Reconcile verifies files, marks absent ones MISSING and returns MISSING versions to READY once their bytes again match the recorded checksum (it refuses to run against a storage root with no Projects folder); --recover <version UUID> retries one quarantined upload; --fail <version UUID> --reason <text> abandons an unrecoverable pending version while retaining its bytes and history. No source objects or old versions are deleted.\n" +
+      "repository.mjs verify <backup set>|--latest: re-hashes a backup set against its manifest (read-only). " +
+      "repository.mjs prune [--apply]: lists, and with --apply deletes, complete backup sets outside the 14 daily / 8 weekly / 12 monthly retention; the newest set and incomplete sets are never deleted. " +
+      "repository.mjs health: read-only check of backups, malware signatures, free space and stuck or missing files; exits 1 when something needs attention.",
   );
   process.exit(0);
 }
 config({ path: ".env.local", quiet: true });
 const apply = args.includes("--apply");
-if (apply && !args.includes("--writes-stopped"))
+/** Commands whose --apply changes application records or live files; prune only deletes old backup sets. */
+const CHANGES_RECORDS = new Set(["import", "copy", "reconcile", "backup"]);
+if (apply && CHANGES_RECORDS.has(command) && !args.includes("--writes-stopped"))
   throw new Error(
     "Stop application writes and supply --writes-stopped before applying repository operations.",
   );
@@ -47,8 +59,13 @@ async function actorForWrite() {
     throw new Error(
       "Applying operations requires --actor <active TWD Admin UUID>.",
     );
+  // Select only what the audit rows need. Without a select Prisma reads every
+  // column, including users.passwordHash, which the Supabase database does not
+  // have until the move applies local sign-in, so import/copy against the
+  // source (deploy/README.md §10 step 2) failed on the actor lookup.
   actor = await prisma.user.findFirst({
     where: { id, status: "ACTIVE", role: "ADMIN", org: { type: "TWD" } },
+    select: { id: true, orgId: true },
   });
   if (!actor) throw new Error("Actor must be an active TWD administrator.");
   return actor;
@@ -331,6 +348,13 @@ async function reconcile() {
     where: { backend: "LOCAL" },
     include: { document: { include: { project: true } } },
   });
+  const projectsFolderPresent = await lstat(path.join(await root(), "Projects"))
+    .then((info) => info.isDirectory() && !info.isSymbolicLink())
+    .catch(() => false);
+  if (volumeLooksAbsent({ localVersionCount: versions.length, projectsFolderPresent }))
+    throw new OperatorError(
+      "The storage root has no Projects folder although the database records local files. The storage volume is probably not mounted. Nothing was changed; connect the volume and retry.",
+    );
   await reportUnreferencedFiles(versions);
   const recoverId = args.includes("--recover")
     ? args[args.indexOf("--recover") + 1]
@@ -402,16 +426,35 @@ async function reconcile() {
     } catch {
       /* No staged copy. */
     }
+    const decision = reconcileDecision({
+      state: version.state,
+      available,
+      stagingAvailable,
+      isRecoverTarget: version.id === recoverId,
+    });
     console.log(
       JSON.stringify({
         versionId: version.id,
         state: version.state,
         available,
         stagingAvailable,
+        ...(decision === "none" ? {} : { [apply ? "action" : "wouldApply"]: decision }),
       }),
     );
     if (!apply) continue;
-    if (version.state === "READY" && !available) {
+    if (decision === "restore") {
+      await prisma.$transaction(async (tx) => {
+        await tx.documentVersion.update({
+          where: { id: version.id },
+          data: { state: "READY", failureReason: null },
+        });
+        await audit(tx, version.documentId, "DOCUMENT_INTEGRITY_RESTORED", {
+          projectId: version.document.projectId,
+          versionId: version.id,
+          sha256: version.sha256,
+        });
+      });
+    } else if (decision === "mark-missing") {
       await prisma.$transaction(async (tx) => {
         await tx.documentVersion.update({
           where: { id: version.id },
@@ -425,7 +468,7 @@ async function reconcile() {
           versionId: version.id,
         });
       });
-    } else if (version.id === recoverId && (available || stagingAvailable)) {
+    } else if (decision === "recover") {
       if (
         version.document.deletedAt ||
         version.document.project.status === "ARCHIVED" ||
@@ -602,15 +645,149 @@ async function backup() {
   );
   console.log(JSON.stringify({ completed: true, backupDirectory: output }));
 }
+const KEY_SEGMENT = /^[A-Za-z0-9_-]+(?:\.[a-z0-9]+)?$/;
+async function backupRootPath() {
+  const configured = process.env.DOCUMENT_BACKUP_ROOT;
+  if (!configured || !path.isAbsolute(configured))
+    throw new OperatorError("Configure DOCUMENT_BACKUP_ROOT on a separate protected destination.");
+  return realpath(configured).catch(() => {
+    throw new OperatorError("The backup destination is not available. Connect the backup drive and retry.");
+  });
+}
+/** Backup set directories, newest first. A set without manifest.json never finished. */
+async function backupSets(backupRoot) {
+  const complete = [];
+  const incomplete = [];
+  for (const entry of await readdir(backupRoot, { withFileTypes: true })) {
+    const time = entry.isDirectory() ? backupSetTime(entry.name) : null;
+    if (!time) continue;
+    const finished = await lstat(path.join(backupRoot, entry.name, "manifest.json"))
+      .then((info) => info.isFile())
+      .catch(() => false);
+    (finished ? complete : incomplete).push({ name: entry.name, time });
+  }
+  complete.sort((a, b) => b.time.getTime() - a.time.getTime());
+  return { complete, incomplete };
+}
+/** Read-only: every file in a set must still match the manifest written when it was taken. */
+async function verifyBackup() {
+  const backupRoot = await backupRootPath();
+  const latest = args.includes("--latest");
+  const named = latest ? (await backupSets(backupRoot)).complete[0]?.name : args[1];
+  if (!named || !backupSetTime(named))
+    throw new OperatorError(latest ? "No complete backup set was found." : "Name a backup set directory, or use --latest.");
+  const set = path.join(backupRoot, named);
+  const manifest = JSON.parse(await readFile(path.join(set, "manifest.json"), "utf8"));
+  const problems = [];
+  const notCaptured = [];
+  const databaseVerified = await readFile(path.join(set, "database.dump"))
+    .then((bytes) => hash(bytes) === manifest.databaseSha256)
+    .catch(() => false);
+  if (!databaseVerified) problems.push({ database: "absent or checksum mismatch" });
+  let filesVerified = 0;
+  for (const entry of Array.isArray(manifest.files) ? manifest.files : []) {
+    // Pending/quarantined versions with no bytes at backup time are recorded, not failures.
+    if (entry.missing) { notCaptured.push({ versionId: entry.id, state: entry.state }); continue; }
+    if (typeof entry.key !== "string" || !entry.key.split("/").every((segment) => KEY_SEGMENT.test(segment))) {
+      problems.push({ versionId: entry.id, problem: "invalid key in manifest" });
+      continue;
+    }
+    const bytes = await readFile(path.join(set, "files", ...entry.key.split("/"))).catch(() => null);
+    if (!bytes) problems.push({ versionId: entry.id, problem: "absent from backup" });
+    else if (bytes.length !== entry.size || hash(bytes) !== entry.sha256)
+      problems.push({ versionId: entry.id, problem: "size or checksum mismatch" });
+    else filesVerified++;
+  }
+  console.log(JSON.stringify({ backupSet: named, completedAt: manifest.completedAt, databaseVerified, filesVerified, notCaptured, problems }, null, 2));
+  if (problems.length) process.exitCode = 1;
+}
+/** Deletes only complete, well-named sets outside the retention policy, and only with --apply. */
+async function pruneBackups() {
+  const backupRoot = await backupRootPath();
+  const { complete, incomplete } = await backupSets(backupRoot);
+  const keep = retainedBackupSets(complete);
+  const outside = complete.filter((set) => !keep.has(set.name));
+  for (const set of outside) {
+    if (apply) await rm(path.join(backupRoot, set.name), { recursive: true });
+    console.log(JSON.stringify({ backupSet: set.name, operation: apply ? "deleted" : "would delete" }));
+  }
+  console.log(JSON.stringify({
+    kept: keep.size,
+    [apply ? "deleted" : "wouldDelete"]: outside.length,
+    // A set that never finished may be the only evidence of what went wrong; a person decides.
+    incompleteSetsLeftForReview: incomplete.map((set) => set.name),
+  }));
+}
+/** Read-only daily check; exit code 1 means something needs a person's attention. */
+async function health() {
+  const now = new Date();
+  const storage = await root();
+  const disk = await statfs(storage);
+  const backupRoot = await backupRootPath().catch(() => null);
+  const sets = backupRoot ? (await backupSets(backupRoot)).complete : [];
+  const backupDisk = backupRoot ? await statfs(backupRoot) : null;
+  let signaturesBuiltAt = null;
+  try {
+    const scanner = scannerConfiguration();
+    const { stdout } = await run(
+      scanner.executable,
+      [...scanner.args.filter((arg) => arg.startsWith("--database=")), "--version"],
+      { timeout: 30000, maxBuffer: 65536, windowsHide: true },
+    );
+    signaturesBuiltAt = signatureDateFromVersion(stdout);
+  } catch {
+    /* Reported below as an unreadable signature date. */
+  }
+  const stuckBefore = new Date(now.getTime() - 60 * 60 * 1000);
+  const [states, stuckUploads, stuckDescriptions, stored] = await Promise.all([
+    prisma.documentVersion.groupBy({ by: ["state"], where: { backend: "LOCAL" }, _count: true }),
+    prisma.documentVersion.count({ where: { state: "PENDING", uploadedAt: { lt: stuckBefore } } }),
+    prisma.documentVersion.count({
+      where: {
+        state: "READY",
+        backend: "LOCAL",
+        descriptionState: { in: ["PENDING", "PROCESSING"] },
+        OR: [
+          { descriptionUpdatedAt: { lt: stuckBefore } },
+          { descriptionUpdatedAt: null, uploadedAt: { lt: stuckBefore } },
+        ],
+      },
+    }),
+    prisma.documentVersion.aggregate({ where: { backend: "LOCAL" }, _sum: { fileSize: true } }),
+  ]);
+  const count = (state) => states.find((row) => row.state === state)?._count ?? 0;
+  const facts = {
+    now,
+    backupDestinationAvailable: Boolean(backupRoot),
+    lastBackupAt: sets[0]?.time ?? null,
+    signaturesBuiltAt,
+    storageFreeBytes: disk.bavail * disk.bsize,
+    reserveBytes: Number(process.env.DOCUMENT_MIN_FREE_MIB ?? 512) * 1024 * 1024,
+    backupFreeBytes: backupDisk ? backupDisk.bavail * backupDisk.bsize : null,
+    // Every local version plus headroom for the database dump.
+    nextBackupBytes: (stored._sum.fileSize ?? 0) + 256 * 1024 * 1024,
+    missing: count("MISSING"),
+    quarantined: count("QUARANTINED"),
+    stuckUploads,
+    stuckDescriptions,
+  };
+  const problems = healthProblems(facts);
+  console.log(JSON.stringify({ checkedAt: now.toISOString(), healthy: problems.length === 0, problems, facts }, null, 2));
+  if (problems.length) process.exitCode = 1;
+}
 try {
-  if (apply) await actorForWrite();
+  if (apply && CHANGES_RECORDS.has(command)) await actorForWrite();
   if (command === "inventory") await inventory();
   else if (command === "import") await importLegacy();
   else if (command === "copy") await copyLegacy();
   else if (command === "reconcile") await reconcile();
   else if (command === "backup") await backup();
-  else throw new Error("Unknown repository command.");
-} catch {
+  else if (command === "verify") await verifyBackup();
+  else if (command === "prune") await pruneBackups();
+  else if (command === "health") await health();
+  else throw new OperatorError("Unknown repository command. Run with --help.");
+} catch (error) {
+  if (error instanceof OperatorError) console.error(error.message);
   console.error(
     "Repository operation failed. Recovery sets without manifest.json are incomplete. Review configuration, source data, disk availability, database access and local scanner logs. No cloud source objects were deleted.",
   );

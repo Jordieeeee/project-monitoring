@@ -2,7 +2,7 @@ import { LinkButton } from "@/components/link-button";
 import type { UserRole } from "@prisma/client";
 
 import {
-	ACTIVITY_LABELS,
+	activityLabel,
 	PROJECT_FIELD_LABELS,
 	ROLE_LABELS,
 } from "@/lib/constants";
@@ -86,7 +86,7 @@ export function ProjectHistory({ entries }: { entries: Entry[] }) {
 					>
 						<div className="flex flex-wrap items-baseline gap-x-2">
 							<span className="font-medium">
-								{ACTIVITY_LABELS[entry.action] ?? entry.action.replaceAll("_", " ").toLowerCase()}
+								{activityLabel(entry.action)}
 							</span>
 							<span className="text-xs text-muted-foreground">
 								{formatDateTime(entry.createdAt)} · {entry.user.name} (

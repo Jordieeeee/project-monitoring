@@ -238,18 +238,18 @@ describe("resend throttle", () => {
 	});
 
 	/**
-	 * The hourly cap exists because Supabase's outbound auth mail is a
-	 * PROJECT-level quota shared with password recovery — exhausting it here
-	 * means the General Manager's reset link does not arrive either.
+	 * The hourly cap bounds how many live codes one account can accumulate in
+	 * an hour; each issue revokes the last, so a burst usually means the person
+	 * never received or could not use the most recent one.
 	 */
 	it("🔴 refuses once the hourly cap is reached, whatever the cooldown says", () => {
 		const longAgo = new Date(now.getTime() - 30 * 60 * 1000);
 		const verdict = checkResendAllowed(longAgo, MAX_RESENDS_PER_HOUR, now);
 
 		expect(verdict).toEqual({ allowed: false, reason: "hourly_cap" });
-		// The message points at delivery, not at waiting — five unanswered
-		// invitations is a mail problem, not a patience problem.
-		expect(resendRefusalMessage(verdict)).toContain("delivery");
+		// The message points at checking with the person, not at waiting — five
+		// codes in an hour means the last one went astray, not that time is short.
+		expect(resendRefusalMessage(verdict)).toContain("Check with the person");
 	});
 
 	it("says nothing when the send is allowed", () => {

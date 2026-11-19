@@ -46,7 +46,7 @@ describe("transactional title uploads", () => {
   });
   it("refuses ambiguous historical titles without merging or creating records", async () => {
     mocks.raw.mockImplementation(async (sql: TemplateStringsArray) => sql.join("").includes("ORDER BY id LIMIT 2") ? [{ id: "a" }, { id: "b" }] : [{}]);
-    await expect(uploadByTitle(input)).rejects.toThrow("Multiple existing projects");
+    await expect(uploadByTitle(input)).rejects.toThrow("Several projects have this exact title");
     expect(mocks.projectCreate).not.toHaveBeenCalled(); expect(mocks.docCreate).not.toHaveBeenCalled(); expect(mocks.finalize).not.toHaveBeenCalled();
   });
   it("rejects archive and rename races after obtaining the project lock", async () => {

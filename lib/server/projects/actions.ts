@@ -27,7 +27,7 @@ async function clientIp(): Promise<string | null> {
 }
 
 function toFailure(error: unknown): ActionState {
-	if ((error as { code?: string })?.code === "P2002") return { ok: false, fieldErrors: { name: ["A project with this title already exists. Use its Documents section, or enter a distinct project title."] } };
+	if ((error as { code?: string })?.code === "P2002") return { ok: false, fieldErrors: { name: ["A project with this title already exists. Open it to add files, or enter a different title."] } };
 	if (error instanceof RegistryError || error instanceof ProjectUnavailableError) {
 		return { ok: false, formError: error.message };
 	}
@@ -320,4 +320,68 @@ async function statusBeforeArchiving(
 	// Never trust the trail to widen the outcome: only the two active statuses
 	// are restorable, and anything else means the row predates this format.
 	return from === "COMPLETED" || from === "ONGOING" ? from : "ONGOING";
+}
+
+/* =============================================================================
+   NEW PROJECT (2026-11-19)
+   ========================================================================== */
+
+export type CreateProjectState = ActionState & { project?: { id: string; name: string } };
+
+/**
+ * Title and description only; files follow through the upload tray, each as
+ * its own request with its own progress, so a slow file never holds the
+ * project hostage and a failed one never undoes it.
+ *
+ * Admin and GM both create projects — they already could, by uploading under
+ * a new title — and the title rule is the database's `twd_project_title()`
+ * (case, spacing and Unicode form folded), under the same advisory lock the
+ * upload path takes, so two PCs cannot create the same project at once.
+ */
+export async function createProject(_prev: CreateProjectState, form: FormData): Promise<CreateProjectState> {
+	const user = await getCurrentUser();
+	assertRole(user, "ADMIN", "GM");
+	const name = String(form.get("name") ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+	const description = String(form.get("description") ?? "").trim();
+	const fieldErrors: Record<string, string[]> = {};
+	if (!name) fieldErrors.name = ["Enter a project title."];
+	else if (name.length > 200) fieldErrors.name = ["Keep the title to 200 characters or fewer."];
+	if (description.length > 2000) fieldErrors.description = ["Keep the description to 2,000 characters or fewer."];
+	if (Object.keys(fieldErrors).length) return { ok: false, fieldErrors };
+
+	const ipAddress = await clientIp();
+	try {
+		const project = await prisma.$transaction(async (tx) => {
+			await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('twd-project-title:' || twd_project_title(${name}), 0))::text AS locked`;
+			const existing = await tx.$queryRaw<{ id: string; status: string; deleted: boolean }[]>`
+				SELECT id, status, "deletedAt" IS NOT NULL AS deleted FROM projects WHERE twd_project_title(name) = twd_project_title(${name}) LIMIT 1`;
+			if (existing[0]) {
+				const where = existing[0].deleted ? " It is in Project trash." : existing[0].status === "ARCHIVED" ? " It is archived." : "";
+				throw new RegistryError(`DUPLICATE:A project with this title already exists.${where} Open it to add files, or choose a different title.`);
+			}
+			const created = await tx.project.create({
+				data: { name, description: description || null, createdById: user.id },
+				select: { id: true, name: true },
+			});
+			await tx.activityLog.create({
+				data: {
+					userId: user.id,
+					orgId: user.orgId,
+					entityType: "Project",
+					entityId: created.id,
+					action: "PROJECT_CREATED",
+					details: { name, description: description || null, source: "NEW_PROJECT_FORM" },
+					ipAddress,
+				},
+			});
+			return created;
+		});
+		revalidatePath("/", "layout");
+		return { ok: true, project, message: "Project created." };
+	} catch (error) {
+		if (error instanceof RegistryError && error.message.startsWith("DUPLICATE:")) {
+			return { ok: false, fieldErrors: { name: [error.message.slice("DUPLICATE:".length)] } };
+		}
+		return toFailure(error);
+	}
 }

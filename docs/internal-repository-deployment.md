@@ -1,5 +1,7 @@
 > **Current document-management workflow — 2026-10-11.** Progress Updates is retired from active UI, routes and mutations. Admin manages projects; Admin and GM upload and describe documents. The dashboard shows projects, logical documents, recent successful uploads and configured category counts. Historical reports/evidence remain read-only. See [the implementation and verification report](document-management-redesign-2026-10-11.md). Older progress-workflow sections below are retained historical documentation, not current behavior.
 
+> **Local database and sign-in — 2026-10-19 (supersedes every Supabase Auth, Resend/SMTP and hosted-database statement below).** Sign-in, sessions and one-time setup/reset codes are now part of this application and its PostgreSQL database, which runs on the dedicated PC. No e-mail is sent; administrators hand codes over in person. Moving the existing data off Supabase is `npm run db:move-to-local` (read-only by default), described with the full cut-over order in [`deploy/README.md`](../deploy/README.md) section 10. The 8 historical attachments must be copied off Supabase Storage first. The cut-over itself has not been performed.
+
 # Internal TWD repository: implementation and deployment
 
 Approved direction (2026-10-11): a dedicated PC holds project files; only active TWD GM/Admin profiles access the application; Admin publishes progress immediately; GM monitors. GM retains account management and project archive/restore. SLW and viewer identities remain for historical attribution but cannot sign in to protected features, activate invitations, or recover access.
@@ -26,8 +28,7 @@ Project history includes document, progress, milestone and lifecycle activities.
 flowchart LR
   Clients[GM and Admin browsers on TWD LAN] --> HTTPS[HTTPS reverse proxy on dedicated PC]
   HTTPS --> App[Next.js Node service on dedicated PC]
-  App --> Auth[Existing Supabase Auth]
-  App --> DB[Existing PostgreSQL database]
+  App --> DB[PostgreSQL on the dedicated PC: records, accounts, sessions]
   App --> Disk[Protected local document volume]
   App --> Scanner[Local ClamAV scanner]
   Operator[Scheduled maintenance operator] --> Backup[Separate encrypted backup destination]
@@ -54,19 +55,19 @@ Copy `.env.example` to protected deployment environment configuration and supply
 | `DOCUMENT_BACKUP_ROOT` | Existing protected destination outside the live repository tree, on separate backup media. |
 | `PG_DUMP_EXECUTABLE` | Optional pg_dump executable; otherwise found on PATH. Use a version compatible with the database. |
 | `DATABASE_URL` / `DIRECT_URL` | Existing application and direct PostgreSQL connections. Operator dumps use DIRECT_URL. |
-| `NEXT_PUBLIC_APP_URL` | HTTPS address browsers and invitation links use for the dedicated PC. |
+| `NEXT_PUBLIC_SITE_URL` | HTTPS origin (no trailing slash) browsers and invitation/password links use for the dedicated PC. Corrected 2026-10-19: earlier revisions of this guide named `NEXT_PUBLIC_APP_URL`, which no code reads. |
 
 The service account alone should write the live repository. Restrict directory ACLs; on POSIX created directories use 0700 and files 0600, and on Windows explicitly apply equivalent NTFS ACLs. No browser OS account needs filesystem access. Keep storage on a filesystem supporting atomic hard links, on one volume for staging/final files. Do not use an unverified network/sync drive. Enable OS disk encryption and malware protection. The application validates path segments, rejects traversal and symlink parents, and opens files without following final symlinks where the OS supports it. Host ACLs are necessary to prevent another local process replacing directory parents during a file operation.
 
 ```text
 <configured DOCUMENT_STORAGE_ROOT>/
   Projects/<project UUID>/
-    Contracts|Plans|Reports|Photos|Other_Documents/
+    PDF|WORD|EXCEL|IMAGES/
       <document UUID>/<version UUID>.<validated extension>
   Staging/<version UUID>.part
 ```
 
-Project names and original filenames do not form paths. Relative storage keys are server-only. Categories can be changed as metadata without moving immutable old version files. Project IDs remain existing UUIDs rather than adding a second human numbering system. Archives remain in these stable project folders. Backups belong on separate storage, not a `Backups` subfolder on the same disk.
+The type folder comes from the inspected content (`fileTypeFolder` in `lib/documents.ts`), not from the document category; corrected 2026-10-19, when this guide still described category folders. Project names and original filenames do not form paths. Relative storage keys are server-only. Categories are metadata only, so changing one never moves an immutable version file. Project IDs remain existing UUIDs rather than adding a second human numbering system. Archives remain in these stable project folders. Backups belong on separate storage, not a `Backups` subfolder on the same disk.
 
 New files must be nonempty and at most 20 MiB. Server inspection checks content signatures/container type, declared type and filename extension, then sanitizes display filenames and calculates SHA-256. The allowlist is PDF, JPEG/PNG/WebP, DOCX and XLSX. New legacy DOC/XLS files must first be converted; historical originals stay accessible. Content inspection does not prove a file harmless: mandatory malware scanning runs before publication. Scanner failure, interruption or an unexpected finalization failure leaves a pending/quarantined version, never a silent cloud fallback. DOCX/XLSX do not execute or render server-side. Preview uses a restricted content policy and nosniff; responses are private/no-store. Delivery verifies size and checksum on the open handle and supports byte ranges for PDF readers. Responses use a bounded buffer (maximum 20 MiB), not unbounded streaming.
 

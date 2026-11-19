@@ -63,6 +63,8 @@ export function PasswordInput({
 	icon,
 	onBlur,
 	"aria-describedby": describedBy,
+	visible: controlledVisible,
+	onVisibleChange,
 }: {
 	id: string;
 	name?: string;
@@ -76,8 +78,17 @@ export function PasswordInput({
 	icon?: React.ReactNode;
 	onBlur?: () => void;
 	"aria-describedby"?: string;
+	/** Optional control of the reveal, for a caller that fills the field itself (a generated password). */
+	visible?: boolean;
+	onVisibleChange?: (visible: boolean) => void;
 }) {
-	const [visible, setVisible] = useState(false);
+	const [ownVisible, setOwnVisible] = useState(false);
+	const visible = controlledVisible ?? ownVisible;
+	const setVisible = (next: (current: boolean) => boolean) => {
+		const value = next(visible);
+		if (controlledVisible === undefined) setOwnVisible(value);
+		onVisibleChange?.(value);
+	};
 	const inputRef = useRef<HTMLInputElement>(null);
 	const statusId = useId();
 	/** Caret to restore after a toggle; null means "this was not a toggle". */

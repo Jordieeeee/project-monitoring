@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRole } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
-import { fileTypeFolder, DOCUMENT_UPLOAD_ROLES } from "@/lib/documents";
+import { canDescribe, documentCategory, fileTypeFolder, DOCUMENT_UPLOAD_ROLES } from "@/lib/documents";
+import type { DocumentCategory } from "@prisma/client";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments";
 import { lockProject, ProjectUnavailableError } from "@/lib/server/project-lock";
 import type { ActionState } from "@/lib/types/forms";
@@ -40,7 +41,7 @@ function failure(error: unknown): ActionState {
   return {
     ok: false,
     formError:
-      "The document could not be saved. Retry or contact the administrator; no existing version was overwritten.",
+      "The file could not be saved. Retry, or contact an administrator; no existing version was overwritten.",
   };
 }
 
@@ -80,10 +81,10 @@ export async function uploadDocument(
     const manualDescription = String(form.get("description") ?? "").trim();
     if (manualDescription.length > 2000) throw new DocumentStorageError("Description must be 2000 characters or fewer.");
     const note = String(form.get("replacementNote") ?? "").trim();
-    if (note.length > 1000 || (documentId && note.length < 3))
-      throw new DocumentStorageError(
-        "Explain replacements in 3–1000 characters.",
-      );
+    // A note on a replacement is welcome but optional (2026-11-19): every
+    // version is kept, so the file itself is the record of what changed.
+    if (note.length > 1000)
+      throw new DocumentStorageError("Keep the replacement note to 1000 characters or fewer.");
     const operationId = String(form.get("operationId") ?? "");
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(operationId))
       throw new DocumentStorageError("Reload the upload form before retrying.");
@@ -126,7 +127,7 @@ export async function uploadDocument(
       const result = await uploadByTitle({ projectTitle, scopedProjectId: projectId || undefined, title, operationId, user, bytes, inspected, description: manualDescription });
       refresh(result.projectId, result.documentId);
       scheduleDescriptions();
-      return { ok: true, message: `${result.created ? "Project created. " : ""}Document saved.${manualDescription ? " Your description was preserved." : " Its description is being prepared."}` };
+      return { ok: true, message: `${result.created ? "Project created. " : ""}File saved.${manualDescription ? " Your description was preserved." : " Its description is being prepared."}` };
     }
     const version = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
@@ -143,10 +144,10 @@ export async function uploadDocument(
           where: { id: documentId, projectId, deletedAt: null },
         });
         if (!doc)
-          throw new DocumentStorageError("This document is unavailable.");
+          throw new DocumentStorageError("This file is no longer available.");
         if (doc.currentVersionNo !== Number(form.get("expectedVersion")))
           throw new DocumentStorageError(
-            "This document changed. Reload before replacing it.",
+            "This file changed a moment ago. Reload, then replace it again.",
           );
         if (
           await tx.documentVersion.count({
@@ -180,7 +181,7 @@ export async function uploadDocument(
           replacementNote: note || null,
           operationId,
           description: manualDescription || null,
-          descriptionState: manualDescription ? "MANUAL" : "PENDING",
+          descriptionState: manualDescription ? "MANUAL" : canDescribe(inspected.mimeType) ? "PENDING" : "UNAVAILABLE",
           descriptionSource: manualDescription ? "User supplied" : null,
           descriptionUpdatedAt: manualDescription ? new Date() : null,
         },
@@ -231,7 +232,7 @@ export async function uploadDocument(
     });
     refresh(projectId, version.documentId);
     scheduleDescriptions();
-    return { ok: true, message: manualDescription ? "Document saved with your description." : "Document saved. Its description is being prepared." };
+    return { ok: true, message: manualDescription ? "File saved with your description." : "File saved. Its description is being prepared." };
   } catch (error) {
     if (versionId)
       await prisma.documentVersion
@@ -265,6 +266,7 @@ export async function manageDocument(
   assertRole(user, "ADMIN");
   try {
     const action = String(form.get("intent") ?? "");
+    let nextCategory: DocumentCategory | undefined;
     const ref = await prisma.document.findUniqueOrThrow({ where: { id } });
     await prisma.$transaction(async (tx) => {
       await lockProject(tx, ref.projectId);
@@ -279,7 +281,7 @@ export async function manageDocument(
       if (action === "delete" || action === "restore") {
         if (Boolean(doc.deletedAt) === (action === "delete"))
           throw new DocumentStorageError(
-            "This document changed. Reload its details.",
+            "This file changed a moment ago. Reload, then try again.",
           );
         await tx.document.update({
           where: { id },
@@ -294,7 +296,12 @@ export async function manageDocument(
           throw new DocumentStorageError(
             "Enter a title of at most 180 characters.",
           );
-        await tx.document.update({ where: { id }, data: { title } });
+        // Category is optional on the form; an absent field keeps the current one.
+        const rawCategory = form.get("category");
+        const category = rawCategory === null ? doc.category : documentCategory(String(rawCategory));
+        if (!category) throw new DocumentStorageError("Choose one of the listed categories.");
+        nextCategory = category;
+        await tx.document.update({ where: { id }, data: { title, category } });
       } else throw new DocumentStorageError("Unknown document operation.");
       await tx.activityLog.create({
         data: {
@@ -313,7 +320,7 @@ export async function manageDocument(
             before: { title: doc.title, category: doc.category },
             after: {
               title: String(form.get("title") ?? doc.title),
-              category: doc.category,
+              category: nextCategory ?? doc.category,
             },
           },
         },

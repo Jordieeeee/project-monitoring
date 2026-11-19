@@ -27,11 +27,19 @@ const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 /** Modules whose contents must never be reachable from the browser. */
 const FORBIDDEN = [
-	"lib/supabase/admin.ts",
-	"lib/server/users/provider.ts",
-	"lib/server/attachments/storage.ts",
+	"lib/server/auth/password.ts",
+	"lib/server/auth/session.ts",
+	"lib/server/auth/account-codes.ts",
 	"lib/prisma.ts",
 	"lib/authz.ts",
+];
+
+/** Modules that hash, verify or mint credentials. */
+const CREDENTIAL_MODULES = [
+	"lib/server/auth/password.ts",
+	"lib/server/auth/session.ts",
+	"lib/server/auth/account-codes.ts",
+	"lib/server/auth/lookups.ts",
 ];
 
 const SEARCH_ROOTS = ["app", "components", "lib"];
@@ -192,36 +200,23 @@ describe("secret containment", () => {
 		expect(violations, violations.join("\n\n")).toEqual([]);
 	});
 
-	it("🔴 lib/supabase/admin.ts declares server-only on its first line", () => {
-		const source = readFileSync(join(ROOT, "lib/supabase/admin.ts"), "utf8");
-		expect(source.trimStart().startsWith('import "server-only"')).toBe(true);
-	});
-
-	it("constructs no admin client at import time", () => {
-		// A module-level singleton would build a client — and read the secret
-		// key — merely because something imported the file. The factory means a
-		// missing key surfaces on the one operation that needed it.
-		const source = readFileSync(join(ROOT, "lib/supabase/admin.ts"), "utf8");
-		expect(source).not.toMatch(/^const\s+\w+\s*=\s*createClient\(/m);
-		expect(source).toMatch(/export function createAdminClient/);
+	it("🔴 every credential module declares server-only on its first line", () => {
+		for (const file of CREDENTIAL_MODULES) {
+			const source = readFileSync(join(ROOT, file), "utf8");
+			expect(source.trimStart().startsWith('import "server-only"'), file).toBe(true);
+		}
 	});
 
 	/**
-	 * The secret key is read in exactly two places, and each has a written
-	 * justification (CLAUDE.md §5). A third appearing without one is the drift
-	 * this catches.
+	 * Sign-in and the database are local now. The only remaining Supabase
+	 * reader is the operator's `repository copy`, which lives in scripts/ and
+	 * never ships to a browser or runs inside the server.
 	 */
-	it("reads SUPABASE_SECRET_KEY in only the two modules entitled to", () => {
+	it("reads no Supabase configuration anywhere in the application", () => {
 		const readers = FILES.filter(
-			(file) =>
-				// Tests read it to talk to the live project; they ship nowhere.
-				!file.includes("__tests__") &&
-				/process\.env\.SUPABASE_SECRET_KEY/.test(sourceOf(file)),
+			(file) => !file.includes("__tests__") && /process\.env\.\w*SUPABASE/.test(sourceOf(file)),
 		).map((file) => relative(ROOT, file));
 
-		expect(readers.sort()).toEqual([
-			"lib/server/attachments/storage.ts",
-			"lib/supabase/admin.ts",
-		]);
+		expect(readers).toEqual([]);
 	});
 });

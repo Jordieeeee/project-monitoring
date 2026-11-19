@@ -1,60 +1,89 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement } from "react";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), counts: vi.fn() }));
-vi.mock("../queries", () => ({ listProjects: mocks.list, countProjectsByStatus: mocks.counts, visibleStatusesFor: () => ["ONGOING", "COMPLETED", "ARCHIVED"] }));
-vi.mock("../actions", () => ({ archiveProject: vi.fn(), unarchiveProject: vi.fn() }));
+
+const mocks = vi.hoisted(() => ({
+	cards: vi.fn(),
+	list: vi.fn(),
+	auth: vi.fn(),
+	redirect: vi.fn((to: string) => { throw new Error(`REDIRECT:${to}`); }),
+}));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.auth }));
+vi.mock("next/navigation", async (actual) => ({ ...(await actual<typeof import("next/navigation")>()), redirect: mocks.redirect }));
+vi.mock("../queries", () => ({
+	listProjectCards: mocks.cards,
+	listProjects: mocks.list,
+	PROJECT_FILTERS: { current: "Current", ARCHIVED: "Archived", all: "All projects" },
+	PROJECT_SORTS: { updated: { label: "Last updated" } },
+	PROJECTS_PER_PAGE: 12,
+}));
+vi.mock("../panel", () => ({ loadProjectPanel: vi.fn() }));
 vi.mock("../trash-actions", () => ({ deleteProject: vi.fn(), restoreDeletedProject: vi.fn() }));
+vi.mock("@/lib/server/documents/actions", () => ({ manageDocument: vi.fn() }));
+
 import ProjectsPage from "@/app/(app)/projects/page";
 import { DeleteProjectDialog } from "@/app/(app)/projects/_components/delete-project-dialog";
 import { RestoreDeletedProject } from "@/app/(app)/projects/_components/restore-deleted-project";
-function elements(value: unknown): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(value)) return value.flatMap(elements);
-  if (!isValidElement<Record<string, unknown>>(value)) return [];
-  return [value, ...Object.values(value.props).flatMap(elements)];
+
+type Node = ReactElement<Record<string, unknown>>;
+/** Walks the element tree, rendering nested async server components (the trash view is one). */
+async function elements(value: unknown): Promise<Node[]> {
+	if (Array.isArray(value)) return (await Promise.all(value.map(elements))).flat();
+	if (!isValidElement<Record<string, unknown>>(value)) return [];
+	const type = value.type as unknown;
+	if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
+		return [value, ...(await elements(await (type as (props: unknown) => Promise<unknown>)(value.props)))];
+	}
+	return [value, ...(await Promise.all(Object.values(value.props).map(elements))).flat()];
 }
-const project = { id: "p", name: "Water lines", location: null, status: "ONGOING", createdAt: new Date(), createdBy: { name: "Admin" }, _count: { documents: 1 } };
+const render = async (query: Record<string, string> = {}) => elements(await ProjectsPage({ searchParams: Promise.resolve(query) }));
+
+const card = { id: "p", name: "Water lines", description: null, status: "ONGOING", createdAt: new Date(), createdByName: "Admin", files: 1, lastUpdated: new Date() };
+const listing = (role: string, projects = [card]) => ({ user: { role }, projects, total: projects.length, page: 1, pages: 1, sort: "updated", filter: "current" });
+
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.counts.mockResolvedValue({ ALL: 1, ONGOING: 1 });
-  mocks.list.mockResolvedValue({ user: { role: "ADMIN" }, projects: [project] });
+	vi.clearAllMocks();
+	mocks.cards.mockResolvedValue(listing("ADMIN"));
+	mocks.auth.mockResolvedValue({ role: "ADMIN" });
+	mocks.list.mockResolvedValue({ user: { role: "ADMIN" }, projects: [{ id: "p", name: "Water lines", _count: { documents: 1 } }] });
 });
-it.each(["ADMIN", "GM"])("keeps upload creation without manual registration for %s", async (role) => {
-  mocks.list.mockResolvedValue({ user: { role }, projects: [project] });
-  const nodes = elements(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-  expect(nodes.some(node => node.props.href === "/projects/new")).toBe(false);
-  expect(nodes.some(node => node.props.href === "/documents?upload=1")).toBe(true);
+
+it.each(["ADMIN", "GM"])("offers New project to %s, and no longer routes creation through an upload form", async (role) => {
+	mocks.cards.mockResolvedValue(listing(role));
+	const nodes = await render();
+	expect(nodes.some((node) => node.props.href === "/projects/new")).toBe(true);
+	expect(nodes.some((node) => node.props.href === "/documents?upload=1")).toBe(false);
 });
-it("starts independent status counts while the project list is still loading", async () => {
-  let release!: (value: unknown) => void;
-  mocks.list.mockReturnValue(new Promise(resolve => { release = resolve; }));
-  const rendering = ProjectsPage({ searchParams: Promise.resolve({}) });
-  try {
-    await vi.waitFor(() => expect(mocks.counts).toHaveBeenCalledTimes(1));
-  } finally {
-    release({ user: { role: "ADMIN" }, projects: [project] });
-    await rendering;
-  }
+
+it("opens a project in the drawer from its card, keeping the reader on Projects", async () => {
+	const nodes = await render();
+	expect(nodes.some((node) => node.props.href === "/projects?project=p")).toBe(true);
+	expect(nodes.some((node) => node.props.href === "/projects/p")).toBe(false);
 });
-it("offers Delete for Admin in both desktop rows and mobile records", async () => {
-  const nodes = elements(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-  const controls = nodes.filter(node => node.type === DeleteProjectDialog);
-  expect(controls).toHaveLength(2);
-  expect(controls.every(node => node.props.projectId === "p" && node.props.projectName === "Water lines")).toBe(true);
-  expect(nodes.some(node => node.props.href === "/projects?trash=1")).toBe(true);
+
+it("keeps Move to trash off the list for Admin, who reaches Trash from the header", async () => {
+	const nodes = await render();
+	expect(nodes.some((node) => node.type === DeleteProjectDialog)).toBe(false);
+	expect(nodes.some((node) => node.props.href === "/projects?trash=1")).toBe(true);
 });
-it("does not present Delete or Trash to GM", async () => {
-  mocks.list.mockResolvedValue({ user: { role: "GM" }, projects: [project] });
-  const nodes = elements(await ProjectsPage({ searchParams: Promise.resolve({ trash: "1" }) }));
-  expect(nodes.some(node => node.type === DeleteProjectDialog || node.type === RestoreDeletedProject)).toBe(false);
-  expect(nodes.some(node => node.props.href === "/projects?trash=1")).toBe(false);
+
+it("does not present Trash to GM, even when asked for it", async () => {
+	mocks.cards.mockResolvedValue(listing("GM"));
+	mocks.auth.mockResolvedValue({ role: "GM" });
+	expect((await render()).some((node) => node.props.href === "/projects?trash=1")).toBe(false);
+	// Sent back to Projects rather than told an untrue "Trash is empty", and nothing is queried.
+	await expect(render({ trash: "1" })).rejects.toThrow("REDIRECT:/projects");
+	expect(mocks.list).not.toHaveBeenCalled();
 });
-it("offers restore in Trash, without active-project links or delete controls", async () => {
-  const nodes = elements(await ProjectsPage({ searchParams: Promise.resolve({ trash: "1" }) }));
-  expect(nodes.some(node => node.type === RestoreDeletedProject)).toBe(true);
-  expect(nodes.some(node => node.type === DeleteProjectDialog || node.props.href === "/projects/p" || node.props.href === "/projects/p?tab=documents")).toBe(false);
-  expect(nodes.some(node => node.props.name === "trash" && node.props.value === "1")).toBe(true);
+
+it("offers restore in Trash, without links into the trashed project", async () => {
+	const nodes = await render({ trash: "1" });
+	expect(nodes.some((node) => node.type === RestoreDeletedProject)).toBe(true);
+	expect(nodes.some((node) => node.type === DeleteProjectDialog || node.props.href === "/projects/p" || node.props.href === "/projects?project=p")).toBe(false);
 });
-it("keeps Project Trash reachable even after all projects have been deleted", async () => {
-  mocks.counts.mockResolvedValue({ ALL: 0 }); mocks.list.mockResolvedValue({ user: { role: "ADMIN" }, projects: [] });
-  const nodes = elements(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-  expect(nodes.some(node => node.props.href === "/projects?trash=1")).toBe(true);
+
+it("keeps Trash and New project reachable when there are no projects at all", async () => {
+	mocks.cards.mockResolvedValue(listing("ADMIN", []));
+	const nodes = await render();
+	expect(nodes.some((node) => node.props.href === "/projects?trash=1")).toBe(true);
+	expect(nodes.filter((node) => node.props.href === "/projects/new").length).toBeGreaterThanOrEqual(2);
 });

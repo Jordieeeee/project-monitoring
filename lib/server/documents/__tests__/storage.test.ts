@@ -12,6 +12,8 @@ import {
   finalizeFile,
   openStoredFile,
   scanStagedFile,
+  DocumentStorageError,
+  StorageIntegrityError,
 } from "../storage";
 const pdf = Buffer.from(
   "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF",
@@ -148,5 +150,63 @@ describe("local repository boundaries", () => {
   it("enforces a free-space reserve", async () => {
     process.env.DOCUMENT_MIN_FREE_MIB = "1000000000000";
     await expect(stageFile("full", pdf)).rejects.toThrow(/nearly full/);
+  });
+});
+
+describe("telling a damaged file from an unavailable volume", () => {
+  const sha = createHash("sha256").update(pdf).digest("hex");
+  const key = "Projects/project/PDF/document/version.pdf";
+  async function store() {
+    await mkdir(path.join(root, "Projects/project/PDF/document"), { recursive: true });
+    await writeFile(path.join(root, key), pdf);
+  }
+  it("calls a file missing when its volume is present", async () => {
+    await store();
+    await rm(path.join(root, key));
+    await expect(openStoredFile(key, pdf.length, sha)).rejects.toBeInstanceOf(StorageIntegrityError);
+  });
+  it("calls a file missing when only its project folder is gone", async () => {
+    await store();
+    await rm(path.join(root, "Projects/project"), { recursive: true });
+    await expect(openStoredFile(key, pdf.length, sha)).rejects.toBeInstanceOf(StorageIntegrityError);
+  });
+  it("treats checksum and size mismatches as damage", async () => {
+    await store();
+    await expect(openStoredFile(key, pdf.length, "0".repeat(64))).rejects.toBeInstanceOf(StorageIntegrityError);
+    await expect(openStoredFile(key, pdf.length + 1, sha)).rejects.toBeInstanceOf(StorageIntegrityError);
+  });
+  it("treats a symbolic link in place of a stored file as damage", async () => {
+    await store();
+    await rm(path.join(root, key));
+    await writeFile(path.join(root, "elsewhere.pdf"), pdf);
+    await symlink(path.join(root, "elsewhere.pdf"), path.join(root, key));
+    await expect(openStoredFile(key, pdf.length, sha)).rejects.toBeInstanceOf(StorageIntegrityError);
+  });
+  it("does not blame the file when the volume left only an empty mount point", async () => {
+    // An unmounted drive typically leaves the empty mount-point directory behind.
+    const failure = await openStoredFile(key, pdf.length, sha).catch((error) => error);
+    expect(failure).toBeInstanceOf(DocumentStorageError);
+    expect(failure).not.toBeInstanceOf(StorageIntegrityError);
+    expect(failure.message).toMatch(/storage volume/);
+  });
+  it("does not blame the file when the storage root itself is gone", async () => {
+    await store();
+    await rm(root, { recursive: true });
+    const failure = await openStoredFile(key, pdf.length, sha).catch((error) => error);
+    expect(failure).toBeInstanceOf(DocumentStorageError);
+    expect(failure).not.toBeInstanceOf(StorageIntegrityError);
+  });
+  it("does not blame the file for a permissions problem", async () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return;
+    await store();
+    const { chmod } = await import("node:fs/promises");
+    await chmod(path.join(root, key), 0o000);
+    try {
+      const failure = await openStoredFile(key, pdf.length, sha).catch((error) => error);
+      expect(failure).not.toBeInstanceOf(StorageIntegrityError);
+      expect(failure.code).toBe("EACCES");
+    } finally {
+      await chmod(path.join(root, key), 0o600);
+    }
   });
 });

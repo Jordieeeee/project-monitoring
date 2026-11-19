@@ -3,6 +3,8 @@ import "server-only";
 import type { UserRole } from "@prisma/client";
 import { z } from "zod";
 
+import { MAX_PASSWORD_LENGTH } from "@/lib/server/auth/password";
+import { USERNAME_PATTERN, USERNAME_RULE } from "@/lib/usernames";
 import { ROLE_ASSIGNMENT_MATRIX } from "@/lib/user-provisioning/policy";
 
 /**
@@ -106,4 +108,54 @@ export function parseRoleChange(
 /** Shared by the actions and by `findAccountForRecovery`'s own copy. */
 export function normaliseEmail(email: string): string {
 	return email.trim().toLowerCase();
+}
+
+/* =============================================================================
+   NEW USER / EDIT USER (2026-11-19)
+   ========================================================================== */
+
+const usernameSchema = z
+	.string()
+	.trim()
+	.transform((value) => value.toLowerCase())
+	.pipe(z.string().regex(USERNAME_PATTERN, `Use ${USERNAME_RULE.charAt(0).toLowerCase()}${USERNAME_RULE.slice(1)}`));
+
+const nameSchema = z
+	.string()
+	.trim()
+	.min(2, "Enter the person's full name.")
+	.max(120, "Name must be 120 characters or fewer.");
+
+export type UserDetailsInput = {
+	name: string;
+	username: string;
+	email: string;
+	role: UserRole;
+	/** Present when a (new) temporary password was typed. Rules are checked by the action. */
+	password: string | null;
+};
+
+const detailsSchema = z.object({
+	name: nameSchema,
+	username: usernameSchema,
+	email: emailSchema,
+	role: z.enum(ROLE_VALUES, { message: "Choose a role." }),
+	password: z.string().max(MAX_PASSWORD_LENGTH, "That password is too long."),
+});
+
+/** `requirePassword` for a new account; an edit leaves the password alone when blank. */
+export function parseUserDetails(formData: FormData, options: { requirePassword: boolean }): ParseResult<UserDetailsInput> {
+	const parsed = detailsSchema.safeParse({
+		name: formData.get("name") ?? "",
+		username: formData.get("username") ?? "",
+		email: formData.get("email") ?? "",
+		role: formData.get("role") ?? "",
+		password: formData.get("password") ?? "",
+	});
+	if (!parsed.success) return toFailure(parsed.error);
+	const password = parsed.data.password === "" ? null : parsed.data.password;
+	if (options.requirePassword && !password) {
+		return { ok: false, formErrors: [], fieldErrors: { password: ["Enter a temporary password."] } };
+	}
+	return { ok: true, data: { ...parsed.data, password } };
 }

@@ -13,11 +13,10 @@ export const metadata: Metadata = {
 /**
  * The end of the flow, and a PUBLIC route on purpose.
  *
- * By the time anyone reads this, `completePasswordSetup` has called
- * `signOut({ scope: "global" })` — which revokes every refresh token on the
- * account INCLUDING the one that got them here. There is no session left to
- * authenticate this screen with, so a route guard would bounce the user to
- * /login at the exact moment the system owes them a confirmation that the
+ * By the time anyone reads this, `completeAccountSetup` has deleted every
+ * session of the account, including any this browser held. There is no session
+ * left to authenticate this screen with, so a route guard would bounce the user
+ * to /login at the exact moment the system owes them a confirmation that the
  * thing they just did worked. The proxy treats `/reset-password` and
  * everything under it as public for this reason.
  *

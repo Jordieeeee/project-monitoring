@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), transaction: vi.fn(), raw: vi.fn(), read: vi.fn(), update: vi.fn(), audit: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.refresh }));
+const navigation = vi.hoisted(() => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => navigation);
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: mocks.transaction } }));
 import { deleteProject, restoreDeletedProject } from "../trash-actions";
 import { lockProject } from "@/lib/server/project-lock";
@@ -16,6 +18,18 @@ beforeEach(() => {
   mocks.update.mockResolvedValue({}); mocks.audit.mockResolvedValue({});
 });
 describe("recoverable project deletion", () => {
+  it("leaves the project's own page for Project trash, but only on success and only to that fixed place", async () => {
+    const form = new FormData(); form.set("from", "project-page");
+    await deleteProject("p", { ok: false }, form);
+    expect(navigation.redirect).toHaveBeenCalledWith("/projects?trash=1");
+    navigation.redirect.mockClear();
+    await deleteProject("p", { ok: false }, new FormData());
+    expect(navigation.redirect).not.toHaveBeenCalled();
+    mocks.transaction.mockRejectedValueOnce(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await deleteProject("p", { ok: false }, form)).ok).toBe(false);
+    expect(navigation.redirect).not.toHaveBeenCalled();
+  });
   it.each(["GM", "SLW_SUBMITTER", "TWD_VIEWER"])("rejects %s before any database action", async role => {
     mocks.user.mockResolvedValue({ role });
     for (const action of [deleteProject, restoreDeletedProject])
