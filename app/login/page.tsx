@@ -23,7 +23,6 @@ import type { SignInResult } from "@/lib/types/auth";
 import { cn } from "@/lib/utils";
 
 import { GeometricPattern } from "./_components/geometric-pattern";
-import { QuickLinks } from "./_components/quick-links";
 import { SessionNotice } from "./_components/session-notice";
 
 /**
@@ -55,9 +54,14 @@ import { SessionNotice } from "./_components/session-notice";
 
   The enumeration property is unaffected: it is still ONE sentence for all four
   failure causes, and it still names no account state.
+
+  SHORTENED 2026-11-19 (the user's call): the "Forgot password?" pointer was
+  dropped from the message because the link sits directly above it on the
+  password label's row, and the three-line alert was too long to read at a
+  glance. Still one message for every credential failure.
 */
 const GENERIC_SIGN_IN_FAILURE =
-	"Incorrect username, email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the \u201cForgot password?\u201d link above.";
+	"Incorrect username, email or password. Passwords are case-sensitive.";
 
 const SIGN_IN_FAILURES: Record<Exclude<SignInResult, { ok: true }>["reason"], string> = {
 	invalid: GENERIC_SIGN_IN_FAILURE,
@@ -236,9 +240,6 @@ export default function LoginPage() {
 				</div>
 
 				<div className="relative z-10 hidden md:block">
-					<div className="mb-10">
-						<QuickLinks />
-					</div>
 					<span className="inline-flex items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs text-secondary-foreground">
 						Official system of record · Tanauan Water District, Batangas
 					</span>

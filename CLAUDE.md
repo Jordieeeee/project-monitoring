@@ -14,6 +14,8 @@
 
 > **In-app file viewer — 2026-11-19.** Every accepted file type opens in a modal (`components/file-preview-dialog.tsx`), never a new tab; the whole file row in the project drawer opens it (stretched-button pattern, actions `relative z-10`). PDF/images are drawn by the browser from the version route. Word goes through `docx-preview` into an `<iframe sandbox="allow-same-origin">` (no scripts); Excel, PowerPoint and ZIP are read by `components/file-preview-readers.ts` (JSZip + DOMParser) and rendered by React as **text only** — nothing from a file is inserted as HTML. PowerPoint is a simplified text-and-pictures view; ZIP lists contents without decompressing anything (still download-only for use). The viewer fetches `?preview=1`, which the route still sends as `attachment` but audits as `DOCUMENT_PREVIEWED`. SheetJS was deliberately not used (its npm build is stale with open advisories). Pure rules + tests: `lib/file-preview.ts`.
 
+> **Sign-in Quick Links removed — 2026-11-19 (the user's call).** The *User Guide*, *FAQ* and *Contact Admin* dialogs on the sign-in panel are gone, with `app/login/_components/quick-links.tsx`, `lib/__tests__/quick-links.test.ts` and `components/ui/accordion.tsx` (the FAQ was its only caller). The sign-in panel now ends at the institution copy and the "Official system of record" badge. The §4 entries on Quick Links and the FAQ accordion, and the §10 accordion motion amendment, are historical. The generic sign-in failure is now one shorter line: "Incorrect username, email or password. Passwords are case-sensitive."
+
 @AGENTS.md
 
 # TWD–SLW Project Monitoring — persistent project context
@@ -491,7 +493,7 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   `import type` (erased at compile time) and `'use server'` modules (replaced by
   a client reference at the boundary), or it would fail on correct code.
 
-- **Sign-in Quick Links are dialogs, not dead links.** `User Guide`, `FAQ` and
+- ~~**Sign-in Quick Links are dialogs, not dead links.**~~ *(Removed 2026-11-19 — see the note at the top.)* `User Guide`, `FAQ` and
   `Contact Admin` on the login panel were `href="#"`; they now open the product's
   own `Dialog` primitive from `app/login/_components/quick-links.tsx`. No
   behaviour, authorization, data rule or route changed; 388 unit tests pass.
@@ -825,7 +827,7 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED   (termina
   The ARCHIVED empty state was telling readers the control is "for
   administrators only", which is likewise no longer true.
 
-- **The sign-in FAQ is a collapsing disclosure list** (TWD's call, 2026-09-10).
+- ~~**The sign-in FAQ is a collapsing disclosure list**~~ (TWD's call, 2026-09-10; *removed with the Quick Links 2026-11-19*).
   407 unit tests (from 400); no behaviour, authorization, data rule or route
   changed. New primitive `components/ui/accordion.tsx`, added with the shadcn
   CLI and then corrected — see the four defects recorded in §5 and in the file.
@@ -1510,12 +1512,14 @@ glyph, and only then by tone. `MetricDeltaText` (`components/metric-delta.tsx`) 
 and `opacity` only; `ease-out` for entrances; exits are faster than entrances. Declaring
 `--ease-out` in `@theme` overrides Tailwind's weak built-in `ease-out` everywhere.
 
-Motion exists in exactly five places, each earning it: **button press** (`scale(0.98)`,
+Motion exists in exactly four places, each earning it: **button press** (`scale(0.98)`,
 140ms — confirms the control heard the click), **dialogs** (fade + `zoom-in-96`, enter 180ms
 / exit 120ms, origin centre because a modal belongs to the viewport not to a trigger),
-**select popovers** (already origin-aware via `var(--transform-origin)`), **hover/focus
-colour changes** at 120ms, and the **sign-in FAQ accordion** (height + chevron, enter 180ms
-/ exit 120ms — see the amendment below).
+**select popovers** (already origin-aware via `var(--transform-origin)`) and **hover/focus
+colour changes** at 120ms. ~~and the **sign-in FAQ accordion** (height + chevron, enter 180ms
+/ exit 120ms — see the amendment below).~~ *The accordion was removed with the sign-in Quick
+Links on 2026-11-19, so nothing in the product transitions `height` today; the amendment below
+records how to do it if a disclosure ever returns.*
 
 🟡 **Amendment to "`transform` and `opacity` only": the accordion transitions `height`,
 and nothing else in the product may.** There is no transform that reveals content of
