@@ -1,0 +1,28 @@
+# TWD document repository web application. Install to /etc/systemd/system/,
+# then: systemctl daemon-reload && systemctl enable --now twd-app
+[Unit]
+Description=TWD Project Monitoring (Next.js, 127.0.0.1:3000 behind Caddy)
+Wants=network-online.target
+After=network-online.target
+# Stage 2 only: start after the local database.
+# After=postgresql.service
+# Requires=postgresql.service
+
+[Service]
+Type=simple
+User=twdsvc
+Group=twdsvc
+WorkingDirectory=/opt/twd-app/current
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=10
+# Files the app creates are private to the service account (storage also enforces 0700/0600).
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

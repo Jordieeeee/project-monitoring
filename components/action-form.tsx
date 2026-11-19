@@ -9,7 +9,6 @@ export function ActionForm({
   label,
   pendingLabel = "Saving…",
   disabled = false,
-  confirmMessage,
   variant = "outline",
 }: {
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
@@ -17,7 +16,6 @@ export function ActionForm({
   label: string;
   pendingLabel?: string;
   disabled?: boolean;
-  confirmMessage?: string;
   variant?: "outline" | "default" | "destructive";
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -44,9 +42,8 @@ export function ActionForm({
     }
   }, [state]);
   return (
-    <form ref={formRef} data-track-changes action={submit} aria-busy={pending} className="space-y-3" onSubmit={event => {
-      if(confirmMessage && !window.confirm(confirmMessage)) event.preventDefault();
-    }}>
+    // No `confirm` option: a consequential action uses ConfirmActionDialog, never window.confirm().
+    <form ref={formRef} data-track-changes action={submit} aria-busy={pending} className="space-y-3">
       <fieldset disabled={pending || disabled} className="space-y-3">{children}</fieldset>
       {state.formError && <FormAlert>{state.formError}</FormAlert>}
       {state.fieldErrors && <FormAlert>{Object.values(state.fieldErrors).flat().join(" ")}</FormAlert>}

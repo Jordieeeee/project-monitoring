@@ -1,7 +1,6 @@
 export const PROJECT_SECTIONS = [
   { value: "overview", label: "Overview" },
-  { value: "documents", label: "Documents" },
-  { value: "activity", label: "Activity History" },
+  { value: "activity", label: "Activity" },
 ] as const;
 export type ProjectSection = (typeof PROJECT_SECTIONS)[number]["value"];
 export function readQuery(query: Record<string, unknown>): Record<string, string | undefined> {
@@ -22,6 +21,7 @@ export function mainLinkActive(href: string, pathname: string, search: string): 
   if(pathname !== path && !pathname.startsWith(`${path}/`)) return false;
   const params = new URLSearchParams(search);
   if(query) return [...new URLSearchParams(query)].every(([key, value]) => params.get(key) === value);
-  if(path === "/projects" && pathname === path && params.get("status") === "ARCHIVED") return false;
+  // The archive is a tab of Projects, not a destination of its own, so the
+  // Projects link stays lit on it (it used to go dark for a sibling link).
   return true;
 }

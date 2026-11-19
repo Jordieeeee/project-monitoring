@@ -19,7 +19,7 @@ import {
  * what stops the loop and the support call.
  *
  * The strings and the parameter name live in `lib/session-boundary.ts`, which
- * is pure. Importing them from `lib/supabase/proxy.ts` — where they logically
+ * is pure. Importing them from the proxy module — where they logically
  * belong — would pull Prisma into this client bundle.
  */
 export function SessionNotice() {

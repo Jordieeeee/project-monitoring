@@ -13,19 +13,13 @@ export const metadata: Metadata = {
 /**
  * The end of the invite flow, and a PUBLIC route on purpose.
  *
- * By the time anyone reads this, `completePasswordSetup` has called
- * `signOut({ scope: "global" })` — so there is no session left to authenticate
- * this screen with, and a route guard would bounce a brand new user to /login
- * at the exact moment the system owes them confirmation that they now have an
- * account. The proxy treats `/set-password` and everything under it as public
- * for that reason.
+ * The new account has no session yet (activation signs nothing in), so a route
+ * guard would bounce a brand new user to /login at the exact moment the system
+ * owes them confirmation that they now have an account. The proxy treats
+ * `/set-password` and everything under it as public for that reason.
  *
- * It names the address to sign in with rather than assuming the person
- * remembers which one the invitation went to — for many of these accounts the
- * invitation is the FIRST contact they have had with this system, and the
- * address is chosen by an administrator, not by them. That address is not
- * available here without a session, so the copy points at the invitation
- * instead of inventing one.
+ * It reminds the person which address to sign in with: the one shown above
+ * the password form, chosen by the administrator who created the account.
  */
 export default function SetPasswordDonePage() {
 	return (
@@ -49,9 +43,9 @@ export default function SetPasswordDonePage() {
 				</p>
 
 				<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
-					Sign in with the email address your invitation was sent to. If you did
-					not expect this account, contact a Tanauan Water District
-					administrator.
+					Sign in with the email address shown when you entered your setup
+					code. If you did not expect this account, contact a Tanauan Water
+					District administrator.
 				</p>
 
 				<div className="mt-6">

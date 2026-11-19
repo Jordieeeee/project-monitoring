@@ -3,7 +3,6 @@ import "server-only";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-import { signObject } from "./storage";
 
 /** Historical attachments use the same internal identity scope as their reports. */
 
@@ -92,42 +91,31 @@ export async function getReportAttachments(
 }
 
 /**
- * A short-lived URL for one attachment, or null.
+ * Where one historical attachment can be opened, or null.
  *
  * Null covers every refusal identically — the attachment does not exist, or its
  * report is outside the caller's scope. The caller is never told which.
  *
- * This is the only place a signed URL is created. Nothing upstream of it may
- * hold a storage path: `storagePath` is selected here and used here, and is
- * never part of any type that reaches a page or a client component.
+ * Historical attachments are served only from the office server, through the
+ * repository copy made by `repository import` and `repository copy`. One that
+ * has not been copied yet is reported as `not_local` rather than fetched from
+ * the old cloud bucket, which this release no longer uses.
  */
 export async function getAttachmentDownloadUrl(
 	attachmentId: string,
-): Promise<{ url: string; filename: string } | null> {
+): Promise<{ url: string; filename: string } | { notLocal: true } | null> {
 	const user = await getCurrentUser();
 
 	const attachment = await prisma.attachment.findFirst({
 		where: {
 			AND: [{ id: attachmentId }, { report: (user.role === "ADMIN" || user.role === "GM" ? { project: { deletedAt: null } } : { id: { in: [] } }) }],
 		},
-		select: {
-			id: true,
-			filename: true,
-			mimeType: true,
-			storagePath: true,
-		},
+		select: { id: true, filename: true },
 	});
 	if (!attachment) return null;
 
-  const imported = await prisma.documentVersion.findUnique({ where: { sourceAttachmentId: attachmentId }, select: { id: true, documentId: true, backend: true, state: true } });
-  if (imported?.backend === "LOCAL") {
-    if (imported.state !== "READY") return null;
-    return { url: `/documents/${imported.documentId}/versions/${imported.id}`, filename: attachment.filename };
-  }
-	const url = await signObject(
-		attachment.storagePath,
-		attachment.mimeType,
-		attachment.filename,
-	);
-	return { url, filename: attachment.filename };
+	const imported = await prisma.documentVersion.findUnique({ where: { sourceAttachmentId: attachmentId }, select: { id: true, documentId: true, backend: true, state: true } });
+	if (imported?.backend !== "LOCAL") return { notLocal: true };
+	if (imported.state !== "READY") return null;
+	return { url: `/documents/${imported.documentId}/versions/${imported.id}`, filename: attachment.filename };
 }

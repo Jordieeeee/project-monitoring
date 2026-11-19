@@ -1,8 +1,8 @@
 import { type NextRequest } from 'next/server'
-import { updateSession } from '@/lib/supabase/proxy'
+import { guardRequest } from '@/lib/server/auth/proxy'
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request)
+  return await guardRequest(request)
 }
 
 export const config = {

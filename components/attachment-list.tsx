@@ -1,4 +1,6 @@
 import {
+	FileArchive,
+	Presentation,
 	File as FileIcon,
 	FileImage,
 	FileSpreadsheet,
@@ -33,6 +35,8 @@ const KIND_ICONS: Record<AttachmentKind, typeof FileIcon> = {
 	image: FileImage,
 	spreadsheet: FileSpreadsheet,
 	document: FileIcon,
+	presentation: Presentation,
+	archive: FileArchive,
 };
 
 export function AttachmentList({

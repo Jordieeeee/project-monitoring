@@ -58,7 +58,7 @@ export default async function EditProjectPage({
 	return (
 		<PageShell width="narrow">
 			<PageHeader
-				back={{ href: `/projects/${project.id}`, label: project.name }}
+				breadcrumbs={[{ href: "/projects", label: "Projects" }, { href: `/projects/${project.id}`, label: project.name }]}
 				title="Edit project"
 				description="Update project information, budget and dates. Historical records are retained."
 			/>

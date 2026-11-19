@@ -18,6 +18,10 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 import { GET } from "@/app/documents/[id]/versions/[versionId]/route";
+import {
+  DocumentStorageError,
+  StorageIntegrityError,
+} from "@/lib/server/documents/storage-errors";
 const version = {
   id: "version",
   filename: "Plan.pdf",
@@ -110,7 +114,7 @@ describe("protected document delivery", () => {
     },
   );
   it("marks failed integrity unavailable and returns a controlled response", async () => {
-    bytes.mockRejectedValue(new Error("checksum mismatch /private/host/path"));
+    bytes.mockRejectedValue(new StorageIntegrityError("checksum mismatch /private/host/path"));
     const response = await GET(
       new Request("https://twd.test/documents/document/versions/version"),
       context,
@@ -122,6 +126,26 @@ describe("protected document delivery", () => {
         data: expect.objectContaining({ state: "MISSING" }),
       }),
     );
+  });
+  it.each([
+    ["an unmounted storage volume", new DocumentStorageError("volume /Volumes/TWD unavailable")],
+    ["a permissions change", Object.assign(new Error("EACCES /private/host/path"), { code: "EACCES" })],
+    ["the open-file limit", Object.assign(new Error("EMFILE"), { code: "EMFILE" })],
+    ["a read I/O error", Object.assign(new Error("EIO"), { code: "EIO" })],
+  ])("leaves the version untouched and retryable on %s", async (_label, failure) => {
+    bytes.mockRejectedValue(failure);
+    const response = await GET(
+      new Request("https://twd.test/documents/document/versions/version"),
+      context,
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("30");
+    const text = await response.text();
+    expect(text).toContain("temporarily unavailable");
+    expect(text).not.toContain("/private");
+    expect(text).not.toContain("/Volumes");
+    expect(markMissing).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
   });
   it("does not misclassify an audit outage as missing content", async () => {
     audit.mockRejectedValue(new Error("Database audit temporarily offline"));

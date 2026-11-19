@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
 			 */
 			bodySizeLimit: MAX_ATTACHMENT_BYTES + 1024 * 1024,
 		},
+		/**
+		 * 🔴 The proxy (proxy.ts) buffers every request body it sees, and by
+		 * default only the first 10 MB (found 2026-11-19). A 15 MB upload was
+		 * silently truncated before the upload code ever saw it, so the
+		 * advertised 20 MB limit could not be reached. Same derivation as above.
+		 */
+		proxyClientMaxBodySize: MAX_ATTACHMENT_BYTES + 1024 * 1024,
 	},
 };
 

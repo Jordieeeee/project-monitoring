@@ -1,7 +1,7 @@
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { LinkButton } from "@/components/link-button";
 import { cn } from "@/lib/utils";
 
 const WIDTHS = {
@@ -42,42 +42,81 @@ export function PageShell({
 	);
 }
 
-/** Page title block: optional back link, title, one line of context, actions. */
+export type Crumb = { href: string; label: string };
+
+/**
+ * Where am I, and how did I get here. Ancestors are links; the current page
+ * closes the trail as plain text with `aria-current="page"`.
+ *
+ * SUPERSEDES the outline "back" button (2026-11-19). That button answered
+ * "how do I go back one step" but not "where am I": a document three levels
+ * down (Projects › a project › its documents › one document) offered one
+ * button labelled with the immediate parent and nothing above it. A trail
+ * answers both, and every ancestor is one click away rather than several.
+ *
+ * Below `sm` the trail collapses to its immediate parent with a back chevron —
+ * a full trail of long project names wraps to four lines on a phone, and on a
+ * phone "up one level" is the question being asked.
+ */
+export function Breadcrumbs({ items, current }: { items: Crumb[]; current: string }) {
+	if (!items.length) return null;
+	const parent = items[items.length - 1];
+	return (
+		<nav aria-label="Breadcrumb" className="text-sm">
+			<Link
+				href={parent.href}
+				className="inline-flex min-h-11 items-center gap-1 rounded-md pr-2 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:hidden"
+			>
+				<ChevronLeft aria-hidden="true" className="size-4" />
+				<span className="max-w-[16rem] truncate">{parent.label}</span>
+			</Link>
+			<ol className="hidden flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex">
+				{items.map((item) => (
+					<li key={item.href} className="flex min-w-0 items-center gap-1.5">
+						<Link
+							href={item.href}
+							className="max-w-[18rem] truncate rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						>
+							{item.label}
+						</Link>
+						<ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+					</li>
+				))}
+				<li aria-current="page" className="min-w-0 max-w-[24rem] truncate text-muted-foreground">
+					{current}
+				</li>
+			</ol>
+		</nav>
+	);
+}
+
+/** Page title block: optional breadcrumb trail, title, one line of context, actions. */
 export function PageHeader({
 	title,
 	description,
-	back,
+	breadcrumbs,
+	meta,
 	actions,
 }: {
 	title: string;
 	description?: string;
-	back?: { href: string; label: string };
+	/** Ancestors of this page, outermost first. The title closes the trail. */
+	breadcrumbs?: Crumb[];
+	/** A row of facts under the description: status, dates, owner. */
+	meta?: ReactNode;
 	actions?: ReactNode;
 }) {
 	return (
-		<div className="space-y-2.5">
-			{back && (
-				/*
-				  A BUTTON, NOT A TEXT LINK (2026-09-09). It was muted grey text with
-				  an arrow glyph, which reads as a caption until you happen to hover
-				  it — on screens whose whole content is a record, the one way back
-				  should not be the least button-like thing on the page. `outline` and
-				  `sm` give it a border and a 32px target without competing with the
-				  page's primary action, and `LinkButton` keeps it a real anchor, so
-				  middle-click still opens the registry in a new tab.
-				*/
-				<LinkButton
-					href={back.href}
-					variant="outline"
-					size="sm"
-					className="-ml-0.5 w-fit"
-				>
-					<ArrowLeft aria-hidden="true" />
-					{back.label}
-				</LinkButton>
-			)}
+		<div className="space-y-3">
+			{breadcrumbs && <Breadcrumbs items={breadcrumbs} current={title} />}
 			<div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-				<div className="min-w-0 space-y-1.5">
+				{/*
+				  Basis 28rem: the title block keeps a readable measure and the
+				  actions wrap BELOW it when both cannot fit, instead of squeezing
+				  the description into a one-word column beside the buttons (which
+				  is what a plain flex-1 did at phone width).
+				*/}
+				<div className="min-w-0 flex-[1_1_28rem] space-y-1.5">
 					{/*
 					  The one h1 on the page. `text-balance` earns its place here:
 					  project names in this registry run long ("Replacement of 8-inch
@@ -92,12 +131,23 @@ export function PageHeader({
 							{description}
 						</p>
 					)}
+					{meta && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm">{meta}</div>}
 				</div>
 				{actions && (
-                    <div className="flex flex-wrap items-center gap-2">{actions}</div>
+					<div className="flex flex-wrap items-center gap-2">{actions}</div>
 				)}
 			</div>
 		</div>
+	);
+}
+
+/** One labelled fact in a PageHeader `meta` row: "Target · 19 Mar 2027". */
+export function MetaItem({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<span className="inline-flex items-baseline gap-1.5">
+			<span className="text-muted-foreground">{label}</span>
+			<span className="font-medium">{children}</span>
+		</span>
 	);
 }
 

@@ -38,3 +38,27 @@ export async function getProjectActivity(projectId: string, requestedPage?: stri
   return { entries, count, page };
 }
 
+
+/**
+ * Milestones for a project's Overview, plus the people a milestone or the
+ * project can be assigned to — the latter only when the caller can edit
+ * (ADMIN, project not archived), so a reader never loads choices they cannot use.
+ * Moved here from the panel component (2026-11-19): Prisma is only imported
+ * under lib/server (CLAUDE.md §7.2).
+ */
+export async function getProjectMaintenance(projectId: string, projectStatus: string) {
+  const user = await getCurrentUser();
+  const editable = user.role === "ADMIN" && projectStatus !== "ARCHIVED";
+  const [milestones, personnel] = await Promise.all([
+    prisma.projectMilestone.findMany({
+      where: { projectId }, orderBy: { dueDate: "asc" },
+      select: { id: true, title: true, dueDate: true, completedAt: true, responsibleId: true, responsible: { select: { name: true } } },
+    }),
+    editable ? prisma.user.findMany({
+      where: { status: "ACTIVE", role: { in: ["GM", "ADMIN"] }, org: { type: "TWD" } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }) : Promise.resolve([]),
+  ]);
+  return { editable, milestones, personnel };
+}

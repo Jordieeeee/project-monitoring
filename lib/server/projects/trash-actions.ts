@@ -1,6 +1,7 @@
 "use server";
 import "server-only";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { assertRole } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
@@ -36,8 +37,17 @@ async function setDeleted(id: string, deleted: boolean): Promise<ActionState> {
   return { ok: true, message: deleted ? "Project moved to Trash." : "Project restored." };
 }
 
-export async function deleteProject(id: string, _state: ActionState, _form: FormData): Promise<ActionState> {
-  return setDeleted(id, true);
+/**
+ * Trashed from the project's OWN page, the caller leaves that page: it would
+ * otherwise re-render a project that is now in trash and show a bare 404.
+ * It lands on Project trash, where the restore button undoes it. The form
+ * only says WHERE it was pressed; the destination is fixed here, never a URL
+ * taken from the request.
+ */
+export async function deleteProject(id: string, _state: ActionState, form: FormData): Promise<ActionState> {
+  const result = await setDeleted(id, true);
+  if (result.ok && form.get("from") === "project-page") redirect("/projects?trash=1");
+  return result;
 }
 
 export async function restoreDeletedProject(id: string, _state: ActionState, _form: FormData): Promise<ActionState> {

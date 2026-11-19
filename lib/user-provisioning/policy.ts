@@ -165,11 +165,11 @@ export const USER_STATUS_MEANING: Record<UserStatus, string> = {
 /**
  * How long an outstanding invite may sit before the list flags it.
  *
- * A Supabase invite link expires (24 hours by default), so an invite older than
- * that is not "pending", it is dead — and an invite nobody chased is the
- * commonest reason a new officer quietly never gets into the system. Seven days
- * is the point at which the right action stops being "wait" and becomes "ask
- * them, then resend".
+ * A setup code expires after 72 hours, so an invite older than that is not
+ * "pending", it is dead — and an invite nobody chased is the commonest reason a
+ * new officer quietly never gets into the system. Seven days is the point at
+ * which the right action stops being "wait" and becomes "ask them, then issue a
+ * new code".
  */
 export const STALE_INVITE_DAYS = 7;
 
@@ -190,18 +190,17 @@ export function daysSince(at: Date, now: Date = new Date()): number {
    ========================================================================== */
 
 /**
- * 🔴 THE PROJECT-LEVEL EMAIL CAP IS A SHARED, EXHAUSTIBLE RESOURCE.
+ * Limits on issuing one-time setup and reset codes for one account.
  *
- * Supabase caps outbound auth mail per project, and the recovery flow already
- * hit it (`over_email_send_rate_limit` on the second send, 2026-08-06 — see
- * CLAUDE.md §4). A resend button with no throttle in front of it does not just
- * annoy one administrator: it burns the quota that the General Manager's
- * password reset needs an hour later. So the throttle is not politeness, it is
- * protecting a different feature.
+ * There is no mail quota to protect any more (codes are handed over in person),
+ * but each new code silently invalidates the previous one, so a burst of
+ * issuances means a code handed out a minute ago no longer works. The limits
+ * keep that from happening by accident, and an hourly cap bounds how many valid
+ * credentials-in-waiting one administrator can mint for one account.
  *
  * Two limits, because they answer different mistakes. The 60-second floor is
  * for the double-click and the "did that work?" reflex. The hourly cap is for
- * the administrator who is convinced the mail is being eaten and keeps trying.
+ * repeated attempts that suggest something else is wrong.
  */
 export const RESEND_COOLDOWN_SECONDS = 60;
 export const MAX_RESENDS_PER_HOUR = 5;
@@ -212,13 +211,11 @@ export type ResendVerdict =
 	| { allowed: false; reason: "hourly_cap" };
 
 /**
- * Pure: given when the last invite went out and how many have gone out in the
- * last hour, may another be sent?
+ * Pure: given when the last code was issued and how many have been issued in
+ * the last hour, may another be issued?
  *
- * `recentSends` counts sends INSIDE the last hour, counted from the audit trail
- * rather than from a column — the audit log already records every send, so a
- * counter column would be a second copy of a number the record already holds,
- * and the two would drift the first time a row was written outside this path.
+ * Both numbers come from the `account_codes` rows themselves, which already
+ * record every issuance, so there is no counter column to drift from them.
  */
 export function checkResendAllowed(
 	lastInvitedAt: Date | null,
@@ -245,9 +242,9 @@ export function checkResendAllowed(
 export function resendRefusalMessage(verdict: ResendVerdict): string | null {
 	if (verdict.allowed) return null;
 	if (verdict.reason === "cooldown") {
-		return `An invite was just sent. Wait ${verdict.secondsRemaining} second${
+		return `A code was just issued for this account. Wait ${verdict.secondsRemaining} second${
 			verdict.secondsRemaining === 1 ? "" : "s"
-		} before sending another.`;
+		} before issuing another; each new code replaces the last.`;
 	}
-	return `This account has already been sent ${MAX_RESENDS_PER_HOUR} invites in the past hour, which is the limit. If none of them arrived, the problem is delivery rather than the invite — check the mail configuration before trying again.`;
+	return `${MAX_RESENDS_PER_HOUR} codes have been issued for this account in the past hour, which is the limit. Check with the person whether the most recent one works before issuing another.`;
 }

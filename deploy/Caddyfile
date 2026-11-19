@@ -1,0 +1,30 @@
+# LAN-only HTTPS for the TWD document system.
+# Replace twd-docs with the server's name and 192.168.1.20 with its reserved LAN
+# address (both appear twice). The application itself listens on 127.0.0.1:3000
+# only (npm run serve / the twd-app service), so this is the one way in.
+{
+	# Caddy's admin API stays on this machine (this is also Caddy's default).
+	admin localhost:2019
+}
+
+twd-docs, 192.168.1.20 {
+	bind 192.168.1.20
+
+	# Caddy's own local certificate authority. Install its root certificate on
+	# each client PC once (deploy/README.md, "Trust the certificate").
+	tls internal
+
+	# The application accepts 20 MiB files plus 1 MiB multipart overhead
+	# (next.config.ts); anything larger is refused here first.
+	request_body {
+		max_size 25MB
+	}
+
+	# No `log` directive on purpose: Caddy then keeps no access log. Setup and
+	# reset links carry a one-time code in the query string (?code=...); if an
+	# access log is ever wanted, it must not record query strings.
+
+	# Host is passed through unchanged, which is what Next's Server Action
+	# origin check compares against; no allowedOrigins setting is needed.
+	reverse_proxy 127.0.0.1:3000
+}

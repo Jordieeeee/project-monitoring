@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
  *
  * 🔴 This is the opposite of the rule for password recovery, and deliberately
  * so. Those screens must be real URLs because they are the destination of a
- * link in an email opened in a fresh browser, often on another device. Nothing
+ * link someone may have been sent, often opened on another device. Nothing
  * here is ever linked to from anywhere; it is read on the spot.
  *
  * THEME. The dialogs are the product's own `Dialog` primitive with no colour
@@ -281,21 +281,21 @@ const QUICK_LINKS: QuickLink[] = [
 				<Band title="Who does what">
 					<DefinitionList>
 						<Definition term="South Luzon Water">Provides project documents to TWD personnel.</Definition>
-                        <Definition term="General Manager">Views projects and uploads, reviews, previews and downloads documents.</Definition>
-                        <Definition term="Administrator">Creates and maintains projects, organizes documents and manages authorized accounts.</Definition>
+                        <Definition term="General Manager">Creates projects, uploads files, previews and downloads them, and manages accounts.</Definition>
+                        <Definition term="Administrator">Everything the General Manager does, plus renaming, deleting and restoring files and projects.</Definition>
 					</DefinitionList>
 				</Band>
 
                 <Band title="From project file to retained record"><Steps items={[
-                  "An administrator registers a project with its information and dates.",
-                  "An authorized Admin or GM uploads the project documents received from SLW.",
+                  "An Administrator or the General Manager creates a project with a title and description.",
+                  "They add the project's files — the documents received from SLW — when creating it or later.",
                   "The backend checks and centrally stores each file, then extracts a description for review.",
                   "Authorized personnel search, preview and download files. Replacements retain earlier versions and important actions are logged.",
                 ]} /></Band>
 
 				<Note>
 					Every screen shows only what your account is entitled to, and every
-					submission, decision and correction is recorded permanently against
+					upload, replacement and deletion is recorded permanently against
 					the person who made it. That is a property of the account, not of the
 					screen.
 				</Note>
@@ -349,45 +349,45 @@ const QUICK_LINKS: QuickLink[] = [
 						q: "I have forgotten my password.",
 						a: (
 							<>
-								Use{" "}
+								Ask an administrator or the General Manager for a reset code. They
+								issue it from the account register and give it to you directly.
+								Then use{" "}
 								<DialogLink href="/forgot-password">Forgot password?</DialogLink>{" "}
-								on this screen. A link is sent to the address your account was
-								issued to; open it and press <strong>Continue</strong> to set a
-								new password. The link works once.
+								on this screen, enter the code, and choose a new password. The code
+								works once.
 							</>
 						),
 					},
 					{
-						q: "My reset link says it has expired.",
+						q: "My reset code is not accepted.",
 						a: (
 							<>
-								Reset links are single-use and short-lived. Request another from{" "}
-								<DialogLink href="/forgot-password">Forgot password?</DialogLink>{" "}
-								and use the newest email — an older one in the same inbox will
-								not work.
+								Reset codes work once and expire after 24 hours, and a newer code
+								replaces any older one. Check it for typos — letters and numbers
+								that look alike are treated the same — and if it still fails, ask
+								for a new code.
 							</>
 						),
 					},
 					{
-						q: "Sign-in says my email or password is incorrect, but I am sure it is right.",
+						q: "Sign-in says my details are incorrect, but I am sure they are right.",
 						a: (
 							<>
 								That one sentence covers several different causes on purpose, so
 								this screen cannot be used to find out whose accounts exist.
-								Check the address and the capitalisation of the password first;
+								Check the username or address and the capitalisation of the password first;
 								if it still fails, ask an administrator.
 							</>
 						),
 					},
 					{
-						q: "Which email address do I sign in with?",
+						q: "What do I sign in with?",
 						a: (
 							<>
-								The address your invitation or reset link was sent to. That is
-								the only address this screen accepts, and it is not necessarily
-								the one printed against your name elsewhere in the District&rsquo;s
-								records. If you are unsure which it is, an administrator can
-								confirm it.
+								Your username or the email address on your account — either works,
+								with the password you were given. The username is shown under your
+								name in User accounts. If you are unsure of either, an administrator
+								can confirm them.
 							</>
 						),
 					},
@@ -416,14 +416,13 @@ const QUICK_LINKS: QuickLink[] = [
 						),
 					},
 					{
-						q: "I was invited but no email has arrived.",
+						q: "I was told I have an account but have no password.",
 						a: (
 							<>
-								Check the spam or junk folder first — invitations come from an
-								automated sender. If it is not there, ask the administrator to
-								send it again from the account register; nothing is re-sent
-								automatically. An invitation link works once, so use the newest
-								one if more than one arrives.
+								New accounts start with a temporary password that the administrator
+								who created the account gives you in person — nothing is sent
+								automatically. Sign in with it and you will be asked to choose your
+								own straight away.
 							</>
 						),
 					},
@@ -440,11 +439,11 @@ const QUICK_LINKS: QuickLink[] = [
 					},
 					{
 						q: "Where are project documents stored?",
-						a: <>Files are stored centrally on the backend PC. Authorized Admin and GM accounts can preview and download them from Documents. The storage computer must be online.</>,
+						a: <>Files are stored centrally on the backend PC. Administrators and the General Manager preview and download them from each project in Projects. The storage computer must be online.</>,
 					},
 					{
 						q: "How do I correct a document or description?",
-						a: <>Open its details. Upload a replacement version to retain the earlier file, or edit the description for the relevant version. Changes are recorded in the project activity history.</>,
+						a: <>Open the project in Projects and use the file’s ⋯ menu: Replace keeps the earlier file as a previous version, and Details &amp; versions is where its description is edited. Changes are recorded in the project activity history.</>,
 					},
 				].map((item) => (
 					<AccordionItem key={item.q} value={item.q}>
@@ -482,7 +481,7 @@ const QUICK_LINKS: QuickLink[] = [
 						{[
 							"Your full name and position.",
 							"Your organisation — Tanauan Water District or South Luzon Water.",
-							"The email address the account was issued to.",
+							"Your username, or the email address the account was issued to.",
 							"What you were trying to do, and exactly what the screen said.",
 						].map((item) => (
 							<li key={item} className={cn(PROSE, "flex gap-2.5")}>

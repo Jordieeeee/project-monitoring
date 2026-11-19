@@ -60,7 +60,9 @@ model Organization {
 }
 
 model User {
-  id        String     @id // matches Supabase auth user id
+  // Originally the Supabase auth user id; kept unchanged by the move to local
+  // sign-in so every foreign key and audit row stays valid.
+  id        String     @id
   orgId     String
   name      String
   // Stored trimmed and lowercased. A unique index on lower(email) exists in the
@@ -68,10 +70,21 @@ model User {
   // express a functional index, so `@unique` here is the plain one and the
   // case-insensitive rule is enforced in SQL.
   email     String     @unique
+  // Lowercase sign-in name, 3–32 of a–z 0–9 . _ -. Unique case-insensitively
+  // (functional index in migration 20261119120000, which Prisma cannot express).
+  username  String
   role      UserRole
   status    UserStatus @default(ACTIVE)
   lastLogin DateTime?
   createdAt DateTime   @default(now())
+
+  // Local sign-in. scrypt, self-describing (see lib/server/auth/password.ts).
+  // Null until the person sets a password with a one-time code.
+  passwordHash      String?
+  passwordChangedAt DateTime?
+  // An administrator chose the current password; the person must replace it
+  // before anything else (proxy + getCurrentUser both enforce it).
+  mustChangePassword Boolean @default(false)
 
   // Provisioning trail. Kept on the row rather than derived from ActivityLog
   // because the list screen sorts and filters on it, and because the resend
@@ -97,10 +110,59 @@ model User {
   attachmentsUploaded   Attachment[]
   reviewActions         ReviewAction[]
   activityLogs          ActivityLog[]
+  sessions              UserSession[]
+  accountCodes          AccountCode[]      @relation("AccountCodeFor")
+  accountCodesIssued    AccountCode[]      @relation("AccountCodeIssuedBy")
 
   @@index([orgId])
   @@index([status])
   @@map("users")
+}
+
+// One signed-in browser. The cookie holds a random token; only its SHA-256 is
+// stored, so a copy of this table cannot be replayed as a session. Rows are
+// deleted on sign-out, password change, reset and deactivation: sessions are
+// not records, which is why this is the one CASCADE on users.
+model UserSession {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  ipAddress  String?
+  userAgent  String?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+enum AccountCodePurpose {
+  INVITE
+  RESET
+}
+
+// A one-time code an administrator hands to a person so they can set a
+// password: INVITE activates a new account, RESET replaces a forgotten
+// password. Replaces the e-mailed links, so no mail service is needed. Only the
+// SHA-256 of the code is stored; issuing a new code revokes earlier ones.
+model AccountCode {
+  id         String             @id @default(uuid())
+  userId     String
+  purpose    AccountCodePurpose
+  codeHash   String             @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  revokedAt  DateTime?
+  issuedById String
+  createdAt  DateTime           @default(now())
+  user       User               @relation("AccountCodeFor", fields: [userId], references: [id], onDelete: Restrict)
+  issuedBy   User               @relation("AccountCodeIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+
+  @@index([userId, purpose])
+  @@map("account_codes")
 }
 
 model Project {

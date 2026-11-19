@@ -1,0 +1,12 @@
+# Read-only daily health check, run by twd-health.timer. A failed unit
+# (systemctl --failed) means something needs attention; details are in
+# journalctl -u twd-health.
+[Unit]
+Description=TWD repository health check
+
+[Service]
+Type=oneshot
+User=twdsvc
+Group=twdsvc
+WorkingDirectory=/opt/twd-app/current
+ExecStart=/usr/bin/node scripts/repository.mjs health

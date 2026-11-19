@@ -8,7 +8,18 @@ export const DOCUMENT_STATE_LABELS: Record<DocumentState, string> = {
 };
 export function fileTypeLabel(mimeType: string): string {
   return ({ "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel" } as Record<string,string>)[mimeType] ?? "File";
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint", "application/zip": "ZIP" } as Record<string,string>)[mimeType] ?? "File";
+}
+/** Types the local extractor can describe. Anything else starts UNAVAILABLE rather than queueing a job that must fail. */
+export function canDescribe(mimeType: string): boolean {
+  return mimeType === "application/pdf" || mimeType.startsWith("image/")
+    || mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    || mimeType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+}
+/** Opened in the browser by View; everything else downloads. Mirrors the delivery route. */
+export function opensInBrowser(mimeType: string): boolean {
+  return mimeType === "application/pdf" || mimeType.startsWith("image/");
 }
 export const DOCUMENT_CATEGORIES: Record<DocumentCategory, string> = {
   CONTRACTS: "Contracts",
@@ -35,6 +46,8 @@ export const FILE_TYPES = {
   WORD: { label: "Word (DOCX)", mimes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
   EXCEL: { label: "Excel (XLSX)", mimes: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] },
   IMAGES: { label: "Images (JPG, JPEG, PNG, WebP)", mimes: ["image/jpeg", "image/png", "image/webp"] },
+  POWERPOINT: { label: "PowerPoint (PPTX)", mimes: ["application/vnd.openxmlformats-officedocument.presentationml.presentation"] },
+  ZIP: { label: "ZIP archives", mimes: ["application/zip"] },
 } as const;
 export type FileType = keyof typeof FILE_TYPES;
 export function fileType(value: string): FileType | null {

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Prisma, UserRole, UserStatus } from "@prisma/client";
+import type { AccountCodePurpose, Prisma, UserRole, UserStatus } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import {
@@ -13,36 +13,6 @@ import {
  * Server helpers behind user provisioning. Takes a Prisma client so the same
  * function works inside and outside a transaction; never called from `app/`.
  */
-
-/* =============================================================================
-   WHERE THE INVITE LINK LANDS
-   ========================================================================== */
-
-/**
- * The absolute URL an invitation must arrive at.
- *
- * 🔴 `/set-password`, NOT `/reset-password`, and it must be allowlisted in the
- * Supabase dashboard IN ITS OWN RIGHT. Supabase silently falls back to the
- * project's Site URL when `redirectTo` is not on the allowlist — no error, no
- * warning, and the invitee lands on the sign-in screen holding a token nothing
- * will redeem. `/reset-password` being allowlisted already does nothing for
- * this path. See the operator checklist in `docs/`.
- *
- * `NEXT_PUBLIC_SITE_URL` is read rather than derived from request headers, for
- * the same reason `recoveryRedirectUrl()` does: `Host` is attacker-controlled,
- * and using it here would let someone point a newly-issued District account's
- * activation link at their own domain — which for an invite is not merely a
- * hijacked reset but a hijacked account that has never had a legitimate owner.
- */
-export function inviteRedirectUrl(): string {
-	const base = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/$/, "");
-	if (base === "") {
-		throw new Error(
-			"NEXT_PUBLIC_SITE_URL is not set. User provisioning cannot build the invitation link destination, and deriving it from the request Host header would let an attacker redirect a new account's activation link.",
-		);
-	}
-	return `${base}/set-password`;
-}
 
 /* =============================================================================
    PREFLIGHT — does this address already belong to somebody?
@@ -132,43 +102,31 @@ export async function assertAdminRemains(
 }
 
 /* =============================================================================
-   RESEND THROTTLE
+   CODE ISSUANCE THROTTLE
    ========================================================================== */
 
 /**
- * How many invites this account has been sent in the past hour, read from the
- * audit trail.
- *
- * The audit log already records every send (`USER_INVITED` and
- * `USER_INVITE_RESENT`), so counting there rather than keeping a column means
- * there is one number and no way for the two to disagree. It is also the
- * honest source: the question "how many invites went out" is a question about
- * events, and the event log is where events live.
+ * May another code of this purpose be issued for this account now? Read from
+ * the `account_codes` rows themselves: every issuance is one row, so there is
+ * no separate counter to drift. Accounts invited before codes existed have no
+ * rows and are simply allowed.
  */
-export async function countRecentInviteSends(
+export async function codeIssueVerdictFor(
 	userId: string,
-	since: Date,
-	client: Prisma.TransactionClient | typeof prisma = prisma,
-): Promise<number> {
-	return client.activityLog.count({
-		where: {
-			entityType: "User",
-			entityId: userId,
-			action: { in: ["USER_INVITED", "USER_INVITE_RESENT"] },
-			createdAt: { gte: since },
-		},
-	});
-}
-
-/** The full resend verdict for one account, throttle window included. */
-export async function resendVerdictFor(
-	target: { id: string; invitedAt: Date | null },
+	purpose: AccountCodePurpose,
 	client: Prisma.TransactionClient | typeof prisma = prisma,
 	now: Date = new Date(),
 ): Promise<ResendVerdict> {
 	const since = new Date(now.getTime() - 60 * 60 * 1000);
-	const recent = await countRecentInviteSends(target.id, since, client);
-	return checkResendAllowed(target.invitedAt, recent, now);
+	const [recent, latest] = await Promise.all([
+		client.accountCode.count({ where: { userId, purpose, createdAt: { gte: since } } }),
+		client.accountCode.findFirst({
+			where: { userId, purpose },
+			orderBy: { createdAt: "desc" },
+			select: { createdAt: true },
+		}),
+	]);
+	return checkResendAllowed(latest?.createdAt ?? null, recent, now);
 }
 
 export { MAX_RESENDS_PER_HOUR };
@@ -206,4 +164,38 @@ export async function defaultOrgForRole(
 		select: { id: true, name: true, type: true },
 		orderBy: { createdAt: "asc" },
 	});
+}
+
+/**
+ * How many records point at this account (2026-11-19). Zero means the row can
+ * be deleted without breaking a foreign key or orphaning an audit entry; any
+ * other number means it must stay, so its name stays on its past work. Every
+ * incoming relation on `User` is counted except sessions (cascade) and codes
+ * issued FOR the account (deleted with it).
+ */
+export async function recordCountsFor(client: Prisma.TransactionClient | typeof prisma, userId: string): Promise<number> {
+	const row = await client.user.findUnique({
+		where: { id: userId },
+		select: {
+			_count: {
+				select: {
+					usersInvited: true,
+					usersDeactivated: true,
+					documentsUploaded: true,
+					documentsDeleted: true,
+					projectsResponsible: true,
+					milestonesResponsible: true,
+					projectsDeleted: true,
+					projectsCreated: true,
+					reportsSubmitted: true,
+					attachmentsUploaded: true,
+					reviewActions: true,
+					activityLogs: true,
+					accountCodesIssued: true,
+				},
+			},
+		},
+	});
+	if (!row) return 0;
+	return Object.values(row._count).reduce((sum, count) => sum + count, 0);
 }

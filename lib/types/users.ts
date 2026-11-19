@@ -9,29 +9,41 @@
  * exists. Each variant has a DIFFERENT next step, which is the entire reason
  * they are told apart instead of collapsing into one "could not invite".
  *
- * `already_invited`  — a profile row is already PENDING_ACTIVATION. Resend.
+ * `already_invited`  — a profile row is already PENDING_ACTIVATION. Issue a
+ *                      new setup code from the list.
  * `already_active`   — the person has an account and uses it. Nothing to do.
  * `deactivated`      — the account exists but was withdrawn. Reactivate it,
  *                      which keeps their history attached rather than starting
  *                      a second identity for the same person.
- * `auth_orphan`      — Supabase already holds this address but this system has
- *                      no profile row for it. Neither inviting nor reactivating
- *                      will work; it needs a human to look at the auth user.
  */
 export type InviteConflictKind =
 	| "already_invited"
 	| "already_active"
-	| "deactivated"
-	| "auth_orphan";
+	| "deactivated";
 
 export type InviteConflict = {
 	kind: InviteConflictKind;
 	email: string;
-	/** Absent for `auth_orphan` — there is no profile row to point at. */
 	userId?: string;
 	name?: string;
 	/** ISO string. Serialisable across the action boundary; `Date` is not. */
 	invitedAt?: string;
+};
+
+/**
+ * A one-time setup or reset code, returned exactly once to the administrator
+ * who issued it. Only its hash is stored, so this response is the only time
+ * anybody can see it. Dates are ISO strings because this crosses to a client
+ * component.
+ */
+export type IssuedCode = {
+	purpose: "INVITE" | "RESET";
+	code: string;
+	/** A ready-made link to the redeeming screen, or null without NEXT_PUBLIC_SITE_URL. */
+	link: string | null;
+	expiresAt: string;
+	name: string;
+	email: string;
 };
 
 export type UserActionState = {
@@ -44,6 +56,8 @@ export type UserActionState = {
 	conflict?: InviteConflict;
 	/** Shown on success. Names what happened to whom. */
 	message?: string;
+	/** The code to hand over, present only on the response that issued it. */
+	issuedCode?: IssuedCode;
 };
 
 export const EMPTY_USER_ACTION_STATE: UserActionState = { ok: false };

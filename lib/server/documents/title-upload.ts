@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { fileTypeFolder } from "@/lib/documents";
+import { canDescribe, fileTypeFolder } from "@/lib/documents";
 import { lockProject } from "@/lib/server/project-lock";
 import { DocumentStorageError, stageFile, scanStagedFile, openStoredFile, finalizeFile, inspectUpload, discardStagedFile } from "./storage";
 
@@ -22,12 +22,12 @@ export async function uploadByTitle(options: {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('twd-project-title:' || twd_project_title(${projectTitle}), 0))::text AS locked`;
       const matches = await tx.$queryRaw<{ id: string; status: string }[]>`
         SELECT id, status FROM projects WHERE twd_project_title(name)=twd_project_title(${projectTitle}) ORDER BY id LIMIT 2`;
-      if (matches.length > 1 && !scopedProjectId) throw new DocumentStorageError("Multiple existing projects have this exact title. Open the intended project’s Documents section to upload safely, or ask an Admin to give the projects distinct titles.");
+      if (matches.length > 1 && !scopedProjectId) throw new DocumentStorageError("Several projects have this exact title. Upload from the intended project’s details, or ask an Administrator to give the projects distinct titles.");
       let projectId = scopedProjectId || matches[0]?.id;
       if (scopedProjectId && !matches.some(p => p.id === scopedProjectId)) {
         // Historical duplicates can exceed two: a scoped ID remains authoritative, never a fuzzy name.
         const scoped = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM projects WHERE id=${scopedProjectId} AND twd_project_title(name)=twd_project_title(${projectTitle})`;
-        if (!scoped.length) throw new DocumentStorageError("The project title changed. Reload its Documents section before uploading.");
+        if (!scoped.length) throw new DocumentStorageError("This project was renamed or removed while you were uploading. Reload the page and upload again.");
       }
       let created = false;
       if (projectId) {
@@ -52,7 +52,7 @@ export async function uploadByTitle(options: {
         id, documentId: doc.id, versionNo: 1, filename: inspected.filename, storageKey,
         mimeType: inspected.mimeType, fileSize: inspected.fileSize, sha256: inspected.sha256,
         uploadedById: user.id, operationId, state: "READY",
-        description: description || null, descriptionState: description ? "MANUAL" : "PENDING",
+        description: description || null, descriptionState: description ? "MANUAL" : canDescribe(inspected.mimeType) ? "PENDING" : "UNAVAILABLE",
         descriptionSource: description ? "User supplied" : null, descriptionUpdatedAt: description ? new Date() : null,
       } });
       // Only the immutable unique file is created. Never overwrite or remove files on ambiguous commit errors.

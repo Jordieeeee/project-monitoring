@@ -1,8 +1,7 @@
 import "server-only";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { fileType, FILE_TYPES } from "@/lib/documents";
-import { signObject } from "@/lib/server/attachments/storage";
+import { documentCategory, DOCUMENT_UPLOAD_ROLES, fileType, FILE_TYPES } from "@/lib/documents";
 import { scheduleDescriptions } from "./descriptions";
 import { pageNumber } from "@/lib/workspace";
 
@@ -30,6 +29,7 @@ export async function listDocuments(options: {
   projectId?: string;
   q?: string;
   fileType?: string;
+  category?: string;
   trash?: boolean;
   page?: number;
 }) {
@@ -37,11 +37,13 @@ export async function listDocuments(options: {
   scheduleDescriptions();
   const page = pageNumber(options.page);
   const type = fileType(options.fileType ?? "");
+  const category = documentCategory(options.category ?? "");
   const where = {
     project: { deletedAt: null },
     ...(options.projectId ? { projectId: options.projectId } : {}),
     deletedAt: options.trash && user.role === "ADMIN" ? { not: null } : null,
     ...(type ? { currentMimeType: { in: [...FILE_TYPES[type].mimes] } } : {}),
+    ...(category ? { category } : {}),
     ...(options.q
       ? {
           OR: [
@@ -117,6 +119,23 @@ export async function listDocuments(options: {
   })), count, projects, page };
 }
 
+/**
+ * The projects an uploader can choose from, so the upload form can say BEFORE
+ * anything is sent whether a typed title lands in an existing project or
+ * creates a new one. Names and status only; the server still decides by
+ * `twd_project_title()` when the upload arrives.
+ */
+export async function listUploadTargets() {
+  const user = await getCurrentUser();
+  if (!DOCUMENT_UPLOAD_ROLES.some(role => role === user.role)) return [];
+  return prisma.project.findMany({
+    where: { deletedAt: null },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    take: 500,
+    select: { id: true, name: true, status: true },
+  });
+}
+
 /** Read-only discovery of historical files; no import or storage changes. */
 export async function getHistoricalProjectFiles(projectId: string, requestedPage?: string, q?: string) {
   await getCurrentUser();
@@ -174,15 +193,8 @@ export async function getDocumentDelivery(
     include: { document: { select: { projectId: true } } },
   });
   if (!version) return null;
-  if (version.backend === "SUPABASE")
-    return {
-      kind: "redirect" as const,
-      url: await signObject(
-        version.storageKey,
-        version.mimeType,
-        version.filename,
-      ),
-      version,
-    };
+  // Historical files are served only from the office server. One still recorded
+  // against the old cloud bucket has not been copied yet (repository copy).
+  if (version.backend === "SUPABASE") return { kind: "not_local" as const, version };
   return { kind: "local" as const, version };
 }

@@ -1,0 +1,22 @@
+# Drains the automatic-description queue when nobody has the app open.
+# systemctl enable --now twd-descriptions
+[Unit]
+Description=TWD automatic document descriptions (local extraction worker)
+After=twd-app.service
+
+[Service]
+Type=simple
+User=twdsvc
+Group=twdsvc
+WorkingDirectory=/opt/twd-app/current
+ExecStart=/usr/bin/node scripts/description-worker.mjs --watch
+Restart=always
+RestartSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

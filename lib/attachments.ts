@@ -12,7 +12,7 @@
  * of pipe.
  */
 
-export type AttachmentKind = "pdf" | "image" | "spreadsheet" | "document";
+export type AttachmentKind = "pdf" | "image" | "spreadsheet" | "document" | "presentation" | "archive";
 
 export type AllowedType = {
 	/** Exact MIME type, lowercase. Matched exactly — no prefix matching. */
@@ -33,11 +33,17 @@ export type AllowedType = {
  *   spreadsheet (CLAUDE.md §8 question 2 is still open on its contents).
  * - DOCX / DOC — narrative reports and transmittal letters.
  *
+ * - PPTX — presentations to the board (added 2026-11-19).
+ * - ZIP — added 2026-11-19 at TWD's request, as DOWNLOAD-ONLY: ClamAV scans
+ *   every member (recursion, size and encryption limits are alerts, so a bomb
+ *   or a password-protected archive is refused), but nothing inside is
+ *   previewed, described or individually validated.
+ *
  * Deliberately EXCLUDED, and why:
  * - SVG — an SVG is a script container. Rendered inline it is stored XSS.
  * - HTML / XML — same reason.
- * - ZIP, RAR, 7z and every other archive — an opaque container whose contents
- *   cannot be validated by the rule that admitted it.
+ * - RAR, 7z and every other archive format — ClamAV's support for them varies
+ *   by build, and one archive format is enough.
  * - Anything executable, and every type not named above. This is an allowlist,
  *   so silence means refusal.
  */
@@ -64,6 +70,13 @@ export const ALLOWED_TYPES: readonly AllowedType[] = [
 		label: "Word document",
 		kind: "document",
 	},
+	{
+		mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+		extension: ".pptx",
+		label: "PowerPoint presentation",
+		kind: "presentation",
+	},
+	{ mime: "application/zip", extension: ".zip", label: "ZIP archive", kind: "archive" },
 	{
 		mime: "application/msword",
 		extension: ".doc",

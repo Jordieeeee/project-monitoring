@@ -1,8 +1,18 @@
 """Bounded local text extraction. No macros, formulas, external URLs or generative service."""
-import sys, os, json, re, zipfile, subprocess, resource, xml.etree.ElementTree as ET
+import sys, os, json, re, zipfile, subprocess, xml.etree.ElementTree as ET
 from pathlib import Path
 MAX_TEXT = 24000
 MAX_XML = 8 * 1024 * 1024
+try:
+    import resource
+except ImportError:
+    # Windows has no POSIX resource limits. Running PDF/OCR tools on uploaded
+    # content without a CPU/file/memory bound is not an accepted posture, so
+    # refuse cleanly (manual descriptions still work) instead of crashing with
+    # a traceback the caller cannot tell apart from a broken install.
+    print(json.dumps({'text': '', 'source': '', 'partial': False, 'error':
+        'Automatic descriptions are not available on this server operating system. Add a manual description.'}))
+    sys.exit(0)
 # Apply CPU/file limits to this process and child tools. AS is supported on Linux;
 # macOS does not consistently enforce address-space limits.
 resource.setrlimit(resource.RLIMIT_CPU, (75, 75))

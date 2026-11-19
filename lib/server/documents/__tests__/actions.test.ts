@@ -243,6 +243,16 @@ describe("document mutation safety", () => {
     expect(tx.$queryRaw).not.toHaveBeenCalled();
     expect(files.stage).not.toHaveBeenCalled();
   });
+  it("renames and re-categorizes in one audited update, and refuses an unknown category", async () => {
+    const form = new FormData();
+    form.set("intent", "edit"); form.set("title", "Signed contract"); form.set("category", "CONTRACTS");
+    expect((await manageDocument("document", { ok: false }, form)).ok).toBe(true);
+    expect(tx.document.update).toHaveBeenCalledWith({ where: { id: "document" }, data: { title: "Signed contract", category: "CONTRACTS" } });
+    vi.mocked(tx.document.update).mockClear();
+    form.set("category", "INVOICES");
+    expect((await manageDocument("document", { ok: false }, form)).ok).toBe(false);
+    expect(tx.document.update).not.toHaveBeenCalled();
+  });
   it("soft deletion retains physical versions and audit history", async () => {
     const form = new FormData();
     form.set("intent", "delete");

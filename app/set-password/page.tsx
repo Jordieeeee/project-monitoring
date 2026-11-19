@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 import { AuthScreen } from "@/components/auth-screen";
-import { PasswordLinkFlow } from "@/components/password-link-flow";
-import { FLOW_DETAIL, initialResetState } from "@/lib/password-reset";
+import { AccountCodeFlow } from "@/components/account-code-flow";
+import { FLOW_DETAIL } from "@/lib/password-reset";
 
 export const metadata: Metadata = {
 	title: "Set your password",
@@ -10,45 +10,20 @@ export const metadata: Metadata = {
 };
 
 /**
- * Where an emailed INVITE lands — the first screen of this system a new user
- * ever sees.
+ * Where a new account's setup code is redeemed: the first screen of this system
+ * a new user ever sees. `/reset-password`'s twin (`components/account-code-flow.tsx`);
+ * what differs is the words in `FLOW_DETAIL.invite`, that only INVITE codes are
+ * accepted, and that completing it also moves the account from
+ * `PENDING_ACTIVATION` to `ACTIVE`.
  *
- * It is `/reset-password`'s twin and shares every line of its implementation
- * (`components/password-link-flow.tsx`); what differs is the OTP type verified,
- * the words in `FLOW_DETAIL.invite`, and the fact that completing it ALSO flips
- * the account from `PENDING_ACTIVATION` to `ACTIVE`.
- *
- * 🔴 NO AUTH CALL ON MOUNT, for the reason set out on the flow component: the
- * link has just travelled through a government mail system whose scanners GET
- * every URL they see, and the token is single-use. The consequence of getting
- * this wrong is worse here than on the recovery screen — a burnt invite has no
- * self-service remedy at all, because public signup is disabled and a
- * `PENDING_ACTIVATION` account cannot use the password-reset flow either.
- *
- * 🔴 A SEPARATE PATH FROM `/reset-password`, NOT A `?type=` ON IT. The proxy
- * confines an invite session to this path and a recovery session to that one,
- * which is only enforceable if they ARE two paths. It also has to be on the
- * Supabase redirect allowlist in its own right — see the operator checklist.
- *
- * `searchParams` is a Promise in Next 16 and is awaited.
+ * Public, like the sign-in screen: the person has no password yet.
  */
 export default async function SetPasswordPage({
 	searchParams,
 }: {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-	const params = await searchParams;
-
-	const first = (value: string | string[] | undefined): string | null =>
-		Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
-
-	const initialState = initialResetState({
-		flow: "invite",
-		tokenHash: first(params.token_hash),
-		type: first(params.type),
-		error: first(params.error) ?? first(params.error_description),
-		errorCode: first(params.error_code),
-	});
+	const { code } = await searchParams;
 
 	return (
 		<AuthScreen showThemeSwitcher={false}>
@@ -58,7 +33,8 @@ export default async function SetPasswordPage({
 				</h1>
 			</div>
 
-			<PasswordLinkFlow flow="invite" initialState={initialState} />
+			{/* The code from a shared link only pre-fills the field; nothing is spent by opening the page. */}
+			<AccountCodeFlow flow="invite" initialCode={typeof code === "string" ? code.slice(0, 64) : ""} />
 		</AuthScreen>
 	);
 }

@@ -1,30 +1,195 @@
+import { ArrowRight, Clock3, Download, FileStack, FolderKanban, HardDrive, Plus, Upload } from "lucide-react";
 import Link from "next/link";
-import { ArrowUpRight, FolderKanban, Files, Upload, Shapes } from "lucide-react";
-import { getDocumentDashboard } from "@/lib/server/dashboard/queries";
-import { fileTypeLabel } from "@/lib/documents";
-import { formatDateTime } from "@/lib/periods";
+import type { ComponentType, ReactNode } from "react";
+
+import { FileIcon } from "@/components/file-icon";
 import { AnchorButton, LinkButton } from "@/components/link-button";
+import { formatFileSize } from "@/lib/attachments";
+import { activityLabel } from "@/lib/constants";
+import { formatDate, formatDateTime } from "@/lib/periods";
+import { getCurrentUser } from "@/lib/auth";
+import { getExecutiveDashboard, RECENT_DAYS, type DashboardActivity } from "@/lib/server/dashboard/queries";
+
 import { PageHeader, PageShell } from "../_components/page-shell";
-export const metadata = { title: "Project and document overview" };
+
+export const metadata = { title: "Dashboard" };
+
+/*
+  EXECUTIVE SUMMARY (2026-11-19).
+
+  Four figures, then three lists, in the order a reader scans: how much is
+  here, then what is new. Every card in a row is the same height (grid rows
+  stretch and each card fills its cell), every panel has the same header
+  height and padding, and every list has a stated empty state, so a quiet
+  week looks deliberate rather than broken. All figures come from one SQL
+  snapshot (`getExecutiveDashboard`).
+
+  Milestone and target-date alerts are not on this screen any more; they are
+  on each project's full page, where they can be acted on.
+*/
+
+function StatCard({ label, value, detail, href, Icon }: { label: string; value: string; detail: string; href: string; Icon: ComponentType<{ className?: string }> }) {
+	return (
+		<Link
+			href={href}
+			className="group flex h-full flex-col rounded-xl border bg-card p-5 transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-primary/60 hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		>
+			<span className="flex items-center justify-between gap-3">
+				<span className="text-sm font-medium text-muted-foreground">{label}</span>
+				<span aria-hidden="true" className="inline-flex size-9 items-center justify-center rounded-lg bg-secondary text-primary">
+					<Icon className="size-4.5" />
+				</span>
+			</span>
+			<span className="num mt-4 text-3xl font-semibold tracking-tight">{value}</span>
+			<span className="mt-1 text-xs text-muted-foreground">{detail}</span>
+		</Link>
+	);
+}
+
+function Panel({ id, title, action, children, className }: { id: string; title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+	return (
+		<section aria-labelledby={id} className={`flex h-full min-w-0 flex-col overflow-hidden rounded-xl border bg-card ${className ?? ""}`}>
+			<div className="flex min-h-14 items-center justify-between gap-3 border-b px-5 py-3">
+				<h2 id={id} className="text-base font-semibold tracking-tight">{title}</h2>
+				{action}
+			</div>
+			<div className="flex flex-1 flex-col">{children}</div>
+		</section>
+	);
+}
+
+function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+	return (
+		<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+			<p className="max-w-xs text-sm text-muted-foreground text-pretty">{children}</p>
+			{action}
+		</div>
+	);
+}
+
+const drawer = (projectId: string) => `/projects?project=${encodeURIComponent(projectId)}`;
+
+function activityHref(entry: DashboardActivity): string | null {
+	if (entry.entityType === "Document" && entry.projectId) return `/projects/${encodeURIComponent(entry.projectId)}/files/${encodeURIComponent(entry.entityId)}`;
+	if (entry.projectId) return drawer(entry.projectId);
+	return null;
+}
+
 export default async function DashboardPage() {
-  const data = await getDocumentDashboard();
-  return <PageShell>
-    <PageHeader title="Dashboard" description="Your district’s projects and document repository at a glance." actions={<LinkButton href="/documents?upload=1"><Upload className="size-4" aria-hidden="true" />Upload document</LinkButton>} />
-    <div className="grid gap-4 sm:grid-cols-2">
-      {[{ label: "Total Projects", count: data.totalProjects, href: "/projects", Icon: FolderKanban, detail: "Registered projects, including archives" }, { label: "Total Documents", count: data.totalDocuments, href: "/documents", Icon: Files, detail: "Stored documents · versions counted once" }].map(({ label, count, href, Icon, detail }) => <Link key={label} href={href} className="group rounded-xl border bg-card p-6 transition-colors hover:border-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <div className="flex items-center justify-between"><span className="flex items-center gap-3 font-medium"><span className="rounded-lg bg-secondary p-2.5 text-primary"><Icon className="size-5" aria-hidden="true" /></span>{label}</span><ArrowUpRight className="size-5 text-muted-foreground group-hover:text-primary" aria-hidden="true" /></div>
-        <p className="num mt-5 text-4xl font-semibold tracking-tight">{count.toLocaleString("en-PH")}</p><p className="mt-2 text-xs text-muted-foreground">{detail}</p>
-      </Link>)}
-    </div>
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-      <section className="min-w-0 rounded-xl border bg-card" aria-labelledby="recent-uploads">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5"><h2 id="recent-uploads" className="flex items-center gap-2 font-semibold"><Upload className="size-5 text-primary" aria-hidden="true" />Recent Uploads</h2><LinkButton variant="outline" size="sm" href="/documents">View All Documents</LinkButton></div>
-        <div className="divide-y">{data.recent.map(version => <article key={version.id} className="p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0 flex-1"><Link href={`/documents/${version.documentId}`} className="break-words font-medium underline-offset-4 hover:underline">{version.title}</Link><p className="mt-1 text-sm text-muted-foreground"><Link className="hover:underline" href={`/projects/${version.projectId}?tab=documents`}>{version.projectName}</Link></p></div><span className="rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground">{fileTypeLabel(version.mimeType)}</span></div>
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-3"><p className="text-xs leading-relaxed text-muted-foreground">{formatDateTime(version.uploadedAt)} · v{version.versionNo}<br />Uploaded by {version.uploadedByName}</p><div className="flex gap-2"><LinkButton size="sm" variant="outline" href={`/documents/${version.documentId}`}>View</LinkButton><AnchorButton size="sm" variant="outline" href={`/documents/${version.documentId}/versions/${version.id}?download=1`}>Download<span className="sr-only"> {version.title}, version {version.versionNo}</span></AnchorButton></div></div>
-        </article>)}{!data.recent.length && <div className="p-8 text-center"><Files className="mx-auto mb-3 size-8 text-muted-foreground" aria-hidden="true" /><p className="font-medium">Your repository is ready</p><p className="mt-2 text-sm text-muted-foreground">Successful document uploads will appear here.</p><LinkButton className="mt-4" href="/documents?upload=1">Upload a document</LinkButton></div>}</div>
-      </section>
-      <section className="rounded-xl border bg-card p-5" aria-labelledby="file-type-summary"><h2 id="file-type-summary" className="flex items-center gap-2 font-semibold"><Shapes className="size-5 text-primary" aria-hidden="true" />Documents by File Type</h2><p className="mt-2 text-xs text-muted-foreground">Based on the validated format of each current document version.</p><div className="mt-5 space-y-4">{data.fileTypes.map(type => <Link key={type.key} href={`/documents?fileType=${type.key}`} className="block rounded-md p-1 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring"><div className="flex items-center justify-between gap-3 text-sm"><span>{type.label}</span><span className="num font-semibold">{type.count.toLocaleString("en-PH")}</span></div><div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${data.totalDocuments ? type.count/data.totalDocuments*100 : 0}%` }} /></div></Link>)}</div>{!data.totalDocuments && <p className="mt-5 text-xs text-muted-foreground">No stored documents yet.</p>}</section>
-    </div>
-  </PageShell>;
+	const [user, data] = await Promise.all([getCurrentUser(), getExecutiveDashboard()]);
+	const firstName = user.name.split(/\s+/)[0] ?? user.name;
+
+	return (
+		<PageShell>
+			<PageHeader
+				title={`Welcome back, ${firstName}`}
+				description="A summary of every project and file in the system."
+				actions={
+					<LinkButton href="/projects/new">
+						<Plus aria-hidden="true" />New project
+					</LinkButton>
+				}
+			/>
+
+			<section aria-label="Summary" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+				<StatCard label="Total projects" value={data.totalProjects.toLocaleString("en-PH")} detail={`${data.ongoingProjects} ongoing · ${data.completedProjects} completed`} href="/projects?filter=all" Icon={FolderKanban} />
+				<StatCard label="Total files" value={data.totalFiles.toLocaleString("en-PH")} detail="Current files across all projects" href="/projects" Icon={FileStack} />
+				<StatCard label="Storage used" value={formatFileSize(data.storageBytes)} detail={`${data.storedVersions.toLocaleString("en-PH")} stored ${data.storedVersions === 1 ? "version" : "versions"}, including earlier ones`} href="/projects" Icon={HardDrive} />
+				<StatCard label="Recent uploads" value={data.recentUploads.toLocaleString("en-PH")} detail={`Files and new versions, last ${RECENT_DAYS} days`} href="/projects?sort=updated" Icon={Upload} />
+			</section>
+
+			<div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+				<Panel
+					id="recent-projects"
+					title="Recently created projects"
+					action={<LinkButton variant="ghost" size="sm" href="/projects?sort=newest">View all<ArrowRight aria-hidden="true" /></LinkButton>}
+				>
+					{data.projects.length === 0 ? (
+						<Empty action={<LinkButton size="sm" href="/projects/new"><Plus aria-hidden="true" />New project</LinkButton>}>No projects yet. Create one to start adding files.</Empty>
+					) : (
+						<ul className="divide-y">
+							{data.projects.map((project) => (
+								<li key={project.id}>
+									<Link href={drawer(project.id)} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring">
+										<span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"><FolderKanban className="size-4.5" /></span>
+										<span className="min-w-0 flex-1">
+											<span className="block truncate text-sm font-medium">{project.name}</span>
+											<span className="block truncate text-xs text-muted-foreground">{formatDate(project.createdAt)} · {project.createdByName}</span>
+										</span>
+										<span className="num shrink-0 text-xs text-muted-foreground">{project.files} {project.files === 1 ? "file" : "files"}</span>
+									</Link>
+								</li>
+							))}
+						</ul>
+					)}
+				</Panel>
+
+				<Panel id="recent-activity" title="Recent activity">
+					{data.activity.length === 0 ? (
+						<Empty>Nothing has happened yet. Changes to projects, files and accounts appear here, newest first.</Empty>
+					) : (
+						<ol className="divide-y">
+							{data.activity.map((entry) => {
+								const href = activityHref(entry);
+								const body = (
+									<>
+										<span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-primary/70" />
+										<span className="min-w-0 flex-1">
+											<span className="block text-sm">
+												<span className="font-medium">{entry.actorName}</span>{" "}
+												<span className="text-muted-foreground">· {activityLabel(entry.action).toLowerCase()}</span>
+											</span>
+											{entry.subject && <span className="block truncate text-sm">{entry.subject}</span>}
+											<span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Clock3 aria-hidden="true" className="size-3" />{formatDateTime(entry.createdAt)}</span>
+										</span>
+									</>
+								);
+								return (
+									<li key={entry.id}>
+										{href ? (
+											<Link href={href} className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring">{body}</Link>
+										) : (
+											<div className="flex items-start gap-3 px-5 py-3">{body}</div>
+										)}
+									</li>
+								);
+							})}
+						</ol>
+					)}
+				</Panel>
+
+				<Panel id="latest-files" title="Latest uploaded files" className="lg:col-span-2 xl:col-span-1">
+					{data.files.length === 0 ? (
+						<Empty>No files yet. Files added to any project appear here.</Empty>
+					) : (
+						<ul className="divide-y">
+							{data.files.map((file) => (
+								<li key={file.versionId} className="relative flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40">
+									<FileIcon mimeType={file.mimeType} size="sm" />
+									<span className="min-w-0 flex-1">
+										<Link href={`/projects/${encodeURIComponent(file.projectId)}/files/${encodeURIComponent(file.documentId)}`} className="block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring">
+											{file.title}
+										</Link>
+										<span className="block truncate text-xs text-muted-foreground">
+											{file.projectName} · {formatFileSize(file.fileSize)} · {formatDateTime(file.uploadedAt)}
+										</span>
+									</span>
+									<AnchorButton
+										href={`/documents/${encodeURIComponent(file.documentId)}/versions/${encodeURIComponent(file.versionId)}?download=1`}
+										variant="ghost"
+										size="icon"
+										className="relative z-10 shrink-0"
+										aria-label={`Download ${file.title}`}
+										title="Download"
+									>
+										<Download aria-hidden="true" />
+									</AnchorButton>
+								</li>
+							))}
+						</ul>
+					)}
+				</Panel>
+			</div>
+		</PageShell>
+	);
 }

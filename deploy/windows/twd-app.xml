@@ -1,0 +1,28 @@
+<!--
+  WinSW 2.x service definition for the TWD application (https://github.com/winsw/winsw, MIT).
+  Copy WinSW-x64.exe next to this file as twd-app.exe, adjust the paths, then from an
+  elevated prompt run:  twd-app.exe install
+  Afterwards set the service's "Log On" account to the dedicated backend account
+  (services.msc), never to an administrator's personal account.
+-->
+<service>
+  <id>twd-app</id>
+  <name>TWD Project Monitoring</name>
+  <description>TWD document repository web application. Listens on 127.0.0.1:3000 behind Caddy.</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>node_modules\next\dist\bin\next start --hostname 127.0.0.1 --port 3000</arguments>
+  <workingdirectory>C:\TWD-App\current</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+  <startmode>Automatic</startmode>
+  <!-- Stage 2 only: start after the local database. Use the PostgreSQL service's real name. -->
+  <!-- <depend>postgresql-x64-17</depend> -->
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>D:\TWD-Repository\Logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

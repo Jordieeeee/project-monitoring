@@ -23,7 +23,11 @@ import {
 
 const runFile = promisify(execFile);
 import { configuredStorageRoot, scannerConfiguration } from "./runtime.mjs";
-export class DocumentStorageError extends Error {}
+import { DocumentStorageError, StorageIntegrityError } from "./storage-errors";
+export { DocumentStorageError, StorageIntegrityError };
+const DAMAGED = "This file is missing or damaged. Contact the administrator.";
+const VOLUME_UNAVAILABLE =
+  "The backend document storage is unavailable. Ask the administrator to check that the storage volume is connected.";
 export function validStorageKey(key: string): boolean {
   return (
     key.length < 600 &&
@@ -76,7 +80,7 @@ export async function resolveStorageKey(
   createParents = false,
 ): Promise<string> {
   if (!validStorageKey(key))
-    throw new DocumentStorageError("Invalid storage reference.");
+    throw new StorageIntegrityError("Invalid storage reference.");
   const root = await storageRoot();
   const segments = key.split("/");
   let parent = root;
@@ -94,7 +98,7 @@ export async function resolveStorageKey(
       info.isSymbolicLink() ||
       (await realpath(parent)) !== parent
     )
-      throw new DocumentStorageError("Unsafe storage directory.");
+      throw new StorageIntegrityError("Unsafe storage directory.");
   }
   return path.join(parent, segments.at(-1)!);
 }
@@ -112,7 +116,7 @@ export async function inspectUpload(
   // Generic CFB containers cannot distinguish legacy DOC/XLS safely. Require PDF or modern Office.
   if (!allowed)
     throw new DocumentStorageError(
-      "The file content is unsupported. Use PDF, JPEG, PNG, WebP, DOCX or XLSX; convert legacy Office files first.",
+      "The file content is unsupported. Use PDF, Word (DOCX), Excel (XLSX), PowerPoint (PPTX), JPEG, PNG, WebP or ZIP; convert legacy Office files first.",
     );
   if (
     claimedMime &&
@@ -211,26 +215,56 @@ export async function openStoredFile(
   expectedHash: string | null,
 ) {
   if (!Number.isSafeInteger(expectedSize) || expectedSize <= 0 || expectedSize > MAX_ATTACHMENT_BYTES)
-    throw new DocumentStorageError("Invalid stored file size.");
-  const target = await resolveStorageKey(key);
-  const handle = await open(
-    target,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-  );
+    throw new StorageIntegrityError("Invalid stored file size.");
+  // A failure here is about the volume, never about this file.
+  const root = await storageRoot();
+  let handle;
+  try {
+    handle = await open(
+      await resolveStorageKey(key),
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+    );
+  } catch (error) {
+    throw await classifyOpenFailure(root, key, error);
+  }
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size !== expectedSize || !expectedHash)
-      throw new DocumentStorageError(
-        "This file is missing or damaged. Contact the administrator.",
-      );
+      throw new StorageIntegrityError(DAMAGED);
     // Files are bounded at 20 MiB. Verify on the same open handle used for delivery.
     const bytes = await handle.readFile();
     if (createHash("sha256").update(bytes).digest("hex") !== expectedHash)
-      throw new DocumentStorageError("File integrity verification failed.");
+      throw new StorageIntegrityError("File integrity verification failed.");
     return bytes;
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * Call a file missing only when the volume that should hold it is demonstrably
+ * present. An unmounted drive often leaves its empty mount-point directory
+ * behind, which still passes `storageRoot()`; the key's top-level folder
+ * (`Projects`, `Staging`) does not survive that, so its absence means the
+ * volume is gone rather than this one file. Permission, open-file-limit and
+ * I/O errors are returned unchanged: they are not evidence about the file.
+ */
+async function classifyOpenFailure(
+  root: string,
+  key: string,
+  error: unknown,
+): Promise<unknown> {
+  if (error instanceof StorageIntegrityError) return error;
+  const code = (error as NodeJS.ErrnoException)?.code;
+  // O_NOFOLLOW refused a symbolic link where an immutable file belongs.
+  if (code === "ELOOP") return new StorageIntegrityError(DAMAGED);
+  if (code !== "ENOENT" && code !== "ENOTDIR") return error;
+  const top = await lstat(path.join(root, key.split("/")[0]))
+    .then((info) => info.isDirectory() && !info.isSymbolicLink())
+    .catch(() => false);
+  return top
+    ? new StorageIntegrityError(DAMAGED)
+    : new DocumentStorageError(VOLUME_UNAVAILABLE);
 }
 
 /** Only discard this request’s unpublished temporary bytes, never a stored version. */

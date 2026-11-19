@@ -2,53 +2,68 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), snapshot: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: mocks.snapshot } }));
-import { getDocumentDashboard } from "../queries";
+import { getExecutiveDashboard } from "../queries";
+
+const EMPTY = {
+	totalProjects: 0, ongoingProjects: 0, completedProjects: 0, totalFiles: 0,
+	storageBytes: "0", storedVersions: 0, recentUploads: 0, projects: [], files: [], activity: [],
+};
+const sql = () => (mocks.snapshot.mock.calls[0][0] as string[]).join("");
+
 beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.auth.mockResolvedValue({ role: "GM" });
-  mocks.snapshot.mockResolvedValue([{ totalProjects: 5, mimeCounts: { "application/pdf": 2, "image/png": 1 }, recent: [] }]);
+	vi.clearAllMocks();
+	mocks.auth.mockResolvedValue({ role: "GM" });
+	mocks.snapshot.mockResolvedValue([EMPTY]);
 });
-describe("document dashboard snapshot", () => {
-  it("counts documents once, with all figures from a single database statement", async () => {
-    const data = await getDocumentDashboard();
-    expect(data.totalProjects).toBe(5);
-    expect(data.totalDocuments).toBe(3);
-    expect(data.fileTypes.reduce((sum, row) => sum + row.count, 0)).toBe(3);
-    expect(data.fileTypes.find(row => row.key === "WORD")?.count).toBe(0);
-    expect(mocks.snapshot).toHaveBeenCalledTimes(1);
-    const sql = mocks.snapshot.mock.calls[0][0].join("");
-    expect(sql).toContain('d."currentMimeType" IS NOT NULL');
-    expect(sql).toContain('p."deletedAt" IS NULL');
-    expect(sql).toContain('d."deletedAt" IS NULL');
-    expect(sql).toContain('d."currentVersionNo">0');
-  });
-  it.each(["2026-10-11T08:30:00+00:00", "2026-10-11T08:30:00"])("preserves UTC for %s and selects bounded current successful uploads", async uploadedAt => {
-    mocks.snapshot.mockResolvedValue([{ totalProjects: 1, mimeCounts: {}, recent: [{ id: "version", uploadedAt }] }]);
-    const data = await getDocumentDashboard();
-    const sql = mocks.snapshot.mock.calls[0][0].join("");
-    expect(sql).toContain('v."documentId"=d.id');
-    expect(sql).toContain('v."versionNo"=d."currentVersionNo"');
-    expect(sql).toContain("v.state='READY'");
-    expect(sql).toContain('ORDER BY v."uploadedAt" DESC,v.id DESC LIMIT 6');
-    expect(data.recent[0].uploadedAt).toEqual(new Date("2026-10-11T08:30:00Z"));
-  });
-  it("does not access database after authentication rejection", async () => {
-    mocks.auth.mockRejectedValue(new Error("Unauthorized"));
-    await expect(getDocumentDashboard()).rejects.toThrow("Unauthorized");
-    expect(mocks.snapshot).not.toHaveBeenCalled();
-  });
-  it("returns all configured file types with zeros for an empty repository", async () => {
-    mocks.snapshot.mockResolvedValue([{ totalProjects: 0, mimeCounts: {}, recent: [] }]);
-    const data = await getDocumentDashboard();
-    expect(data.totalDocuments).toBe(0);
-    expect(data.fileTypes).toHaveLength(4);
-    expect(data.fileTypes.every(row => row.count === 0)).toBe(true);
-    expect(data.recent).toEqual([]);
-  });
-  it("retains totals for a historical MIME type outside the current format groups", async () => {
-    mocks.snapshot.mockResolvedValue([{ totalProjects: 1, mimeCounts: { "application/pdf": 2, "application/octet-stream": 1 }, recent: [] }]);
-    const data = await getDocumentDashboard();
-    expect(data.totalDocuments).toBe(3);
-    expect(data.fileTypes.reduce((sum, row) => sum + row.count, 0)).toBe(2);
-  });
+
+describe("executive dashboard snapshot", () => {
+	it("reads every figure in a single statement", async () => {
+		await getExecutiveDashboard();
+		expect(mocks.snapshot).toHaveBeenCalledTimes(1);
+	});
+
+	it("counts each file once, from its current successful version, outside trash", async () => {
+		await getExecutiveDashboard();
+		expect(sql()).toContain('d."currentVersionNo" > 0 AND d."currentMimeType" IS NOT NULL');
+		expect(sql()).toContain('p."deletedAt" IS NULL AND d."deletedAt" IS NULL');
+		expect(sql()).toContain('v."versionNo" = d."currentVersionNo" AND v.state = \'READY\'');
+	});
+
+	it("measures storage as every successful version on disk, and turns the bigint into a number", async () => {
+		mocks.snapshot.mockResolvedValue([{ ...EMPTY, storageBytes: "52428800" }]);
+		const data = await getExecutiveDashboard();
+		expect(sql()).toContain("SUM(\"fileSize\"), 0)::bigint FROM document_versions WHERE state = 'READY'");
+		expect(data.storageBytes).toBe(52428800);
+	});
+
+	it("leaves sign-in noise out of recent activity", async () => {
+		await getExecutiveDashboard();
+		expect(sql()).toContain("a.action <> ALL(");
+		expect(mocks.snapshot.mock.calls[0]).toContainEqual(expect.arrayContaining(["USER_SIGNED_IN", "USER_SIGN_IN_FAILED"]));
+	});
+
+	it.each(["2026-10-11T08:30:00+00:00", "2026-10-11T08:30:00"])("keeps UTC for %s on every listed date", async (at) => {
+		mocks.snapshot.mockResolvedValue([{
+			...EMPTY,
+			projects: [{ id: "p", name: "Main", createdAt: at, createdByName: "A", files: 1 }],
+			files: [{ documentId: "d", versionId: "v", versionNo: 1, title: "T", mimeType: "application/pdf", fileSize: 1, uploadedAt: at, uploadedByName: "A", projectId: "p", projectName: "Main" }],
+			activity: [{ id: "a", action: "PROJECT_CREATED", entityType: "Project", entityId: "p", createdAt: at, actorName: "A", subject: "Main", projectId: "p" }],
+		}]);
+		const data = await getExecutiveDashboard();
+		const expected = new Date("2026-10-11T08:30:00Z");
+		expect(data.projects[0].createdAt).toEqual(expected);
+		expect(data.files[0].uploadedAt).toEqual(expected);
+		expect(data.activity[0].createdAt).toEqual(expected);
+	});
+
+	it("does not touch the database when authentication is refused", async () => {
+		mocks.auth.mockRejectedValue(new Error("Unauthorized"));
+		await expect(getExecutiveDashboard()).rejects.toThrow("Unauthorized");
+		expect(mocks.snapshot).not.toHaveBeenCalled();
+	});
+
+	it("returns zeros and empty lists for an empty system", async () => {
+		const data = await getExecutiveDashboard();
+		expect(data).toMatchObject({ totalProjects: 0, totalFiles: 0, storageBytes: 0, recentUploads: 0, projects: [], files: [], activity: [] });
+	});
 });

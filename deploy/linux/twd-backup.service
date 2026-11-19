@@ -1,0 +1,11 @@
+# Run by twd-backup.timer. Set TWD_BACKUP_ACTOR to the user id of an active TWD Admin.
+[Unit]
+Description=TWD nightly repository backup
+# The backup drive must be mounted; RequiresMountsFor makes a missing drive a clear failure.
+RequiresMountsFor=/srv/twd-backup
+
+[Service]
+Type=oneshot
+Environment=TWD_BACKUP_ACTOR=00000000-0000-0000-0000-000000000000
+ExecStart=/opt/twd-app/current/deploy/linux/backup-job.sh
+TimeoutStartSec=3h

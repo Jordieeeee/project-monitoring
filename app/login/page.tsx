@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, Mail } from "lucide-react";
+import { Lock, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { Suspense, useEffect, useState } from "react";
@@ -17,8 +17,9 @@ import {
 } from "@/lib/remembered-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RESET_COPY } from "@/lib/password-reset";
-import { createClient } from "@/lib/supabase/client";
+import { NETWORK_ERROR_MESSAGE, RESET_COPY } from "@/lib/password-reset";
+import { signIn } from "@/lib/server/auth/actions";
+import type { SignInResult } from "@/lib/types/auth";
 import { cn } from "@/lib/utils";
 
 import { GeometricPattern } from "./_components/geometric-pattern";
@@ -32,7 +33,7 @@ import { SessionNotice } from "./_components/session-notice";
  * deactivated — all four produce the SAME sentence. Anything that lets the
  * answers be told apart turns this form into an oracle for "does
  * gm@tanauanwd.gov.ph exist?", which is the first step of a targeted attack on
- * a named government officer, and it is answerable by anyone on the internet.
+ * a named government officer, and it is answerable by anyone on the office network.
  *
  * An earlier revision of this file mapped "Email not confirmed" to its own
  * message and so leaked exactly that. It does not any more, and it must not
@@ -56,31 +57,19 @@ import { SessionNotice } from "./_components/session-notice";
   failure causes, and it still names no account state.
 */
 const GENERIC_SIGN_IN_FAILURE =
-	"Incorrect email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the \u201cForgot password?\u201d link above.";
+	"Incorrect username, email or password. Check for a typo — the password is case-sensitive. If you still cannot get in, use the \u201cForgot password?\u201d link above.";
 
-function plainAuthError(message: string): string {
-	const normalised = message.toLowerCase();
-	if (
-		normalised.includes("too many requests") ||
-		normalised.includes("rate limit")
-	) {
-		return "Too many sign-in attempts from this device. Wait a minute, then try again.";
-	}
-	if (
-		normalised.includes("failed to fetch") ||
-		normalised.includes("networkerror") ||
-		normalised.includes("network request failed")
-	) {
-		return "Could not reach the server. Check your internet connection and try again.";
-	}
-	return GENERIC_SIGN_IN_FAILURE;
-}
+const SIGN_IN_FAILURES: Record<Exclude<SignInResult, { ok: true }>["reason"], string> = {
+	invalid: GENERIC_SIGN_IN_FAILURE,
+	rate_limited: "Too many sign-in attempts. Wait 15 minutes, then try again.",
+	unavailable: "Sign-in is unavailable right now. Try again shortly; if it continues, tell the administrator.",
+};
 
 const EmailInput = React.forwardRef<HTMLInputElement, React.ComponentProps<typeof Input>>(
 	({ className, ...props }, ref) => (
 		<div className="relative">
 			<div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4.5">
-				<Mail aria-hidden="true" />
+				<UserRound aria-hidden="true" />
 			</div>
 			<Input ref={ref} className={cn("h-11 pl-10", className)} {...props} />
 		</div>
@@ -146,17 +135,16 @@ export default function LoginPage() {
 		setError("");
 
 		try {
-			const supabase = createClient();
-			const { error } = await supabase.auth.signInWithPassword({
-				email,
-				password,
-			});
+			const formData = new FormData();
+			formData.set("email", email);
+			formData.set("password", password);
+			const result = await signIn(null, formData);
 
-			if (error) {
+			if (!result.ok) {
 				// Only the FAILURE path releases the button. The user is staying on
 				// this screen, and the error message below is now the feedback.
 				setLoading(false);
-				setError(plainAuthError(error.message));
+				setError(SIGN_IN_FAILURES[result.reason]);
 				return;
 			}
 
@@ -183,16 +171,14 @@ export default function LoginPage() {
 			*/
 			if (remember) writeRememberedEmail(email);
 
-			router.push("/dashboard");
+			router.push(result.mustChangePassword ? "/change-password" : "/dashboard");
 			router.refresh();
-		} catch (cause) {
-			// `signInWithPassword` reports auth and network failures through its
-			// return value, so reaching here means something unexpected threw.
-			// The button must still be released, or the form is dead until reload.
+		} catch {
+			// `signIn` reports every credential outcome through its return value,
+			// so reaching here means the request itself did not complete. The
+			// button must still be released, or the form is dead until reload.
 			setLoading(false);
-			setError(
-				plainAuthError(cause instanceof Error ? cause.message : String(cause)),
-			);
+			setError(NETWORK_ERROR_MESSAGE);
 		}
 	}
 
@@ -243,10 +229,9 @@ export default function LoginPage() {
 						managed by Tanauan Water District.
 					</p>
 					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
-						TWD administrators publish progress updates; the
-						General Manager monitors projects and documents. Every update,
-						decision and correction is recorded permanently against the person
-						who made it.
+						Projects, their milestones and every contract, plan, report and
+						site photo, in one place. Each upload, edit and decision is
+						recorded permanently against the person who made it.
 					</p>
 				</div>
 
@@ -301,10 +286,10 @@ export default function LoginPage() {
 
 						<div className="space-y-1.5">
 							<h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance">
-								Secure Sign in
+								Sign in
 							</h1>
 							<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-								Log in with your issued administrator account.
+								Use the username or email address and the password Tanauan Water District issued to you.
 							</p>
 						</div>
 
@@ -316,18 +301,17 @@ export default function LoginPage() {
 							*/}
 							{error && <FormAlert>{error}</FormAlert>}
 
-							<Field label="Email" htmlFor="email">
+							<Field label="Username or email" htmlFor="email">
 								<EmailInput
 									id="email"
 									name="email"
-									type="email"
+									type="text"
 									value={email}
 									onChange={(event) => setEmail(event.target.value)}
 									autoComplete="username"
 									autoCapitalize="none"
 									autoCorrect="off"
 									spellCheck={false}
-									inputMode="email"
 									autoFocus
 									required
 									aria-invalid={error !== "" || undefined}

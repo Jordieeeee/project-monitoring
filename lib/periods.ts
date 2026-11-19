@@ -126,7 +126,39 @@ export function formatDate(date: Date | null): string {
 	return `${day} ${MONTH_LABELS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-/** Audit timestamps use the District's timezone, independently of the host timezone. */
+const MANILA_PARTS = new Intl.DateTimeFormat("en-US", {
+	day: "2-digit",
+	month: "short",
+	year: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+	hour12: true,
+	timeZone: "Asia/Manila",
+});
+
+/**
+ * Audit timestamps: "22 Jun 2026, 10:11 PM", in the District's timezone
+ * whatever the host's. Day-first like `formatDate`, so a date reads the same
+ * way on every screen — the product used to show "03 May 2026", "Jun 22, 2026"
+ * and "2026-05-23" for the same kind of fact.
+ */
 export function formatDateTime(date: Date): string {
-  return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" }).format(date);
+	const part = Object.fromEntries(MANILA_PARTS.formatToParts(date).map((p) => [p.type, p.value]));
+	return `${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute} ${part.dayPeriod}`;
+}
+
+/** A calendar date (stored as UTC midnight) relative to today in Manila: "in 3 days", "2 days ago", "today". */
+export function daysFromToday(date: Date, now: Date = new Date()): number {
+	const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(now));
+	const target = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+	return Math.round((target - today) / 86_400_000);
+}
+
+export function describeDue(date: Date, now: Date = new Date()): string {
+	const days = daysFromToday(date, now);
+	if (days === 0) return "Due today";
+	if (days === 1) return "Due tomorrow";
+	if (days > 1) return `Due in ${days} days`;
+	if (days === -1) return "1 day overdue";
+	return `${-days} days overdue`;
 }

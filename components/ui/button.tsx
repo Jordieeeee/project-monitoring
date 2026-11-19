@@ -19,8 +19,12 @@ const buttonVariants = cva(
           "border-border bg-card text-secondary-foreground hover:bg-secondary aria-expanded:bg-secondary dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "border-border bg-secondary text-secondary-foreground hover:bg-border aria-expanded:bg-border",
+        // A REAL ghost (2026-11-19): no border, no fill until hover. It used to
+        // be byte-for-byte the outline style, which left the system with two
+        // names for one weight and no low-emphasis control at all — so every
+        // secondary action on a row competed equally with the one that mattered.
         ghost:
-          "border-border bg-card text-secondary-foreground hover:bg-secondary aria-expanded:bg-secondary dark:hover:bg-muted/50",
+          "bg-transparent text-secondary-foreground hover:bg-secondary aria-expanded:bg-secondary dark:hover:bg-muted/50",
         destructive:
           "border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "border-border bg-secondary text-secondary-foreground hover:bg-border",

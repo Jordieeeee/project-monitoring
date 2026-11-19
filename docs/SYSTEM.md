@@ -2,6 +2,8 @@
 
 > **Approved architecture update — 2026-10-11.** This repository now implements the internal TWD GM/Admin workflow described in [the deployment and migration guide](internal-repository-deployment.md). Admin explicitly publishes official updates; GM monitors and retains account management/archive rights. Historical SLW/viewer accounts and old review/evidence records are retained without operational access. Files belong to the dedicated PC backend. Existing Supabase Auth/PostgreSQL hosting remains. The older workflow descriptions below are historical context and do not override the approved internal architecture. Production cutover has not been performed.
 
+> **Local database and sign-in — 2026-10-19.** Sign-in no longer uses Supabase. Accounts sign in with a password stored as a scrypt hash in this application's own PostgreSQL database; a signed-in browser holds a random session token whose hash is in `user_sessions`. New and forgotten passwords are set with one-time codes that an administrator or the General Manager issues on the Accounts screen and hands over in person — nothing is e-mailed, so Resend is no longer needed. The database itself moves from Supabase onto the office server with `npm run db:move-to-local` ([runbook](../deploy/README.md) §10), which has been rehearsed but not yet run on the live data. Sections below that describe Supabase Auth, e-mailed links, the recovery cookie or Supabase Storage describe the retired design.
+
 # TWD–SLW Project Monitoring — System Documentation
 
 **Status:** in development · **Last verified against the code:** 2026-09-10

@@ -1,38 +1,41 @@
 import "server-only";
 import { cookies } from "next/headers";
-import {
-  ACCESS_COOKIE_NAME,
-  flowFromCookie,
-  confinementPathFor,
-} from "./password-reset";
-import { isInternalPersonnel } from "./internal-access";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "./supabase/server";
-import { prisma } from "./prisma";
+
+import { isInternalPersonnel } from "./internal-access";
+import {
+  findSession,
+  SESSION_COOKIE,
+  sessionState,
+  shouldTouch,
+  touchSession,
+} from "./server/auth/session";
+
+/**
+ * The signed-in session and account for this request, or null. Never
+ * redirects, so public pages (`/`) can ask "is anyone signed in?".
+ *
+ * A session counts only while it is unexpired, recently used, and belongs to an
+ * ACTIVE TWD Admin or GM. The proxy makes the same decision one layer earlier
+ * and also clears the cookie; this check stays because the proxy is a network
+ * boundary and never the authorization (CLAUDE.md §7.1).
+ */
+export const currentSession = cache(async () => {
+  const found = await findSession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!found) return null;
+  const now = new Date();
+  if (sessionState(found, now) !== "valid") return null;
+  if (found.user.status !== "ACTIVE" || !isInternalPersonnel(found.user)) return null;
+  // Idle timeout is measured from lastSeenAt; a failed write only shortens the session.
+  if (shouldTouch(found.lastSeenAt, now)) await touchSession(found.id, now).catch(() => undefined);
+  return { sessionId: found.id, user: found.user };
+});
 
 export const getCurrentUser = cache(async () => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  // A confined recovery session must not invoke application actions even from a public password URL.
-  const confined = flowFromCookie(
-    (await cookies()).get(ACCESS_COOKIE_NAME)?.value,
-  );
-  if (confined) redirect(confinementPathFor(confined));
-  const dbUser = await prisma.user.findUnique({
-    where: { id: user.id },
-    include: { org: true },
-  });
-  // A profile row that is missing, still awaiting activation, or deactivated is
-  // not an account this system recognises. The proxy makes the same call one
-  // layer earlier and additionally signs the session out globally
-  // (`lib/supabase/proxy.ts`); this check stays because the proxy is a network
-  // boundary and never the authorization (CLAUDE.md §7.1).
-  if (!dbUser || dbUser.status !== "ACTIVE" || !isInternalPersonnel(dbUser))
-    redirect("/login");
-
-  return dbUser;
+  const current = await currentSession();
+  if (!current) redirect("/login");
+  // A password an administrator chose must be replaced before anything else.
+  if (current.user.mustChangePassword) redirect("/change-password");
+  return current.user;
 });
