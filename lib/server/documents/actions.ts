@@ -22,6 +22,7 @@ import {
 
 import { uploadByTitle } from "./title-upload";
 import { scheduleDescriptions } from "./descriptions";
+import { ADMIN_ROLES } from "@/lib/internal-access";
 
 let activeUploads = 0;
 function refresh(projectId: string, id?: string) {
@@ -263,7 +264,7 @@ export async function manageDocument(
   form: FormData,
 ): Promise<ActionState> {
   const user = await getCurrentUser();
-  assertRole(user, "ADMIN");
+  assertRole(user, ...ADMIN_ROLES);
   try {
     const action = String(form.get("intent") ?? "");
     let nextCategory: DocumentCategory | undefined;

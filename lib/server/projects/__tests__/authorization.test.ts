@@ -83,7 +83,7 @@ const groupBy = vi.fn(async ({ where }: { where?: unknown }) =>
 	})),
 );
 
-/** The project as `updateProject` reads it inside the transaction. */
+/** The project as the actions read it inside the transaction. */
 const EXISTING_PROJECT = {
 	name: "Pipe replacement",
 	location: "Brgy. Darasa, Tanauan City",
@@ -141,28 +141,13 @@ vi.mock("next/headers", () => ({
 	headers: async () => ({ get: () => null }),
 }));
 
-const { updateProject, archiveProject } = await import(
+const { archiveProject } = await import(
 	"../actions"
 );
 const { listProjects, getProject } = await import("../queries");
 
 function signedInAs(user: (typeof USERS)[keyof typeof USERS]) {
 	getCurrentUser.mockResolvedValue(user);
-}
-
-function validProjectForm(overrides: Record<string, string> = {}): FormData {
-	const formData = new FormData();
-	formData.set("name", "Replacement of 300mm transmission line");
-	formData.set("location", "Brgy. Darasa, Tanauan City");
-	formData.set("contractor", "South Luzon Water");
-	formData.set("budget", "1,250,000.00");
-	formData.set("startDate", "2026-09-01");
-	formData.set("targetCompletionDate", "2026-11-30");
-	formData.set("baseline", "");
-	for (const [key, value] of Object.entries(overrides)) {
-		formData.set(key, value);
-	}
-	return formData;
 }
 
 /** Simulate progress reports existing for the project under edit. */
@@ -178,16 +163,6 @@ beforeEach(() => {
 });
 
 describe("SLW_SUBMITTER cannot mutate the registry", () => {
-	it("is rejected when editing a project", async () => {
-		signedInAs(USERS.slw);
-
-		await expect(
-			updateProject("project-ongoing", { ok: false }, validProjectForm()),
-		).rejects.toThrow("Forbidden");
-		expect(transaction).not.toHaveBeenCalled();
-		expect(tx.project.update).not.toHaveBeenCalled();
-	});
-
 	it("is rejected when archiving a project", async () => {
 		signedInAs(USERS.slw);
 
@@ -198,15 +173,6 @@ describe("SLW_SUBMITTER cannot mutate the registry", () => {
 		expect(tx.project.update).not.toHaveBeenCalled();
 	});
 
-	it("rejects GM and TWD_VIEWER edits before any database write", async () => {
-		for (const user of [USERS.gm, USERS.viewer]) {
-			signedInAs(user);
-			await expect(
-				updateProject("project-ongoing", { ok: false }, validProjectForm()),
-			).rejects.toThrow("Forbidden");
-		}
-		expect(transaction).not.toHaveBeenCalled();
-	});
 });
 
 describe("retired project scopes", () => {
@@ -230,127 +196,10 @@ describe("TWD roles read the whole registry", () => {
 	});
 });
 
-describe("ADMIN mutations", () => {
-	it("keeps descriptive fields and budget editable once reports exist, logging both values", async () => {
-		signedInAs(USERS.admin);
-		withReports(2);
-
-		await expect(
-			updateProject(
-				"project-ongoing",
-				{ ok: false },
-				validProjectForm({
-					contractor: "South Luzon Water Inc.",
-					budget: "1,400,000.00",
-					baseline: "", // the form omits a locked baseline
-				}),
-			),
-		).rejects.toThrow("NEXT_REDIRECT");
-
-		expect(tx.project.update).toHaveBeenCalledTimes(1);
-		expect(tx.projectTarget.deleteMany).not.toHaveBeenCalled();
-		expect(tx.activityLog.create).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({
-					action: "PROJECT_UPDATED",
-					details: expect.objectContaining({
-						contractor: {
-							from: "South Luzon Water",
-							to: "South Luzon Water Inc.",
-						},
-						budget: { from: "1250000.00", to: "1400000.00" },
-					}),
-				}),
-			}),
-		);
-	});
-
-	it("preserves the original target completion date the first time it is revised", async () => {
-		signedInAs(USERS.admin);
-		withReports(1);
-
-		await expect(
-			updateProject(
-				"project-ongoing",
-				{ ok: false },
-				validProjectForm({
-					targetCompletionDate: "2027-02-28",
-					baseline: "",
-				}),
-			),
-		).rejects.toThrow("NEXT_REDIRECT");
-
-		expect(tx.project.update).toHaveBeenCalledWith(
-			expect.objectContaining({
-				data: expect.objectContaining({
-					originalTargetCompletionDate:
-						EXISTING_PROJECT.targetCompletionDate,
-				}),
-			}),
-		);
-	});
-
-	it("rejects a baseline submitted while the baseline is locked", async () => {
-		signedInAs(USERS.admin);
-		withReports(1);
-
-		const result = await updateProject(
-			"project-ongoing",
-			{ ok: false },
-			validProjectForm({ baseline: "[{}]" }), // stale retired client
-		);
-
-		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.baseline?.[0]).toContain("locked");
-		expect(tx.projectTarget.deleteMany).not.toHaveBeenCalled();
-		expect(tx.project.update).not.toHaveBeenCalled();
-	});
-
-	it("rejects a baseline change if a report is filed mid-edit", async () => {
-		signedInAs(USERS.admin);
-		reportCount.mockResolvedValue(0); // form rendered unlocked
-		tx.progressReport.count.mockResolvedValue(1); // report filed since
-
-		const result = await updateProject(
-			"project-ongoing",
-			{ ok: false },
-			validProjectForm({ baseline: "[{}]" }),
-		);
-
-		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.baseline?.[0]).toContain("locked");
-		expect(tx.project.update).not.toHaveBeenCalled();
-	});
-
-	it("returns field errors instead of throwing on invalid input", async () => {
-		signedInAs(USERS.admin);
-		const formData = validProjectForm();
-		formData.set(
-			"baseline",
-			JSON.stringify([
-				{ period: "2026-09", plannedPercentage: "50.00" },
-				{ period: "2026-10", plannedPercentage: "20.00" },
-				{ period: "2026-11", plannedPercentage: "100.00" },
-			]),
-		);
-
-		const result = await updateProject("project-ongoing", { ok: false }, formData);
-
-		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.baseline?.[0]).toContain("retired");
-		expect(transaction).not.toHaveBeenCalled();
-	});
-});
-
- describe("Project Trash scopes", () => {
-  it("shows only deleted projects to Admin in Trash, and hides their details", async () => {
-    signedInAs(USERS.admin);
-    expect((await listProjects({ trash: true })).projects.map(p => p.id)).toEqual(["project-deleted"]);
-    expect(await getProject("project-deleted")).toBeNull();
-  });
-  it("ignores a forged GM Trash request", async () => {
-    signedInAs(USERS.gm);
-    expect((await listProjects({ trash: true })).projects.map(p => p.id)).not.toContain("project-deleted");
+ describe("A stray deletedAt row (project trash is retired)", () => {
+  it.each([["ADMIN", USERS.admin], ["GM", USERS.gm]])("stays out of %s's lists and details", async (_label, user) => {
+    signedInAs(user);
+    expect((await listProjects()).projects.map(p => p.id)).not.toContain("project-deleted");
     expect(await getProject("project-deleted")).toBeNull();
   });
  });

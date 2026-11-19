@@ -22,8 +22,8 @@ const ALL_ROLES = ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"] as const;
 const ALL_STATUSES = ["ONGOING", "COMPLETED", "ARCHIVED"] as const;
 
 describe("who may change a project's lifecycle", () => {
-	it("is TWD's administrator and General Manager, and nobody else", () => {
-		expect([...PROJECT_LIFECYCLE_ROLES].sort()).toEqual(["ADMIN", "GM"]);
+	it("is TWD's administrator, General Manager and Finance, and nobody else", () => {
+		expect([...PROJECT_LIFECYCLE_ROLES].sort()).toEqual(["ADMIN", "FINANCE", "GM"]);
 	});
 
 	it("never admits a viewer or the monitored partner", () => {

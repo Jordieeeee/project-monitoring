@@ -16,6 +16,7 @@ enum UserRole {
   GM
   TWD_VIEWER
   ADMIN
+  FINANCE
 }
 
 // The account lifecycle. Replaces the `isActive` boolean, which could not tell

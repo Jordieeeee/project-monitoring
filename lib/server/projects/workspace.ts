@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { pageNumber } from "@/lib/workspace";
+import { INTERNAL_ROLES, hasAdminRights } from "@/lib/internal-access";
 
 // Includes old report/attachment events whose audit entries predate projectId metadata.
 export function projectActivityWhere(projectId: string, reportIds: string[], documentIds: string[], attachmentIds: string[]): Prisma.ActivityLogWhereInput {
@@ -48,14 +49,14 @@ export async function getProjectActivity(projectId: string, requestedPage?: stri
  */
 export async function getProjectMaintenance(projectId: string, projectStatus: string) {
   const user = await getCurrentUser();
-  const editable = user.role === "ADMIN" && projectStatus !== "ARCHIVED";
+  const editable = hasAdminRights(user.role) && projectStatus !== "ARCHIVED";
   const [milestones, personnel] = await Promise.all([
     prisma.projectMilestone.findMany({
       where: { projectId }, orderBy: { dueDate: "asc" },
       select: { id: true, title: true, dueDate: true, completedAt: true, responsibleId: true, responsible: { select: { name: true } } },
     }),
     editable ? prisma.user.findMany({
-      where: { status: "ACTIVE", role: { in: ["GM", "ADMIN"] }, org: { type: "TWD" } },
+      where: { status: "ACTIVE", role: { in: [...INTERNAL_ROLES] }, org: { type: "TWD" } },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }) : Promise.resolve([]),

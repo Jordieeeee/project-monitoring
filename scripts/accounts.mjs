@@ -50,7 +50,7 @@ config({ path: ".env.local", quiet: true });
 
 const PURPOSES = { reset: "RESET", setup: "INVITE" };
 const REQUIRED_STATUS = { RESET: "ACTIVE", INVITE: "PENDING_ACTIVATION" };
-const SIGN_IN_ROLES = new Set(["ADMIN", "GM"]);
+const SIGN_IN_ROLES = new Set(["ADMIN", "GM", "FINANCE"]);
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new OperatorError("Set DATABASE_URL to the local database.");

@@ -29,7 +29,7 @@ import type { ProjectStatus, UserRole } from "@prisma/client";
  * ADMIN is still the only role that REGISTERS a project or edits a baseline.
  * Archiving is reversible and destroys nothing; those two are not.
  */
-export const PROJECT_LIFECYCLE_ROLES: readonly UserRole[] = ["ADMIN", "GM"];
+export const PROJECT_LIFECYCLE_ROLES: readonly UserRole[] = ["ADMIN", "GM", "FINANCE"];
 
 export function canChangeProjectLifecycle(role: UserRole): boolean {
 	return PROJECT_LIFECYCLE_ROLES.includes(role);

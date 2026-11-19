@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { Archive, FolderOpen, Pencil } from "lucide-react";
+import { Archive, FolderOpen } from "lucide-react";
 
 import { LinkButton } from "@/components/link-button";
 import { StatusPill } from "@/components/status-pill";
@@ -13,7 +13,6 @@ import { projectHref, projectSection, readQuery } from "@/lib/workspace";
 
 import { MetaItem, PageHeader, PageShell } from "../../_components/page-shell";
 import { ArchiveProjectDialog } from "../_components/archive-project-dialog";
-import { DeleteProjectDialog } from "../_components/delete-project-dialog";
 import { InternalProjectPanel } from "../_components/internal-project-panel";
 import { ProjectHistory } from "../_components/project-history";
 import { ProjectStatusBadge } from "../_components/project-status-badge";
@@ -41,8 +40,8 @@ function Fact({ label, children, note }: { label: string; children: ReactNode; n
   with LABELLED facts — it used to read "Ongoing  Target 19 Mar 2027 · Maria
   Santos", leaving the reader to guess what the name was attached to. The one
   primary action is the thing people come here to do (add documents); editing,
-  archiving and removal are outline/ghost and sit after it in that order of
-  reversibility, with "Move to trash" — previously only on the list row — last.
+  archiving is outline and sits after it. There is no "Move to trash" any more
+  (project trash retired 2026-11-19): Archive is how a project leaves work.
 */
 export default async function ProjectDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Query> }) {
 	const [{ id }, rawQuery] = await Promise.all([params, searchParams]);
@@ -59,7 +58,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
 	return (
 		<PageShell>
 			<PageHeader
-				breadcrumbs={[archived ? { href: "/projects?status=ARCHIVED", label: "Archived projects" } : { href: "/projects", label: "Projects" }]}
+				breadcrumbs={[archived ? { href: "/projects?filter=ARCHIVED", label: "Archived" } : { href: "/projects", label: "Projects" }]}
 				title={project.name}
 				description={project.description || context || undefined}
 				meta={
@@ -81,15 +80,8 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
 							<FolderOpen aria-hidden="true" />
 							Files ({project._count.documents})
 						</LinkButton>
-						{project.user.role === "ADMIN" && project.canEditDetails && (
-							<LinkButton href={`/projects/${id}/edit`} variant="outline">
-								<Pencil aria-hidden="true" />
-								Edit
-							</LinkButton>
-						)}
 						{canArchiveProject(subject) && <ArchiveProjectDialog projectId={id} projectName={project.name} label="Archive" />}
 						{canRestoreProject(subject) && <RestoreProjectDialog projectId={id} projectName={project.name} />}
-						{project.user.role === "ADMIN" && <DeleteProjectDialog projectId={id} projectName={project.name} fromProjectPage />}
 					</>
 				}
 			/>

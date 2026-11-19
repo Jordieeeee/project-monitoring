@@ -6,16 +6,14 @@ import { lockProject, ProjectUnavailableError } from "@/lib/server/project-lock"
 import type { Prisma, ProjectStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth";
 import { assertRole } from "@/lib/authz";
-import { parsePesoInput } from "@/lib/money";
 import { PROJECT_LIFECYCLE_ROLES } from "@/lib/project-lifecycle";
 import { prisma } from "@/lib/prisma";
 import type { ActionState } from "@/lib/types/projects";
 
-import { parseProjectForm } from "./schema";
+import { INTERNAL_ROLES } from "@/lib/internal-access";
 
 /** A rule violation the user can understand and act on. */
 class RegistryError extends Error {}
@@ -32,143 +30,6 @@ function toFailure(error: unknown): ActionState {
 		return { ok: false, formError: error.message };
 	}
 	throw error;
-}
-
-type FieldChange = { from: string; to: string };
-
-function changed(from: string, to: string): FieldChange | null {
-	return from === to ? null : { from, to };
-}
-
-function decimalString(value: { toString(): string } | null): string {
-	if (!value) return "";
-	const parsed = parsePesoInput(value.toString());
-	return parsed.ok ? parsed.value : value.toString();
-}
-
-function dateString(value: Date | null): string {
-	return value?.toISOString().slice(0, 10) ?? "";
-}
-
-/** Project metadata and date revisions remain editable; historical percentage baselines are never mutated. */
-export async function updateProject(
-	projectId: string,
-	_prevState: ActionState,
-	formData: FormData,
-): Promise<ActionState> {
-	const user = await getCurrentUser();
-	assertRole(user, "ADMIN");
-
-	const parsed = parseProjectForm(formData);
-	if (!parsed.ok) {
-		return {
-			ok: false,
-			fieldErrors: parsed.fieldErrors,
-			formError: parsed.formErrors[0],
-		};
-	}
-
-	const ipAddress = await clientIp();
-
-	try {
-		await prisma.$transaction(async (tx) => {
-      await lockProject(tx, projectId);
-			const existing = await tx.project.findUnique({
-				where: { id: projectId },
-				select: {
-					name: true,
-					location: true,
-					contractor: true,
-					budget: true,
-					startDate: true,
-					targetCompletionDate: true,
-					originalStartDate: true,
-					originalTargetCompletionDate: true,
-					status: true,
-				},
-			});
-			if (!existing) throw new RegistryError("That project no longer exists.");
-			if (existing.status === "ARCHIVED") {
-				throw new RegistryError("Archived projects cannot be edited.");
-			}
-
-			const reports = await tx.progressReport.count({ where: { projectId } });
-
-			const changes: Record<string, FieldChange> = {};
-			const nameChange = changed(existing.name, parsed.data.name);
-			if (nameChange) changes.name = nameChange;
-			const locationChange = changed(existing.location ?? "", parsed.data.location);
-			if (locationChange) changes.location = locationChange;
-			const contractorChange = changed(
-				existing.contractor ?? "",
-				parsed.data.contractor,
-			);
-			if (contractorChange) changes.contractor = contractorChange;
-			const budgetChange = changed(
-				decimalString(existing.budget),
-				parsed.data.budget,
-			);
-			if (budgetChange) changes.budget = budgetChange;
-			const startChange = changed(
-				dateString(existing.startDate),
-				dateString(parsed.data.startDate),
-			);
-			if (startChange) changes.startDate = startChange;
-			const targetChange = changed(
-				dateString(existing.targetCompletionDate),
-				dateString(parsed.data.targetCompletionDate),
-			);
-			if (targetChange) changes.targetCompletionDate = targetChange;
-
-			if (Object.keys(changes).length === 0) return;
-
-			const data: Prisma.ProjectUpdateInput = {
-				name: parsed.data.name,
-				location: parsed.data.location,
-				budget: parsed.data.budget,
-				contractor: parsed.data.contractor,
-				startDate: parsed.data.startDate,
-				targetCompletionDate: parsed.data.targetCompletionDate,
-			};
-
-			// A date moved after reporting has started is a revision, not a
-			// correction: keep the date the baseline was drawn against.
-			if (reports > 0) {
-				if (startChange && existing.originalStartDate === null) {
-					data.originalStartDate = existing.startDate;
-				}
-				if (targetChange && existing.originalTargetCompletionDate === null) {
-					data.originalTargetCompletionDate = existing.targetCompletionDate;
-				}
-			}
-
-			await tx.project.update({ where: { id: projectId }, data });
-
-
-			await tx.activityLog.create({
-				data: {
-					userId: user.id,
-					orgId: user.orgId,
-					entityType: "Project",
-					entityId: projectId,
-					action: "PROJECT_UPDATED",
-					details: {
-						...changes,
-
-					},
-					ipAddress,
-				},
-			});
-		});
-	} catch (error) {
-		return toFailure(error);
-	}
-
-	revalidatePath("/dashboard");
-  revalidatePath("/documents");
-  revalidatePath("/projects");
-	revalidatePath(`/projects/${projectId}`);
-	redirect(`/projects/${projectId}`);
 }
 
 /**
@@ -340,7 +201,7 @@ export type CreateProjectState = ActionState & { project?: { id: string; name: s
  */
 export async function createProject(_prev: CreateProjectState, form: FormData): Promise<CreateProjectState> {
 	const user = await getCurrentUser();
-	assertRole(user, "ADMIN", "GM");
+	assertRole(user, ...INTERNAL_ROLES);
 	const name = String(form.get("name") ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
 	const description = String(form.get("description") ?? "").trim();
 	const fieldErrors: Record<string, string[]> = {};
@@ -356,7 +217,7 @@ export async function createProject(_prev: CreateProjectState, form: FormData): 
 			const existing = await tx.$queryRaw<{ id: string; status: string; deleted: boolean }[]>`
 				SELECT id, status, "deletedAt" IS NOT NULL AS deleted FROM projects WHERE twd_project_title(name) = twd_project_title(${name}) LIMIT 1`;
 			if (existing[0]) {
-				const where = existing[0].deleted ? " It is in Project trash." : existing[0].status === "ARCHIVED" ? " It is archived." : "";
+				const where = existing[0].deleted ? " It was removed earlier." : existing[0].status === "ARCHIVED" ? " It is archived." : "";
 				throw new RegistryError(`DUPLICATE:A project with this title already exists.${where} Open it to add files, or choose a different title.`);
 			}
 			const created = await tx.project.create({

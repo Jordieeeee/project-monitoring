@@ -95,14 +95,14 @@ export default async function DashboardPage() {
 				<StatCard label="Total projects" value={data.totalProjects.toLocaleString("en-PH")} detail={`${data.ongoingProjects} ongoing · ${data.completedProjects} completed`} href="/projects?filter=all" Icon={FolderKanban} />
 				<StatCard label="Total files" value={data.totalFiles.toLocaleString("en-PH")} detail="Current files across all projects" href="/projects" Icon={FileStack} />
 				<StatCard label="Storage used" value={formatFileSize(data.storageBytes)} detail={`${data.storedVersions.toLocaleString("en-PH")} stored ${data.storedVersions === 1 ? "version" : "versions"}, including earlier ones`} href="/projects" Icon={HardDrive} />
-				<StatCard label="Recent uploads" value={data.recentUploads.toLocaleString("en-PH")} detail={`Files and new versions, last ${RECENT_DAYS} days`} href="/projects?sort=updated" Icon={Upload} />
+				<StatCard label="Recent uploads" value={data.recentUploads.toLocaleString("en-PH")} detail={`Files and new versions, last ${RECENT_DAYS} days`} href="/projects" Icon={Upload} />
 			</section>
 
 			<div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
 				<Panel
 					id="recent-projects"
 					title="Recently created projects"
-					action={<LinkButton variant="ghost" size="sm" href="/projects?sort=newest">View all<ArrowRight aria-hidden="true" /></LinkButton>}
+					action={<LinkButton variant="ghost" size="sm" href="/projects">View all<ArrowRight aria-hidden="true" /></LinkButton>}
 				>
 					{data.projects.length === 0 ? (
 						<Empty action={<LinkButton size="sm" href="/projects/new"><Plus aria-hidden="true" />New project</LinkButton>}>No projects yet. Create one to start adding files.</Empty>

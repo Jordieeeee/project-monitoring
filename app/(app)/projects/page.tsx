@@ -1,21 +1,19 @@
 import { redirect } from "next/navigation";
 
-import { getCurrentUser } from "@/lib/auth";
-
-import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Suspense } from "react";
 
-import { DataTable, RecordCard, RecordCardList, RowTh, Td, Th } from "@/components/data-table";
 import { LinkButton } from "@/components/link-button";
+import { formatIsoRange } from "@/lib/calendar";
 import { readQuery } from "@/lib/workspace";
-import { listProjectCards, listProjects, PROJECT_FILTERS, PROJECT_SORTS, PROJECTS_PER_PAGE } from "@/lib/server/projects/queries";
+import { listProjectCards, PROJECT_FILTERS, PROJECTS_PER_PAGE } from "@/lib/server/projects/queries";
 
 import { PageHeader, PageShell } from "../_components/page-shell";
 import { EmptyState } from "./_components/empty-state";
 import { ProjectCard } from "./_components/project-card";
 import { ProjectDrawer } from "./_components/project-drawer";
 import { ProjectToolbar } from "./_components/project-toolbar";
-import { RestoreDeletedProject } from "./_components/restore-deleted-project";
+import { canArchiveProject, canRestoreProject } from "@/lib/project-lifecycle";
 
 export const metadata = { title: "Projects" };
 
@@ -24,25 +22,30 @@ export const metadata = { title: "Projects" };
 
   Every file lives in a project, so this screen is where work starts: a grid of
   project cards (title, description, created, files, last updated) with search,
-  a filter and a sort, paged at twelve. Selecting a card opens the project's
+  and a last-updated date range, newest first, paged at twelve. Selecting a card opens the project's
   details drawer over the list rather than leaving it, so moving between
   projects never loses the reader's place in the grid. The drawer is addressed
   by `?project=<id>`, so it can be linked and Back closes it.
 
-  Archived projects are behind the "Show" filter, not a separate destination.
-  The Admin's project trash keeps its table: it is a recovery list, read row by
-  row, not a workspace.
+  Archived projects are reached from the header's Archive button
+  (`?filter=ARCHIVED`), not a separate route; the status dropdown is gone.
+  There is no project trash (retired 2026-11-19): a project that leaves
+  day-to-day work is archived, and Restore brings it back. Old `?trash=1`
+  links land on the Archive, where the former trash contents now are.
 */
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
 	const query = readQuery(await searchParams);
-	if (query.trash === "1") return <ProjectTrash q={query.q} />;
+	if (query.trash === "1") redirect("/projects?filter=ARCHIVED");
 
-	const { user, projects, total, page, pages, sort, filter } = await listProjectCards(query);
+	const { user, projects, total, page, pages, filter, range } = await listProjectCards(query);
 	const q = query.q ?? "";
 	const keep = new URLSearchParams();
 	if (q) keep.set("q", q);
 	if (filter !== "current") keep.set("filter", filter);
-	if (sort !== "updated") keep.set("sort", sort);
+	if (range) {
+		keep.set("from", range.from);
+		keep.set("to", range.to);
+	}
 	const pageHref = (n: number) => {
 		const params = new URLSearchParams(keep);
 		if (n > 1) params.set("page", String(n));
@@ -54,19 +57,22 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 		params.set("project", id);
 		return `/projects?${params}`;
 	};
-	const narrowed = Boolean(q) || filter !== "current";
+	const narrowed = Boolean(q) || filter !== "current" || Boolean(range);
 	const first = (page - 1) * PROJECTS_PER_PAGE + 1;
 
 	return (
 		<PageShell>
+			{/* With no "Show" dropdown, the title is what says which view this
+			    is (Archived, All projects), and the breadcrumb is the way back. */}
 			<PageHeader
-				title="Projects"
+				title={filter === "current" ? "Projects" : PROJECT_FILTERS[filter]}
+				breadcrumbs={filter === "current" ? undefined : [{ href: "/projects", label: "Projects" }]}
 				description="Every project and its files. Select a project to see its details and files."
 				actions={
 					<>
-						{user.role === "ADMIN" && (
-							<LinkButton variant="ghost" href="/projects?trash=1">
-								<Trash2 aria-hidden="true" />Trash
+						{filter !== "ARCHIVED" && (
+							<LinkButton variant="ghost" href="/projects?filter=ARCHIVED">
+								<Archive aria-hidden="true" />Archive
 							</LinkButton>
 						)}
 						<LinkButton href="/projects/new">
@@ -78,16 +84,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
 			<ProjectToolbar
 				q={q}
-				sort={sort}
 				filter={filter}
-				sorts={Object.fromEntries(Object.entries(PROJECT_SORTS).map(([key, value]) => [key, value.label]))}
-				filters={PROJECT_FILTERS}
+				from={range?.from ?? null}
+				to={range?.to ?? null}
 			/>
 
 			{projects.length === 0 ? (
 				narrowed ? (
 					<EmptyState title="No projects match" action={<LinkButton href="/projects" variant="outline">Show all current projects</LinkButton>}>
-						<p>{q ? `No project title or description contains “${q}”` : "There are no projects in this view"}{filter !== "current" ? ` under “${PROJECT_FILTERS[filter]}”` : ""}. Try fewer words, or another filter.</p>
+						<p>{q ? `No project title or description contains “${q}”` : "There are no projects in this view"}{filter !== "current" ? ` under “${PROJECT_FILTERS[filter]}”` : ""}{range ? `, updated ${formatIsoRange(range.from, range.to)}` : ""}. Try fewer words or a wider date range.</p>
 					</EmptyState>
 				) : (
 					<EmptyState title="No projects yet" action={<LinkButton href="/projects/new"><Plus aria-hidden="true" />Create the first project</LinkButton>}>
@@ -102,7 +107,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 					<ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Projects">
 						{projects.map((project) => (
 							<li key={project.id} className="min-w-0">
-								<ProjectCard project={project} href={openHref(project.id)} />
+								<ProjectCard
+									project={project}
+									href={openHref(project.id)}
+									action={canArchiveProject({ role: user.role, status: project.status }) ? "archive" : canRestoreProject({ role: user.role, status: project.status }) ? "restore" : null}
+								/>
 							</li>
 						))}
 					</ul>
@@ -119,44 +128,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 			<Suspense>
 				<ProjectDrawer />
 			</Suspense>
-		</PageShell>
-	);
-}
-
-/** The Admin's recovery list for projects moved to trash. */
-async function ProjectTrash({ q }: { q?: string }) {
-	// Trash is the Administrator's recovery list. Anyone else used to be told
-	// "Trash is empty", which is untrue whenever it is not, after a query of
-	// every live project; they go back to Projects instead.
-	if ((await getCurrentUser()).role !== "ADMIN") redirect("/projects");
-	const { projects } = await listProjects({ q, trash: true });
-	return (
-		<PageShell>
-			<PageHeader
-				title="Project trash"
-				description="Projects moved to trash are kept here with their files and history. Restore one to make it available again."
-				breadcrumbs={[{ href: "/projects", label: "Projects" }]}
-			/>
-			{!projects.length ? (
-				<EmptyState title="Trash is empty"><p>Projects moved to trash appear here, with their files and history, until they are restored.</p></EmptyState>
-			) : (
-				<>
-					<RecordCardList label="Projects in trash">
-						{projects.map((project) => (
-							<RecordCard key={project.id} title={project.name} fields={[{ label: "Files", value: project._count.documents }]} action={<RestoreDeletedProject projectId={project.id} projectName={project.name} />} />
-						))}
-					</RecordCardList>
-					<DataTable caption="Projects in trash, with their number of files." head={<><Th>Project</Th><Th align="right">Files</Th><Th align="right"><span className="sr-only">Actions</span></Th></>}>
-						{projects.map((project) => (
-							<tr key={project.id} className="border-b last:border-b-0">
-								<RowTh>{project.name}</RowTh>
-								<Td align="right" num>{project._count.documents}</Td>
-								<Td align="right"><RestoreDeletedProject projectId={project.id} projectName={project.name} /></Td>
-							</tr>
-						))}
-					</DataTable>
-				</>
-			)}
 		</PageShell>
 	);
 }

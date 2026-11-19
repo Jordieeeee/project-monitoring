@@ -8,6 +8,7 @@ import type {
 /** Plain-language role names. Enum values never reach the screen. */
 export const ROLE_LABELS: Record<UserRole, string> = {
 	ADMIN: "Administrator",
+	FINANCE: "Finance",
 	GM: "General Manager",
 	TWD_VIEWER: "Historical viewer",
 	SLW_SUBMITTER: "Historical SLW submitter",

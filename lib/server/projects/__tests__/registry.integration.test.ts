@@ -30,7 +30,7 @@ vi.mock("next/headers", () => ({
 }));
 
 const { prisma } = await import("@/lib/prisma");
-const { archiveProject, unarchiveProject, updateProject } =
+const { archiveProject, unarchiveProject } =
 	await import("../actions");
 const { getProject, listProjects, getProjectHistory } = await import(
 	"../queries"
@@ -46,21 +46,6 @@ let projectId: string;
 
 function actAs(user: SessionUser) {
 	currentUser = user;
-}
-
-function projectForm(overrides: Record<string, string> = {}): FormData {
-	const formData = new FormData();
-	formData.set("name", `${NAME_PREFIX} transmission line`);
-	formData.set("location", "Brgy. Darasa, Tanauan City");
-	formData.set("contractor", "South Luzon Water");
-	formData.set("budget", "1,250,000.00");
-	formData.set("startDate", "2026-09-01");
-	formData.set("targetCompletionDate", "2026-11-30");
-	formData.set("baseline", "");
-	for (const [key, value] of Object.entries(overrides)) {
-		formData.set(key, value);
-	}
-	return formData;
 }
 
 async function cleanUp() {
@@ -117,122 +102,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await cleanUp();
 	await prisma.$disconnect();
-});
-
-describe("server-side validation rejects bad input without writing", () => {
-	it("rejects retired baseline submissions without changing historical data", async () => {
-		actAs(admin);
-		const before = await prisma.project.count();
-
-		const result = await updateProject(
-			projectId,
-			{ ok: false },
-			projectForm({
-				name: `${NAME_PREFIX} rejected decreasing`,
-				baseline: JSON.stringify([
-					{ period: "2026-09", plannedPercentage: "50.00" },
-					{ period: "2026-10", plannedPercentage: "20.00" },
-					{ period: "2026-11", plannedPercentage: "100.00" },
-				]),
-			}),
-		);
-
-		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.baseline?.[0]).toContain("retired");
-		expect(await prisma.project.count()).toBe(before);
-	});
-
-	it("rejects a target completion date before the start date, on that field", async () => {
-		actAs(admin);
-		const before = await prisma.project.count();
-
-		const result = await updateProject(
-			projectId,
-			{ ok: false },
-			projectForm({
-				name: `${NAME_PREFIX} rejected dates`,
-				targetCompletionDate: "2026-08-01",
-			}),
-		);
-
-		expect(result.ok).toBe(false);
-		expect(result.fieldErrors?.targetCompletionDate?.[0]).toContain(
-			"after the start date",
-		);
-		expect(await prisma.project.count()).toBe(before);
-	});
-});
-
-describe("edit rules with a progress report in place", () => {
-	it("allows descriptive edits, locks the baseline, and records the date revision", async () => {
-		// Seed a historical baseline directly to verify its preservation.
-        await prisma.projectTarget.create({ data: { projectId, period: "2026-09", plannedPercentage: "33.33" } });
-		await prisma.progressReport.create({
-			data: {
-				projectId,
-				period: "2026-09",
-				actualPercentage: "30.00",
-				workAccomplished: "Integration test report",
-				status: "DRAFT",
-                origin: "TWD_INTERNAL",
-				submittedById: slw.id,
-				submittedAt: new Date(),
-			},
-		});
-
-		actAs(admin);
-
-		const locked = await updateProject(
-			projectId,
-			{ ok: false },
-			projectForm({ baseline: "[{}]" }), // stale retired client
-		);
-		expect(locked.ok).toBe(false);
-		expect(locked.fieldErrors?.baseline?.[0]).toContain("locked");
-
-		await expect(
-			updateProject(
-				projectId,
-				{ ok: false },
-				projectForm({
-					contractor: "South Luzon Water Inc.",
-					budget: "1,400,000.00",
-					targetCompletionDate: "2027-02-28",
-					baseline: "",
-				}),
-			),
-		).rejects.toThrow("NEXT_REDIRECT");
-
-		const updated = await prisma.project.findUniqueOrThrow({
-			where: { id: projectId },
-			select: {
-				contractor: true,
-				budget: true,
-				targetCompletionDate: true,
-				originalTargetCompletionDate: true,
-				targets: { select: { plannedPercentage: true } },
-			},
-		});
-
-		expect(updated.contractor).toBe("South Luzon Water Inc.");
-		expect(updated.budget?.toString()).toBe("1400000");
-		expect(updated.targetCompletionDate?.toISOString().slice(0, 10)).toBe(
-			"2027-02-28",
-		);
-		expect(
-			updated.originalTargetCompletionDate?.toISOString().slice(0, 10),
-		).toBe("2026-11-30");
-		// The locked baseline is untouched.
-		expect(updated.targets).toHaveLength(1);
-
-		const history = await getProjectHistory(projectId);
-		const update = history.find((entry) => entry.action === "PROJECT_UPDATED");
-		expect(update).toBeDefined();
-		expect(update?.details).toMatchObject({
-			budget: { from: "1250000.00", to: "1400000.00" },
-			targetCompletionDate: { from: "2026-11-30", to: "2027-02-28" },
-		});
-	});
 });
 
 describe("archive and SLW visibility", () => {

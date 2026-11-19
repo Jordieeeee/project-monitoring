@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { assignableRoles, canAdministerOrgType, canProvision } from "@/lib/user-provisioning/policy";
 
 import { assertCanReadUserList } from "./authz";
+import { INTERNAL_ROLES } from "@/lib/internal-access";
 
 /**
  * Reads for the account register. No mutations live in this file.
@@ -43,7 +44,7 @@ export type UserListItem = {
 };
 
 const MANAGED: Prisma.UserWhereInput = {
-	role: { in: ["ADMIN", "GM"] },
+	role: { in: [...INTERNAL_ROLES] },
 	org: { type: "TWD" },
 	status: { not: "DEACTIVATED" },
 };
@@ -104,7 +105,7 @@ export async function listUsers(options: { q?: string } = {}) {
 			},
 		}),
 		prisma.user.count({ where: MANAGED }),
-		prisma.user.count({ where: { role: { in: ["ADMIN", "GM"] }, org: { type: "TWD" }, status: "DEACTIVATED" } }),
+		prisma.user.count({ where: { role: { in: [...INTERNAL_ROLES] }, org: { type: "TWD" }, status: "DEACTIVATED" } }),
 	]);
 
 	const users: UserListItem[] = rows.map((row) => {

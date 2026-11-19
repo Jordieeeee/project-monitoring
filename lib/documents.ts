@@ -1,5 +1,5 @@
 import type { DocumentCategory, DocumentState } from "@prisma/client";
-export const DOCUMENT_UPLOAD_ROLES = ["ADMIN", "GM"] as const;
+export const DOCUMENT_UPLOAD_ROLES = ["ADMIN", "GM", "FINANCE"] as const;
 export function canUploadDocuments(role: string, projectStatus?: string) {
   return DOCUMENT_UPLOAD_ROLES.some(allowed => allowed === role) && projectStatus !== "ARCHIVED";
 }
