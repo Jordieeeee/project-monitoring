@@ -3,17 +3,23 @@ import "server-only";
 import { Prisma, type ProjectStatus, type UserRole } from "@prisma/client";
 
 import { getCurrentUser } from "@/lib/auth";
+import { addDays, isValidIso } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
+import { hasAdminRights, isInternalRole } from "@/lib/internal-access";
 
-/** Shared registry scope: internal roles see all projects, retired roles none. */
-export function projectScopeFor(role: UserRole, trash = false): Prisma.ProjectWhereInput {
-	if (role !== "ADMIN" && role !== "GM") return { id: { in: [] } };
-	return { deletedAt: trash && role === "ADMIN" ? { not: null } : null };
+/**
+ * Shared registry scope: internal roles see all projects, retired roles none.
+ * `deletedAt: null` stays although project trash is retired (2026-11-19) and
+ * nothing sets it any more — it costs nothing and keeps any stray row out.
+ */
+export function projectScopeFor(role: UserRole): Prisma.ProjectWhereInput {
+	if (!isInternalRole(role)) return { id: { in: [] } };
+	return { deletedAt: null };
 }
 
 /** Statuses a role is allowed to filter by, used to keep the UI honest. */
 export function visibleStatusesFor(role: UserRole): ProjectStatus[] {
-	if (role !== "ADMIN" && role !== "GM") return [];
+	if (!isInternalRole(role)) return [];
 	return ["ONGOING", "COMPLETED", "ARCHIVED"];
 }
 
@@ -29,11 +35,11 @@ export type ProjectHistoryEntry = Awaited<
  * Registry list. `status` filters within the caller's scope; an out-of-scope
  * status simply yields nothing rather than widening the scope.
  */
-export async function listProjects(options: { status?: string; q?: string; trash?: boolean } = {}) {
+export async function listProjects(options: { status?: string; q?: string } = {}) {
 	const user = await getCurrentUser();
-	const scope = projectScopeFor(user.role, options.trash);
+	const scope = projectScopeFor(user.role);
 
-	const requested = options.trash && user.role === "ADMIN" ? undefined : options.status;
+	const requested = options.status;
 	const statusFilter: Prisma.ProjectWhereInput =
 		requested && visibleStatusesFor(user.role).includes(requested as ProjectStatus)
 			? { status: requested as ProjectStatus }
@@ -113,13 +119,9 @@ export async function getProject(id: string) {
 
 	if (!project) return null;
 
-	const isArchived = project.status === "ARCHIVED";
-
 	return {
 		...project,
 		user,
-		/** Descriptive fields, budget and dates stay editable for an ADMIN. */
-		canEditDetails: !isArchived,
 		datesRevised:
 			project.originalStartDate !== null ||
 			project.originalTargetCompletionDate !== null,
@@ -160,14 +162,6 @@ export async function getProjectHistory(projectId: string) {
    ========================================================================== */
 
 export const PROJECTS_PER_PAGE = 12;
-export const PROJECT_SORTS = {
-	updated: { label: "Last updated", sql: `"lastUpdated" DESC, p.id` },
-	newest: { label: "Newest first", sql: `p."createdAt" DESC, p.id` },
-	oldest: { label: "Oldest first", sql: `p."createdAt" ASC, p.id` },
-	name: { label: "Name (A–Z)", sql: `lower(p.name) ASC, p.id` },
-	files: { label: "Most files", sql: `files DESC, "lastUpdated" DESC, p.id` },
-} as const;
-export type ProjectSort = keyof typeof PROJECT_SORTS;
 export const PROJECT_FILTERS = {
 	current: "Current",
 	ONGOING: "Ongoing",
@@ -177,8 +171,23 @@ export const PROJECT_FILTERS = {
 } as const;
 export type ProjectFilter = keyof typeof PROJECT_FILTERS;
 
-export function projectSort(value?: string): ProjectSort {
-	return value && Object.hasOwn(PROJECT_SORTS, value) ? (value as ProjectSort) : "updated";
+/**
+ * The Projects calendar filter: a From–To range of days on the District's
+ * clock, applied to "last updated". Both ends are inclusive. A reversed pair is
+ * put in order, a single end stands for one day, and anything that is not a
+ * real "YYYY-MM-DD" is ignored rather than failing the page.
+ */
+export function projectDateRange(from?: string, to?: string): { from: string; to: string } | null {
+	const start = from && isValidIso(from) ? from : null;
+	const end = to && isValidIso(to) ? to : null;
+	if (!start && !end) return null;
+	const a = start ?? end!, b = end ?? start!;
+	return a <= b ? { from: a, to: b } : { from: b, to: a };
+}
+
+/** Midnight at the start of a Manila calendar day, as an instant. */
+function manilaMidnight(iso: string): Date {
+	return new Date(`${iso}T00:00:00+08:00`);
 }
 export function projectFilter(value?: string): ProjectFilter {
 	return value && Object.hasOwn(PROJECT_FILTERS, value) ? (value as ProjectFilter) : "current";
@@ -211,11 +220,14 @@ const PROJECT_STATS = Prisma.sql`
 		GROUP BY d."projectId"
 	)`;
 
-export async function listProjectCards(options: { q?: string; sort?: string; filter?: string; page?: string } = {}) {
+/** "Last updated" for a row joined to `stats` as `s`: what the cards show, sort by and filter on. */
+const LAST_UPDATED = Prisma.sql`GREATEST(p."updatedAt", COALESCE(s."lastFile", p."updatedAt"))`;
+
+export async function listProjectCards(options: { q?: string; filter?: string; from?: string; to?: string; page?: string } = {}) {
 	const user = await getCurrentUser();
-	if (user.role !== "ADMIN" && user.role !== "GM") return { user, projects: [] as ProjectCard[], total: 0, page: 1, pages: 1, sort: projectSort(), filter: projectFilter() };
-	const sort = projectSort(options.sort);
+	if (!isInternalRole(user.role)) return { user, projects: [] as ProjectCard[], total: 0, page: 1, pages: 1, filter: projectFilter(), range: null };
 	const filter = projectFilter(options.filter);
+	const range = projectDateRange(options.from, options.to);
 	const q = options.q?.trim().slice(0, 180) ?? "";
 	const page = Math.max(1, Math.min(10000, Math.floor(Number(options.page) || 1)));
 	const status =
@@ -226,21 +238,24 @@ export async function listProjectCards(options: { q?: string; sort?: string; fil
 	// unescaped, a search for "%" listed every project.
 	const pattern = `%${q.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 	const search = q ? Prisma.sql`AND (p.name ILIKE ${pattern} OR p.description ILIKE ${pattern})` : Prisma.empty;
+	const dates = range
+		? Prisma.sql`AND ${LAST_UPDATED} >= ${manilaMidnight(range.from)} AND ${LAST_UPDATED} < ${manilaMidnight(addDays(range.to, 1))}`
+		: Prisma.empty;
 
 	const rows = await prisma.$queryRaw<(ProjectCard & { total: number })[]>`
 		${PROJECT_STATS}
 		SELECT p.id, p.name, p.description, p.status, p."createdAt", u.name AS "createdByName",
 		       COALESCE(s.files, 0) AS files,
-		       GREATEST(p."updatedAt", COALESCE(s."lastFile", p."updatedAt")) AS "lastUpdated",
+		       ${LAST_UPDATED} AS "lastUpdated",
 		       COUNT(*) OVER ()::integer AS total
 		FROM projects p
 		JOIN users u ON u.id = p."createdById"
 		LEFT JOIN stats s ON s."projectId" = p.id
-		WHERE p."deletedAt" IS NULL ${status} ${search}
-		ORDER BY ${Prisma.raw(PROJECT_SORTS[sort].sql)}
+		WHERE p."deletedAt" IS NULL ${status} ${search} ${dates}
+		ORDER BY "lastUpdated" DESC, p.id
 		LIMIT ${PROJECTS_PER_PAGE} OFFSET ${(page - 1) * PROJECTS_PER_PAGE}
 	`;
-	const total = rows[0]?.total ?? (page > 1 ? await countCards(status, search) : 0);
+	const total = rows[0]?.total ?? (page > 1 ? await countCards(Prisma.sql`${status} ${search} ${dates}`) : 0);
 	// A page past the end (an old link, a project deleted since) shows the last
 	// page rather than the "No projects yet" state, which is false when there are some.
 	const pages = Math.max(1, Math.ceil(total / PROJECTS_PER_PAGE));
@@ -253,22 +268,25 @@ export async function listProjectCards(options: { q?: string; sort?: string; fil
 		total,
 		page,
 		pages,
-		sort,
 		filter,
+		range,
 	};
 }
 
 /** Only for a page past the end, where the window count has no row to ride on. */
-async function countCards(status: Prisma.Sql, search: Prisma.Sql): Promise<number> {
+async function countCards(conditions: Prisma.Sql): Promise<number> {
 	const [row] = await prisma.$queryRaw<{ count: number }[]>`
-		SELECT COUNT(*)::integer AS count FROM projects p WHERE p."deletedAt" IS NULL ${status} ${search}`;
+		${PROJECT_STATS}
+		SELECT COUNT(*)::integer AS count FROM projects p
+		LEFT JOIN stats s ON s."projectId" = p.id
+		WHERE p."deletedAt" IS NULL ${conditions}`;
 	return row?.count ?? 0;
 }
 
 /** The sidebar's short list: the projects most recently worked on. */
 export async function listRecentProjects(limit = 6) {
 	const user = await getCurrentUser();
-	if (user.role !== "ADMIN" && user.role !== "GM") return [];
+	if (!isInternalRole(user.role)) return [];
 	return prisma.$queryRaw<{ id: string; name: string }[]>`
 		${PROJECT_STATS}
 		SELECT p.id, p.name
@@ -298,7 +316,7 @@ export type ProjectFile = {
  */
 export async function getProjectPanel(id: string) {
 	const user = await getCurrentUser();
-	if (user.role !== "ADMIN" && user.role !== "GM") return null;
+	if (!isInternalRole(user.role)) return null;
 	const project = await prisma.project.findFirst({
 		where: { id, deletedAt: null },
 		select: { id: true, name: true, description: true, status: true, createdAt: true, updatedAt: true, createdBy: { select: { name: true } } },
@@ -337,7 +355,7 @@ export async function getProjectPanel(id: string) {
 		};
 	};
 	const files = documents.filter((doc) => !doc.deletedAt).map(toFile).filter((file): file is ProjectFile => file !== null);
-	const deleted = user.role === "ADMIN" ? documents.filter((doc) => doc.deletedAt).map(toFile).filter((file): file is ProjectFile => file !== null) : [];
+	const deleted = hasAdminRights(user.role) ? documents.filter((doc) => doc.deletedAt).map(toFile).filter((file): file is ProjectFile => file !== null) : [];
 	const lastFile = documents.reduce<Date | null>((latest, doc) => {
 		const at = doc.versions[0] ? new Date(Math.max(doc.updatedAt.getTime(), doc.versions[0].uploadedAt.getTime())) : doc.updatedAt;
 		return !latest || at > latest ? at : latest;
@@ -358,8 +376,7 @@ export async function getProjectPanel(id: string) {
 		deleted,
 		/** Upload and replace: Admin and GM. Rename, delete and restore: Admin only (unchanged rule). */
 		canUpload: !archived,
-		canManage: user.role === "ADMIN" && !archived,
-		canEditDetails: user.role === "ADMIN" && !archived,
+		canManage: hasAdminRights(user.role) && !archived,
 	};
 }
 export type ProjectPanel = NonNullable<Awaited<ReturnType<typeof getProjectPanel>>>;

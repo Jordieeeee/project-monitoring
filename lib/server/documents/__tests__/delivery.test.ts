@@ -90,6 +90,44 @@ describe("protected document delivery", () => {
     );
     expect(response.headers.get("content-disposition")).toContain("attachment");
   });
+  it("audits the in-app viewer's ?preview=1 read of an Office file as a view, still sent as an attachment", async () => {
+    delivery.mockResolvedValue({
+      kind: "local",
+      version: {
+        ...version,
+        filename: "Plan.docx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      },
+    });
+    const response = await GET(
+      new Request(
+        "https://twd.test/documents/document/versions/version?preview=1",
+      ),
+      context,
+    );
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "DOCUMENT_PREVIEWED" }),
+      }),
+    );
+  });
+  it("audits an Office file fetched without ?preview=1 as a download", async () => {
+    delivery.mockResolvedValue({
+      kind: "local",
+      version: { ...version, filename: "Plan.zip", mimeType: "application/zip" },
+    });
+    await GET(
+      new Request("https://twd.test/documents/document/versions/version"),
+      context,
+    );
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "DOCUMENT_DOWNLOADED" }),
+      }),
+    );
+  });
   it("supports valid PDF byte ranges", async () => {
     const response = await GET(
       new Request("https://twd.test/documents/document/versions/version", {

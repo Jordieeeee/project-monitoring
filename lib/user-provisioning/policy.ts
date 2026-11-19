@@ -38,8 +38,10 @@ import type { OrgType, UserRole, UserStatus } from "@prisma/client";
 
 /** Only internal GM/Admin accounts may be newly issued. Legacy roles are historical. */
 export const ROLE_ASSIGNMENT_MATRIX: Record<UserRole, readonly UserRole[]> = {
-	ADMIN: ["ADMIN", "GM"],
-	GM: ["ADMIN", "GM"],
+	ADMIN: ["ADMIN", "GM", "FINANCE"],
+	GM: ["ADMIN", "GM", "FINANCE"],
+	// Same rights as ADMIN (TWD, 2026-11-19), so the same reach.
+	FINANCE: ["ADMIN", "GM", "FINANCE"],
 	TWD_VIEWER: [],
 	SLW_SUBMITTER: [],
 } as const;
@@ -69,6 +71,7 @@ export const USER_LIST_READERS: readonly UserRole[] = [] as const;
  */
 export const ORG_TYPE_FOR_ROLE: Record<UserRole, OrgType> = {
 	ADMIN: "TWD",
+	FINANCE: "TWD",
 	GM: "TWD",
 	TWD_VIEWER: "TWD",
 	SLW_SUBMITTER: "SLW",

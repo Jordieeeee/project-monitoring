@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { documentCategory, DOCUMENT_UPLOAD_ROLES, fileType, FILE_TYPES } from "@/lib/documents";
 import { scheduleDescriptions } from "./descriptions";
 import { pageNumber } from "@/lib/workspace";
+import { hasAdminRights } from "@/lib/internal-access";
 
 export const VERSION_METADATA = {
   id: true,
@@ -41,7 +42,7 @@ export async function listDocuments(options: {
   const where = {
     project: { deletedAt: null },
     ...(options.projectId ? { projectId: options.projectId } : {}),
-    deletedAt: options.trash && user.role === "ADMIN" ? { not: null } : null,
+    deletedAt: options.trash && hasAdminRights(user.role) ? { not: null } : null,
     ...(type ? { currentMimeType: { in: [...FILE_TYPES[type].mimes] } } : {}),
     ...(category ? { category } : {}),
     ...(options.q
@@ -157,7 +158,7 @@ export async function getDocument(id: string) {
   const user = await getCurrentUser();
   scheduleDescriptions();
   const doc = await prisma.document.findFirst({
-    where: { id, project: { deletedAt: null }, ...(user.role !== "ADMIN" ? { deletedAt: null } : {}) },
+    where: { id, project: { deletedAt: null }, ...(!hasAdminRights(user.role) ? { deletedAt: null } : {}) },
     select: {
       id: true,
       title: true,

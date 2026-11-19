@@ -21,7 +21,7 @@ import {
 	ProvisioningForbiddenError,
 } from "../authz";
 
-const EVERY_ROLE: UserRole[] = ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"];
+const EVERY_ROLE: UserRole[] = ["ADMIN", "GM", "FINANCE", "TWD_VIEWER", "SLW_SUBMITTER"];
 
 /**
  * The roles the matrix grants nothing to. Since TWD's decision of 2026-08-06

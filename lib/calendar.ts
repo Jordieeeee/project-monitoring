@@ -168,3 +168,29 @@ export function formatIsoLong(iso: IsoDate): string {
 	const weekday = new Date(parsed.year, parsed.month, parsed.day, 12).getDay();
 	return `${WEEKDAY_FULL[weekday]}, ${parsed.day} ${MONTH_NAMES[parsed.month]} ${parsed.year}`;
 }
+
+/** A range being picked on a calendar: `to` is null after the first click. */
+export type IsoRange = { from: IsoDate; to: IsoDate | null };
+
+/**
+ * One click on a range calendar. The first click starts a range, the second
+ * closes it — in whichever order the two days were chosen — and a click on a
+ * finished range starts a new one.
+ */
+export function extendRange(range: IsoRange | null, iso: IsoDate): IsoRange {
+	if (!range || range.to !== null) return { from: iso, to: null };
+	return compareIso(iso, range.from) < 0
+		? { from: iso, to: range.from }
+		: { from: range.from, to: iso };
+}
+
+/** "19 Nov 2026", "1 – 19 Nov 2026", "28 Oct – 19 Nov 2026" or "28 Dec 2025 – 3 Jan 2026". */
+export function formatIsoRange(from: IsoDate, to: IsoDate): string {
+	const a = parseIso(from);
+	const b = parseIso(to);
+	if (!a || !b) return "";
+	if (from === to) return formatIso(from);
+	if (a.year !== b.year) return `${formatIso(from)} – ${formatIso(to)}`;
+	if (a.month !== b.month) return `${a.day} ${MONTH_SHORT[a.month]} – ${formatIso(to)}`;
+	return `${a.day} – ${formatIso(to)}`;
+}

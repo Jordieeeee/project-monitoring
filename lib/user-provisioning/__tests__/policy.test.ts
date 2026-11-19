@@ -30,7 +30,7 @@ import {
 	USER_STATUS_MEANING,
 } from "../policy";
 
-const EVERY_ROLE: UserRole[] = ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"];
+const EVERY_ROLE: UserRole[] = ["ADMIN", "GM", "FINANCE", "TWD_VIEWER", "SLW_SUBMITTER"];
 
 /* =============================================================================
    THE MATRIX
@@ -50,7 +50,7 @@ describe("ROLE_ASSIGNMENT_MATRIX", () => {
 
 	it("lets ADMIN assign every role", () => {
 		for (const role of EVERY_ROLE) {
-			expect(canAssignRole("ADMIN", role), role).toBe(role === "ADMIN" || role === "GM");
+			expect(canAssignRole("ADMIN", role), role).toBe(role === "ADMIN" || role === "GM" || role === "FINANCE");
 		}
 	});
 
@@ -71,9 +71,15 @@ describe("ROLE_ASSIGNMENT_MATRIX", () => {
 			[...assignableRoles("ADMIN")].sort(),
 		);
 		for (const role of EVERY_ROLE) {
-			expect(canAssignRole("GM", role), role).toBe(role === "ADMIN" || role === "GM");
+			expect(canAssignRole("GM", role), role).toBe(role === "ADMIN" || role === "GM" || role === "FINANCE");
 		}
 		expect(canProvision("GM")).toBe(true);
+	});
+
+	// TWD's decision of 2026-11-19: Finance has the same rights as ADMIN.
+	it("lets Finance assign every role, exactly as ADMIN does", () => {
+		expect([...assignableRoles("FINANCE")].sort()).toEqual([...assignableRoles("ADMIN")].sort());
+		expect(canProvision("FINANCE")).toBe(true);
 	});
 
 	it("lets neither viewer nor submitter assign anything", () => {

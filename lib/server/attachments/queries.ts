@@ -2,6 +2,7 @@ import "server-only";
 
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isInternalRole } from "@/lib/internal-access";
 
 
 /** Historical attachments use the same internal identity scope as their reports. */
@@ -66,7 +67,7 @@ export async function getReportAttachments(
 	const user = await getCurrentUser();
 
 	const report = await prisma.progressReport.findFirst({
-		where: { AND: [{ id: reportId }, (user.role === "ADMIN" || user.role === "GM" ? { project: { deletedAt: null } } : { id: { in: [] } })] },
+		where: { AND: [{ id: reportId }, (isInternalRole(user.role) ? { project: { deletedAt: null } } : { id: { in: [] } })] },
 		select: {
 			id: true,
 			status: true,
@@ -108,7 +109,7 @@ export async function getAttachmentDownloadUrl(
 
 	const attachment = await prisma.attachment.findFirst({
 		where: {
-			AND: [{ id: attachmentId }, { report: (user.role === "ADMIN" || user.role === "GM" ? { project: { deletedAt: null } } : { id: { in: [] } }) }],
+			AND: [{ id: attachmentId }, { report: (isInternalRole(user.role) ? { project: { deletedAt: null } } : { id: { in: [] } }) }],
 		},
 		select: { id: true, filename: true },
 	});

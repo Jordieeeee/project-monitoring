@@ -5,24 +5,31 @@ import { formatDate } from "@/lib/periods";
 import type { ProjectCard as Card } from "@/lib/server/projects/queries";
 import { cn } from "@/lib/utils";
 
+import { ArchiveProjectDialog } from "./archive-project-dialog";
 import { ProjectStatusBadge } from "./project-status-badge";
+import { RestoreProjectDialog } from "./restore-project-dialog";
 
 /**
- * One project, as a card: title, description, created, files, last updated.
- * The whole card is one link that opens the details drawer (`?project=`), so
- * it is one tab stop, middle-click still opens it in a new tab, and Back
- * closes the drawer. Cards in a row share a height (`h-full` in a grid), and
- * the description is clamped to two lines so a long one never makes its row
- * uneven. Ongoing is the normal case and carries no pill.
+ * One project, as a card: title, description, created, files, last updated,
+ * and — for a role that may change a project's lifecycle — one Archive or
+ * Restore button.
+ *
+ * The card opens the details drawer (`?project=`) through ONE link, the
+ * title's, stretched over the whole card with `after:absolute after:inset-0`:
+ * still one tab stop, middle-click still opens a new tab, Back still closes the
+ * drawer. 🔴 The action sits in `relative z-10` because hit-testing follows
+ * paint order — unlifted, the stretched link would sit on top of the button and
+ * pressing "Archive" would open the project instead. Cards in a row share a
+ * height (`h-full` in a grid), and the description is clamped to two lines so a
+ * long one never makes its row uneven. Ongoing is the normal case and carries
+ * no pill.
  */
-export function ProjectCard({ project, href }: { project: Card; href: string }) {
+export function ProjectCard({ project, href, action }: { project: Card; href: string; action?: "archive" | "restore" | null }) {
 	return (
-		<Link
-			href={href}
-			scroll={false}
+		<div
 			className={cn(
-				"group flex h-full flex-col rounded-xl border bg-card p-5 transition-[border-color,box-shadow] duration-(--duration-fast)",
-				"hover:border-primary/60 hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
+				"group relative flex h-full flex-col rounded-xl border bg-card p-5 transition-[border-color,box-shadow] duration-(--duration-fast)",
+				"hover:border-primary/60 hover:shadow-md has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring",
 			)}
 		>
 			<div className="flex items-start gap-3">
@@ -30,9 +37,22 @@ export function ProjectCard({ project, href }: { project: Card; href: string }) 
 					<FolderClosed className="size-5" />
 				</span>
 				<div className="min-w-0 flex-1">
-					<h2 className="line-clamp-2 text-base leading-snug font-semibold tracking-tight break-words group-hover:text-primary">{project.name}</h2>
+					<h2 className="line-clamp-2 text-base leading-snug font-semibold tracking-tight break-words group-hover:text-primary">
+						<Link href={href} scroll={false} className="outline-none after:absolute after:inset-0 after:rounded-xl">
+							{project.name}
+						</Link>
+					</h2>
 					{project.status !== "ONGOING" && <ProjectStatusBadge status={project.status} className="mt-1.5" />}
 				</div>
+				{action && (
+					<div className="relative z-10 shrink-0">
+						{action === "archive" ? (
+							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label="Archive" size="sm" />
+						) : (
+							<RestoreProjectDialog projectId={project.id} projectName={project.name} label="Restore" size="sm" />
+						)}
+					</div>
+				)}
 			</div>
 			<p className={cn("mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-pretty", project.description ? "text-muted-foreground" : "text-muted-foreground/70 italic")}>
 				{project.description || "No description"}
@@ -51,6 +71,6 @@ export function ProjectCard({ project, href }: { project: Card; href: string }) 
 					<dd className="num mt-1 truncate font-medium text-foreground">{formatDate(project.lastUpdated)}</dd>
 				</div>
 			</dl>
-		</Link>
+		</div>
 	);
 }

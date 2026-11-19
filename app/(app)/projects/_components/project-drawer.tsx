@@ -2,13 +2,14 @@
 
 import { Drawer } from "@base-ui/react/drawer";
 import { Menu } from "@base-ui/react/menu";
-import { ArchiveRestore, Download, ExternalLink, Eye, FilePen, History, MoreHorizontal, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { ArchiveRestore, Download, ExternalLink, Eye, FilePen, History, MoreHorizontal, RefreshCw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FileDropZone } from "@/components/file-drop-zone";
 import { FileIcon } from "@/components/file-icon";
+import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { FormAlert } from "@/components/form-alert";
 import { AnchorButton, LinkButton } from "@/components/link-button";
 import { useNotify, useToasts } from "@/components/toaster";
@@ -17,7 +18,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "@/components/ui/input";
 import { UPLOADS_CHANGED, useUploads } from "@/components/upload-tray";
 import { formatFileSize } from "@/lib/attachments";
-import { fileTypeLabel, opensInBrowser } from "@/lib/documents";
+import { fileTypeLabel } from "@/lib/documents";
+import { previewKindOf } from "@/lib/file-preview";
 import { formatDate, formatDateTime } from "@/lib/periods";
 import { manageDocument } from "@/lib/server/documents/actions";
 import { loadProjectPanel } from "@/lib/server/projects/panel";
@@ -194,11 +196,6 @@ function PanelBody({ panel, onChanged }: { panel: ProjectPanel; onChanged: () =>
 						<Fact label="Created by">{project.createdByName}</Fact>
 					</dl>
 					<div className="flex flex-wrap gap-2">
-						{panel.canEditDetails && (
-							<LinkButton href={`/projects/${project.id}/edit`} variant="outline" size="sm">
-								<Pencil aria-hidden="true" />Edit details
-							</LinkButton>
-						)}
 						<LinkButton href={`/projects/${project.id}`} variant="ghost" size="sm">
 							<ExternalLink aria-hidden="true" />Open full page
 						</LinkButton>
@@ -235,6 +232,7 @@ function PanelBody({ panel, onChanged }: { panel: ProjectPanel; onChanged: () =>
 	);
 }
 
+const nameClass = "block truncate text-sm font-medium underline-offset-4 hover:text-primary hover:underline focus-visible:outline-3 focus-visible:outline-ring";
 const itemClass = "flex min-h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm outline-none select-none data-highlighted:bg-muted data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
 function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: ProjectPanel; onChanged: () => void }) {
@@ -243,26 +241,39 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 	const replaceInput = useRef<HTMLInputElement>(null);
 	const [renaming, setRenaming] = useState(false);
 	const [deleting, setDeleting] = useState(false);
-	const viewInBrowser = opensInBrowser(file.mimeType);
+	const [previewing, setPreviewing] = useState(false);
+	// Every accepted type has a viewer now; a type without one still downloads.
+	const canPreview = previewKindOf(file.mimeType) !== null;
+	const meta = `${fileTypeLabel(file.mimeType)} · ${formatFileSize(file.fileSize)} · ${formatDate(file.uploadedAt)} · ${file.uploadedByName}`;
 
 	return (
-		<li className="group flex items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4">
+		// The whole row opens the viewer: the name's button is stretched over it
+		// (after:inset-0), and the action buttons are lifted above that overlay
+		// (relative z-10) so they still get their own clicks. One tab stop, no row
+		// click handler — the same pattern as the project registry.
+		<li className="group relative flex items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4">
 			<FileIcon mimeType={file.mimeType} />
 			<div className="min-w-0 flex-1">
-				<a href={versionHref(file, !viewInBrowser)} target={viewInBrowser ? "_blank" : undefined} rel="noopener" className="block truncate text-sm font-medium underline-offset-4 hover:text-primary hover:underline focus-visible:outline-3 focus-visible:outline-ring" title={file.title}>
-					{file.title}
-				</a>
+				{canPreview ? (
+					<button type="button" onClick={() => setPreviewing(true)} className={cn(nameClass, "max-w-full cursor-pointer text-left after:absolute after:inset-0")} title={file.title}>
+						{file.title}
+					</button>
+				) : (
+					<a href={versionHref(file, true)} className={cn(nameClass, "after:absolute after:inset-0")} title={file.title}>
+						{file.title}
+					</a>
+				)}
 				<p className="truncate text-xs text-muted-foreground">
 					{fileTypeLabel(file.mimeType)} · {formatFileSize(file.fileSize)} · {formatDate(file.uploadedAt)}
 					<span className="hidden sm:inline"> · {file.uploadedByName}</span>
 					{file.versionNo > 1 && <> · v{file.versionNo}</>}
 				</p>
 			</div>
-			<div className="flex shrink-0 items-center">
-				{viewInBrowser && (
-					<AnchorButton href={versionHref(file)} target="_blank" rel="noopener" variant="ghost" size="icon" aria-label={`View ${file.title}`} title="View">
+			<div className="relative z-10 flex shrink-0 items-center">
+				{canPreview && (
+					<Button type="button" onClick={() => setPreviewing(true)} variant="ghost" size="icon" aria-label={`View ${file.title}`} title="View">
 						<Eye aria-hidden="true" />
-					</AnchorButton>
+					</Button>
 				)}
 				<AnchorButton href={versionHref(file, true)} variant="ghost" size="icon" aria-label={`Download ${file.title}`} title="Download">
 					<Download aria-hidden="true" />
@@ -274,7 +285,6 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 					<Menu.Portal>
 						<Menu.Positioner sideOffset={4} align="end" className="z-[60] outline-none">
 							<Menu.Popup className="min-w-48 origin-(--transform-origin) rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none transition-[scale,opacity] duration-(--duration-fast) data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
-								{!viewInBrowser && <Menu.Item className={itemClass} render={<a href={versionHref(file, true)} />}><Eye aria-hidden="true" />Open (downloads)</Menu.Item>}
 								{panel.canUpload && <Menu.Item className={itemClass} onClick={() => replaceInput.current?.click()}><RefreshCw aria-hidden="true" />Replace…</Menu.Item>}
 								{panel.canManage && <Menu.Item className={itemClass} onClick={() => setRenaming(true)}><FilePen aria-hidden="true" />Rename…</Menu.Item>}
 								<Menu.Item className={itemClass} render={<Link href={`/projects/${encodeURIComponent(panel.project.id)}/files/${encodeURIComponent(file.documentId)}`} />}><History aria-hidden="true" />Details &amp; versions</Menu.Item>
@@ -304,6 +314,13 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 			/>
 			<RenameDialog file={file} open={renaming} onOpenChange={setRenaming} onDone={onChanged} />
 			<DeleteDialog file={file} open={deleting} onOpenChange={setDeleting} onDone={onChanged} />
+			{canPreview && (
+				<FilePreviewDialog
+					file={{ title: file.title, mimeType: file.mimeType, href: versionHref(file), downloadHref: versionHref(file, true), meta }}
+					open={previewing}
+					onOpenChange={setPreviewing}
+				/>
+			)}
 		</li>
 	);
 }

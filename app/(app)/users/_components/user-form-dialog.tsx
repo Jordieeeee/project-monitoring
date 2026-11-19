@@ -98,7 +98,7 @@ function UserForm({ user, assignableRoles, onSaved }: { user?: EditableUser; ass
 		<form action={submit} className="space-y-5" noValidate>
 			{state.formError && <FormAlert>{state.formError}</FormAlert>}
 			<fieldset disabled={pending} className="space-y-5">
-				<Field label="Full name" htmlFor={`${id}-name`} errors={errors.name}>
+				<Field label="Name" htmlFor={`${id}-name`} errors={errors.name}>
 					<Input
 						id={`${id}-name`}
 						name="name"

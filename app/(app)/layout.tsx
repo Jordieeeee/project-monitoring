@@ -13,7 +13,6 @@ import { listRecentProjects } from "@/lib/server/projects/queries";
 import { canReadUserList } from "@/lib/user-provisioning/policy";
 
 import { AccountMenu } from "./_components/account-menu";
-import { AppFooter } from "./_components/app-footer";
 import { MainNav, type NavLink } from "./_components/main-nav";
 import { MobileNav } from "./_components/mobile-nav";
 import { RecentProjects, type RecentProject } from "./_components/recent-projects";
@@ -40,11 +39,18 @@ function adminLinksFor(role: Parameters<typeof canReadUserList>[0]): NavLink[] {
 
 function SidebarBrand() {
 	return (
-		<div className="header-band flex h-(--app-header-height) shrink-0 items-center gap-3 border-b px-5">
-			<TwdSeal size={40} priority />
-			<div className="min-w-0 leading-tight">
-				<p className="text-base font-semibold tracking-tight">Tanauan Water District</p>
-				<p className="mt-1 text-xs text-muted-foreground">Projects &amp; documents</p>
+		<div className="header-band flex h-(--app-header-height) shrink-0 items-center gap-3 border-b px-3">
+			<TwdSeal size={48} priority />
+			{/*
+			  The name is ONE line. It measures 166px; with the 48px seal, `px-3`
+			  leaves it 172px in the 256px sidebar. Grow the seal or the padding
+			  and the name breaks again.
+			  Line heights are set on each size because Tailwind's text-*
+			  utilities carry their own 1.5 line-height.
+			*/}
+			<div className="min-w-0">
+				<p className="text-base/5 font-semibold tracking-tight whitespace-nowrap">Tanauan Water District</p>
+				<p className="mt-1 text-xs/4 text-muted-foreground">Projects &amp; documents</p>
 			</div>
 		</div>
 	);
@@ -98,11 +104,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 				Skip to content
 			</a>
 
-			<aside aria-label="Workspace sidebar" className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+			{/*
+			  The sidebar's right rule starts BELOW the brand, so the brand and
+			  the header beside it read as one navy band rather than two boxes.
+			*/}
+			<aside aria-label="Workspace sidebar" className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground lg:flex">
 				<SidebarBrand />
-				<Suspense>
-					<SidebarLinks adminLinks={adminLinks} recent={recent} />
-				</Suspense>
+				<div className="flex min-h-0 flex-1 flex-col border-r border-sidebar-border">
+					<Suspense>
+						<SidebarLinks adminLinks={adminLinks} recent={recent} />
+					</Suspense>
+				</div>
 			</aside>
 
 			<div className="flex min-w-0 flex-1 flex-col">
@@ -134,7 +146,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 								<p className="max-w-48 truncate text-sm font-medium">{user.name}</p>
 								<p className="text-xs text-muted-foreground">{roleLabel}</p>
 							</div>
-							<AccountMenu name={user.name} />
+							<AccountMenu name={user.name} email={user.email} />
 						</div>
 					</div>
 				</header>
@@ -142,7 +154,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 				<main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
 					{children}
 				</main>
-				<AppFooter />
 			</div>
 		</div>
 		</UploadTrayProvider>

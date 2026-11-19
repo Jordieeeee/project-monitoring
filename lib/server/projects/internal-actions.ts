@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { lockProject, ProjectUnavailableError } from "@/lib/server/project-lock";
 import { toUtcDate } from "@/lib/periods";
 import type { ActionState } from "@/lib/types/forms";
+import { ADMIN_ROLES, INTERNAL_ROLES } from "@/lib/internal-access";
 class ProjectRuleError extends Error {}
 function fail(error: unknown): ActionState {
   if (error instanceof ProjectRuleError || error instanceof ProjectUnavailableError)
@@ -33,7 +34,7 @@ export async function saveProjectMetadata(
   form: FormData,
 ): Promise<ActionState> {
   const user = await getCurrentUser();
-  assertRole(user, "ADMIN");
+  assertRole(user, ...ADMIN_ROLES);
   const description = String(form.get("description") ?? "").trim();
   const responsibleId = String(form.get("responsibleId") ?? "") || null;
   if (description.length > 4000)
@@ -55,7 +56,7 @@ export async function saveProjectMetadata(
           where: {
             id: responsibleId,
             status: "ACTIVE",
-            role: { in: ["GM", "ADMIN"] },
+            role: { in: [...INTERNAL_ROLES] },
             org: { type: "TWD" },
           },
         }))
@@ -91,7 +92,7 @@ export async function saveMilestone(
   form: FormData,
 ): Promise<ActionState> {
   const user = await getCurrentUser();
-  assertRole(user, "ADMIN");
+  assertRole(user, ...ADMIN_ROLES);
   const milestoneId = String(form.get("milestoneId") ?? "");
   const title = String(form.get("title") ?? "").trim();
   const dueDate = toUtcDate(String(form.get("dueDate") ?? ""));
@@ -118,7 +119,7 @@ export async function saveMilestone(
           where: {
             id: responsibleId,
             status: "ACTIVE",
-            role: { in: ["GM", "ADMIN"] },
+            role: { in: [...INTERNAL_ROLES] },
             org: { type: "TWD" },
           },
         }))
@@ -176,7 +177,7 @@ export async function changeCompletion(
   form: FormData,
 ): Promise<ActionState> {
   const user = await getCurrentUser();
-  assertRole(user, "ADMIN");
+  assertRole(user, ...ADMIN_ROLES);
   const intent = String(form.get("intent") ?? "");
   const reason = String(form.get("reason") ?? "").trim();
   if (

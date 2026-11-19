@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ArchiveRestore, Download, Eye, FileClock, Trash2 } from "lucide-react";
 
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog";
+import { FilePreviewButton } from "@/components/file-preview-dialog";
 import { FormSelect } from "@/components/ui/form-select";
 
 import { ActionForm } from "@/components/action-form";
@@ -15,17 +16,30 @@ import { canUploadDocuments, DOCUMENT_CATEGORIES, DOCUMENT_STATE_LABELS, fileTyp
 import { formatDateTime } from "@/lib/periods";
 import { editDocumentDescription, manageDocument } from "@/lib/server/documents/actions";
 import { getDocument } from "@/lib/server/documents/queries";
+import { previewKindOf } from "@/lib/file-preview";
 
 import { MetaItem, PageHeader, PageShell } from "../../../../_components/page-shell";
 import { DescriptionStatus } from "../../../_components/files/description-status";
 import { ReplaceFile } from "../../../_components/files/replace-file";
+import { hasAdminRights } from "@/lib/internal-access";
 
 export const metadata = { title: "File" };
 
 type Version = NonNullable<Awaited<ReturnType<typeof getDocument>>>["versions"][number];
 
 function previewable(mimeType: string) {
-	return mimeType === "application/pdf" || mimeType.startsWith("image/");
+	return previewKindOf(mimeType) !== null;
+}
+
+function previewFile(docId: string, title: string, version: Version) {
+	const href = `/documents/${docId}/versions/${version.id}`;
+	return {
+		title,
+		mimeType: version.mimeType,
+		href,
+		downloadHref: `${href}?download=1`,
+		meta: `${fileTypeLabel(version.mimeType)} · ${formatFileSize(version.fileSize)} · ${formatDateTime(version.uploadedAt)} · ${version.uploadedBy.name}`,
+	};
 }
 
 function Card({ id, title, children, className }: { id: string; title: string; children: ReactNode; className?: string }) {
@@ -96,7 +110,7 @@ export default async function FilePage({ params }: { params: Promise<{ id: strin
 	const current = doc.versions.find((v) => v.versionNo === doc.currentVersionNo) ?? null;
 	const earlier = doc.versions.filter((v) => v.id !== current?.id);
 	const canUpload = canUploadDocuments(doc.user.role, doc.project.status);
-	const manage = doc.user.role === "ADMIN" && doc.project.status !== "ARCHIVED";
+	const manage = hasAdminRights(doc.user.role) && doc.project.status !== "ARCHIVED";
 	const usable = current && current.state === "READY" && !doc.deletedAt;
 	const editable = (v: Version) => v.state === "READY" && !doc.deletedAt && canUpload;
 
@@ -122,10 +136,10 @@ export default async function FilePage({ params }: { params: Promise<{ id: strin
 					usable && (
 						<>
 							{previewable(current.mimeType) && (
-								<AnchorButton variant="outline" href={`/documents/${id}/versions/${current.id}`} target="_blank" rel="noopener noreferrer">
+								<FilePreviewButton variant="outline" file={previewFile(id, doc.title, current)}>
 									<Eye aria-hidden="true" />
-									Preview<span className="sr-only"> (opens a new tab)</span>
-								</AnchorButton>
+									Preview
+								</FilePreviewButton>
 							)}
 							<AnchorButton href={`/documents/${id}/versions/${current.id}?download=1`}>
 								<Download aria-hidden="true" />
@@ -199,9 +213,9 @@ export default async function FilePage({ params }: { params: Promise<{ id: strin
 											{version.state === "READY" && !doc.deletedAt && (
 												<div className="flex shrink-0 gap-1">
 													{previewable(version.mimeType) && (
-														<AnchorButton variant="ghost" size="icon" className="size-11" href={`/documents/${id}/versions/${version.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Preview version ${version.versionNo} (opens a new tab)`} title="Preview">
+														<FilePreviewButton variant="ghost" size="icon" className="size-11" file={previewFile(id, `${doc.title} — version ${version.versionNo}`, version)} aria-label={`Preview version ${version.versionNo}`} title="Preview">
 															<Eye aria-hidden="true" />
-														</AnchorButton>
+														</FilePreviewButton>
 													)}
 													<AnchorButton variant="ghost" size="icon" className="size-11" href={`/documents/${id}/versions/${version.id}?download=1`} aria-label={`Download version ${version.versionNo}`} title="Download">
 														<Download aria-hidden="true" />

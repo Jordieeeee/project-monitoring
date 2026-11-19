@@ -30,7 +30,12 @@ export async function GET(
       version.fileSize,
       version.sha256,
     );
-    const download = new URL(request.url).searchParams.get("download") === "1";
+    const search = new URL(request.url).searchParams;
+    const download = search.get("download") === "1";
+    // The in-app viewer reads Word/Excel/PowerPoint/ZIP bytes itself and asks
+    // with ?preview=1. Those still go out as `attachment` (a browser must never
+    // try to render them), but the access is a view, and is audited as one.
+    const preview = !download && search.get("preview") === "1";
     const inline =
       !download &&
       (version.mimeType === "application/pdf" ||
@@ -86,7 +91,7 @@ export async function GET(
           orgId: user.orgId,
           entityType: "Document",
           entityId: id,
-          action: inline ? "DOCUMENT_PREVIEWED" : "DOCUMENT_DOWNLOADED",
+          action: inline || preview ? "DOCUMENT_PREVIEWED" : "DOCUMENT_DOWNLOADED",
           details: { projectId: version.document.projectId, versionId },
         },
       })

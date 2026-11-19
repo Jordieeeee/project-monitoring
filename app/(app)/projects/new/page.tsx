@@ -5,6 +5,7 @@ import { listUploadTargets } from "@/lib/server/documents/queries";
 
 import { PageHeader, PageShell } from "../../_components/page-shell";
 import { NewProjectForm } from "./_components/new-project-form";
+import { isInternalRole } from "@/lib/internal-access";
 
 export const metadata = { title: "New project" };
 
@@ -16,7 +17,7 @@ export const metadata = { title: "New project" };
  */
 export default async function NewProjectPage() {
 	const user = await getCurrentUser();
-	if (user.role !== "ADMIN" && user.role !== "GM") notFound();
+	if (!isInternalRole(user.role)) notFound();
 	const existing = await listUploadTargets();
 	return (
 		<PageShell width="narrow">
