@@ -60,6 +60,7 @@ export function PasswordInput({
 	autoFocus,
 	autoComplete = "current-password",
 	className,
+	inputClassName,
 	icon,
 	onBlur,
 	"aria-describedby": describedBy,
@@ -75,6 +76,8 @@ export function PasswordInput({
 	autoFocus?: boolean;
 	autoComplete?: "current-password" | "new-password";
 	className?: string;
+	/** Classes for the <input> itself; `className` styles the wrapper. */
+	inputClassName?: string;
 	icon?: React.ReactNode;
 	onBlur?: () => void;
 	"aria-describedby"?: string;
@@ -152,7 +155,7 @@ export function PasswordInput({
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedBy}
 				// Room for the 44px control, so revealed text never runs under it.
-				className={cn("h-11 pr-12", icon && "pl-10")}
+				className={cn("h-11 pr-12", icon && "pl-10", inputClassName)}
 			/>
 
 			<button
@@ -169,11 +172,25 @@ export function PasswordInput({
 					"hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
 				)}
 			>
-				{visible ? (
-					<EyeOff aria-hidden="true" className="size-4.5" />
-				) : (
-					<Eye aria-hidden="true" className="size-4.5" />
-				)}
+				{/*
+				  Both glyphs are always rendered and cross-fade, so the swap reads
+				  as one control changing state rather than an icon blinking. The
+				  scale drops under reduced motion (globals.css); the fade stays.
+				*/}
+				<span aria-hidden="true" className="relative size-4.5">
+					<Eye
+						className={cn(
+							"absolute inset-0 size-4.5 transition-[opacity,transform] duration-(--duration-enter) ease-(--ease-out)",
+							visible ? "scale-75 opacity-0" : "scale-100 opacity-100",
+						)}
+					/>
+					<EyeOff
+						className={cn(
+							"absolute inset-0 size-4.5 transition-[opacity,transform] duration-(--duration-enter) ease-(--ease-out)",
+							visible ? "scale-100 opacity-100" : "scale-75 opacity-0",
+						)}
+					/>
+				</span>
 			</button>
 
 			<span id={statusId} role="status" aria-live="polite" className="sr-only">

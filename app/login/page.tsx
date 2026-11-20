@@ -1,433 +1,171 @@
-"use client";
-
-import { Lock, UserRound } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import React, { Suspense, useEffect, useState } from "react";
+import { FolderKanban, History, ShieldCheck } from "lucide-react";
+import type { Metadata } from "next";
 
 import { TwdSeal } from "@/components/brand";
-import { Field } from "@/components/field";
-import { LoadingDots } from "@/components/loading-dots";
-import { FormAlert } from "@/components/form-alert";
-import { PasswordInput } from "@/components/password-input";
-import {
-	clearRememberedEmail,
-	readRememberedEmail,
-	writeRememberedEmail,
-} from "@/lib/remembered-email";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { NETWORK_ERROR_MESSAGE, RESET_COPY } from "@/lib/password-reset";
-import { signIn } from "@/lib/server/auth/actions";
-import type { SignInResult } from "@/lib/types/auth";
-import { cn } from "@/lib/utils";
+import packageJson from "@/package.json";
 
-import { GeometricPattern } from "./_components/geometric-pattern";
-import { SessionNotice } from "./_components/session-notice";
+import { BlueprintBackdrop } from "./_components/blueprint-backdrop";
+import { ConnectionStatus } from "./_components/connection-status";
+import { SignInForm } from "./_components/sign-in-form";
 
-/**
- * 🔴 SIGN-IN FAILURES ARE DELIBERATELY INDISTINGUISHABLE FROM EACH OTHER.
- *
- * Wrong password, no such account, account not yet confirmed, account
- * deactivated — all four produce the SAME sentence. Anything that lets the
- * answers be told apart turns this form into an oracle for "does
- * gm@tanauanwd.gov.ph exist?", which is the first step of a targeted attack on
- * a named government officer, and it is answerable by anyone on the office network.
- *
- * An earlier revision of this file mapped "Email not confirmed" to its own
- * message and so leaked exactly that. It does not any more, and it must not
- * again — a friendlier error here is not worth the enumeration.
- *
- * Only failures that say nothing about the account are distinguished: rate
- * limiting and loss of connectivity, both of which are true regardless of what
- * was typed and both of which need a different action from the user.
- */
+export const metadata: Metadata = { title: "Sign in" };
+
 /*
-  TIGHTENED WHEN RECOVERY SHIPPED. This used to end "ask a Tanauan Water
-  District administrator to reset your account", which was the honest remedy
-  when there was no other one. There is now a "Forgot password?" link a few
-  pixels above this message, so the old sentence sent people out of the product
-  and into a phone call to solve something the screen can solve — and it read
-  redundantly beside the standing note that accounts are admin-issued, which is
-  about how an account is CREATED, not about how a password is recovered. Those
-  are two different sentences and only one of them needed to change.
-
-  The enumeration property is unaffected: it is still ONE sentence for all four
-  failure causes, and it still names no account state.
-
-  SHORTENED 2026-11-19 (the user's call): the "Forgot password?" pointer was
-  dropped from the message because the link sits directly above it on the
-  password label's row, and the three-line alert was too long to read at a
-  glance. Still one message for every credential failure.
+  Every claim here is true of this code, not marketing: uploads are scanned by
+  ClamAV before they are kept (`scanStagedFile`) and live on the District's own
+  server, files are filed under their project, and every write is audited in
+  the same transaction as the change.
 */
-const GENERIC_SIGN_IN_FAILURE =
-	"Incorrect username, email or password. Passwords are case-sensitive.";
-
-const SIGN_IN_FAILURES: Record<Exclude<SignInResult, { ok: true }>["reason"], string> = {
-	invalid: GENERIC_SIGN_IN_FAILURE,
-	rate_limited: "Too many sign-in attempts. Wait 15 minutes, then try again.",
-	unavailable: "Sign-in is unavailable right now. Try again shortly; if it continues, tell the administrator.",
-};
-
-const EmailInput = React.forwardRef<HTMLInputElement, React.ComponentProps<typeof Input>>(
-	({ className, ...props }, ref) => (
-		<div className="relative">
-			<div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4.5">
-				<UserRound aria-hidden="true" />
-			</div>
-			<Input ref={ref} className={cn("h-11 pl-10", className)} {...props} />
-		</div>
-	),
-);
-EmailInput.displayName = "EmailInput";
+const FEATURES = [
+	{
+		icon: ShieldCheck,
+		title: "Secure file storage",
+		body: "Every upload is virus-scanned and kept on the District's own server.",
+	},
+	{
+		icon: FolderKanban,
+		title: "Centralized project records",
+		body: "Contracts, plans, reports and site photos, filed under their project.",
+	},
+	{
+		icon: History,
+		title: "Permanent audit trail",
+		body: "Each upload, edit and decision is recorded against the person who made it.",
+	},
+] as const;
 
 /**
- * The first screen anyone sees, and the only one outside the app shell.
+ * The sign-in screen — the first screen anyone sees, and the only one outside
+ * the app shell. Redesigned 2026-11-20 (the user's brief).
  *
- * It is a real `<form>`: the previous version wired the button's onClick
- * directly, so pressing Enter in the password field did nothing — the single
- * most common way anyone signs in. Labels are real `<label>` elements rather
- * than placeholders, which vanish the moment a character is typed and take the
- * field's meaning with them.
+ * READING ORDER is the design: who this belongs to (seal and name), what it is
+ * (one heading), what it holds (one sentence), why it can be trusted (three
+ * facts), then the form, then the footer. One background for the whole page —
+ * the old split gave the institution and the form two different surfaces and
+ * the eye a seam to cross.
  *
- * BRANDING. The District's seal and name identify the system, above one line
- * saying what it is for. An SLW engineer signing in for the first time, or an
- * auditor following a link, has to be able to tell whose system this is and
- * what it holds before they type anything. SLW is named in that sentence as
- * the monitored party — in words, not as a second logo.
+ * GRID. `lg` and up: twelve columns, hero and facts in 1–6, the card in 8–12
+ * spanning both rows so it sits level with the reading column rather than
+ * under it. Below `lg` it is one column, and the DOM order — hero, card,
+ * facts — is what a phone shows: the form comes before the explanation on a
+ * screen where scrolling to reach it would be the first friction. That is also
+ * the keyboard and screen-reader order at every width.
  *
- * Split-screen with geometric wireframe overlays, the shared TWD card surface
- * on the left and page background on the right. All auth
- * logic, error handling, and accessibility decisions are preserved exactly.
+ * This file is a SERVER component; only the form, and the footer's
+ * connection light, are client code. `package.json` is read here so the
+ * version reaches the page without shipping the dependency list to the
+ * browser.
  */
 export default function LoginPage() {
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
-	const [remember, setRemember] = useState(false);
-	const [error, setError] = useState("");
-	// Which fields the current error is about. A credential failure marks both;
-	// a missing field marks only itself.
-	const [invalid, setInvalid] = useState({ email: false, password: false });
-	const [loading, setLoading] = useState(false);
-	const router = useRouter();
-
-	/*
-	  Restore the remembered address AFTER mount, never during render: the
-	  server cannot know what this browser stored, and reading storage in the
-	  render pass would make the markup disagree with itself at hydration. The
-	  field is briefly empty, which is honest — it is empty until we know.
-	*/
-	useEffect(() => {
-		const stored = readRememberedEmail();
-		if (stored !== "") {
-			setEmail(stored);
-			setRemember(true);
-		}
-	}, []);
-
-	/*
-	  Unticking erases immediately rather than at the next sign-in. Someone who
-	  unticks the box on a shared District workstation is asking for the address
-	  to be gone NOW, and making them sign in successfully first to get that
-	  would be the wrong reading of the request.
-	*/
-	function handleRememberChange(next: boolean) {
-		setRemember(next);
-		if (!next) clearRememberedEmail();
-	}
-
-	async function handleLogin(event: { preventDefault: () => void }) {
-		event.preventDefault();
-		// An empty field is not a failed sign-in: say what is missing, and do not
-		// spend a server round trip (and a throttle slot) on it. This reveals
-		// nothing about any account, so it may differ from the credential message.
-		if (!email.trim() || !password) {
-			setInvalid({ email: !email.trim(), password: !password });
-			setError(
-				!email.trim() && !password
-					? "Enter your username or email and your password."
-					: !email.trim()
-						? "Enter your username or email."
-						: "Enter your password.",
-			);
-			return;
-		}
-		setLoading(true);
-		setError("");
-		setInvalid({ email: false, password: false });
-
-		try {
-			const formData = new FormData();
-			formData.set("email", email);
-			formData.set("password", password);
-			const result = await signIn(null, formData);
-
-			if (!result.ok) {
-				// Only the FAILURE path releases the button. The user is staying on
-				// this screen, and the error message below is now the feedback.
-				setLoading(false);
-				setInvalid({ email: true, password: true });
-				setError(SIGN_IN_FAILURES[result.reason]);
-				return;
-			}
-
-			/*
-			  🔴 `loading` is deliberately NOT cleared here.
-
-			  Authenticating is the fast half. What follows is a navigation to
-			  /dashboard, which renders on the server and runs its portfolio
-			  queries before it can paint — and that is the part the user actually
-			  waits on. Releasing the button at this line put it back to "Sign in",
-			  enabled, for the whole of that wait: the screen looked like the click
-			  had been ignored, and a second click was not only possible but
-			  invited. Holding the pending state until this page is replaced makes
-			  the button tell the truth for the entire operation, and closes the
-			  double-submit window at the same time.
-
-			  There is no state to restore afterwards — a successful sign-in
-			  unmounts this component.
-			*/
-			/*
-			  Written here and not on submit: an address that failed to sign in is
-			  not one worth offering back tomorrow. Only ever the address — the
-			  password is never stored, by this or anything else.
-			*/
-			if (remember) writeRememberedEmail(email);
-
-			router.push(result.mustChangePassword ? "/change-password" : "/dashboard");
-			router.refresh();
-		} catch {
-			// `signIn` reports every credential outcome through its return value,
-			// so reaching here means the request itself did not complete. The
-			// button must still be released, or the form is dead until reload.
-			setLoading(false);
-			setError(NETWORK_ERROR_MESSAGE);
-		}
-	}
+	const year = new Intl.DateTimeFormat("en-PH", {
+		year: "numeric",
+		timeZone: "Asia/Manila",
+	}).format(new Date());
 
 	return (
 		/*
-		  SPLIT-SCREEN AT `md`, STACKED BELOW IT.
-
-		  Left: the institution on the shared card surface, with the geometric
-		  wireframe overlay. Right: the form on the shared page background with a
-		  floating card — legibility of the fields someone actually has to fill
-		  beats visual interest.
-
-		  Below `md` the institution panel becomes a compact strip above the form rather
-		  than disappearing: an auditor opening this on a phone still has to be
-		  able to tell whose system it is before typing anything. `min-h-dvh`
-		  rather than `min-h-screen` because `vh` on mobile Safari is the
-		  *largest* viewport, which pushes the sign-in button under the URL bar.
+		  `min-h-dvh`, not `min-h-screen`: `vh` on mobile Safari is the largest
+		  viewport and pushes the button under the URL bar.
 		*/
-		<div className="flex min-h-dvh flex-col md:flex-row">
-			{/* ── Left Panel — Institution ───────────────────────────────── */}
-			<aside
-				className="relative flex flex-col justify-between gap-8 overflow-hidden border-b border-border bg-card px-6 pt-8 pb-8 text-card-foreground px-safe sm:px-10 md:w-1/2 md:border-r md:border-b-0 md:px-12 md:py-14"
-			>
-				<GeometricPattern variant="light" idPrefix="institution-light" className="dark:hidden" />
-				<GeometricPattern variant="dark" idPrefix="institution-dark" className="hidden dark:block" />
+		<div className="relative isolate flex min-h-dvh flex-col bg-background">
+			<BlueprintBackdrop />
 
-				{/* Branding */}
-				<div className="relative z-10 flex items-center gap-4">
-					<TwdSeal size={56} priority className="md:hidden" />
-					<TwdSeal size={72} priority className="hidden md:block" />
+			<header className="relative mx-auto w-full max-w-xl page-gutter pt-6 sm:pt-8 lg:max-w-7xl lg:pt-10">
+				<div className="flex items-center gap-4 animate-in fade-in duration-[240ms] ease-out sm:gap-5 lg:gap-6">
+					<TwdSeal size={64} priority className="sm:hidden" />
+					<TwdSeal size={84} priority className="hidden sm:block lg:hidden" />
+					<TwdSeal size={112} priority className="hidden lg:block" />
 					<div className="min-w-0 leading-tight">
-						<div className="text-base font-bold tracking-tight text-foreground text-balance md:text-lg">
+						<p className="text-lg font-semibold tracking-tight text-foreground sm:text-2xl lg:text-[1.875rem]">
 							Tanauan Water District
-						</div>
-						<div className="text-sm text-muted-foreground">
-							Batangas, Philippines
-						</div>
-					</div>
-				</div>
-
-				{/* Main copy — hidden on mobile to keep the strip compact */}
-				<div className="relative z-10 hidden max-w-md md:block">
-					<p className="text-[0.6875rem] font-medium uppercase leading-4 tracking-[0.07em] text-primary">
-						Project Monitoring
-					</p>
-					<p className="mt-3 text-lg font-semibold leading-relaxed text-foreground text-balance">
-						The District&rsquo;s record of the water infrastructure works
-						managed by Tanauan Water District.
-					</p>
-					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
-						Every project and its contracts, plans, reports and site
-						photos, in one place. Each upload, edit and decision is
-						recorded permanently against the person who made it.
-					</p>
-				</div>
-
-				<div className="relative z-10 hidden md:block">
-					<span className="inline-flex items-center rounded-full border border-border bg-secondary px-4 py-2 text-xs text-secondary-foreground">
-						Official system of record · Tanauan Water District, Batangas
-					</span>
-				</div>
-			</aside>
-
-			{/* ── Right Panel — Sign in ──────────────────────────────────── */}
-			<main
-				className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-background px-6 py-10 px-safe sm:px-10 md:w-1/2 md:px-12 md:py-14"
-			>
-				<GeometricPattern variant="light" idPrefix="form-light" className="dark:hidden" />
-				<GeometricPattern variant="dark" idPrefix="form-dark" className="hidden dark:block" />
-
-				<div className="relative z-10 w-full max-w-md animate-in fade-in slide-in-from-bottom-2 duration-(--duration-enter) ease-out">
-					{/* Floating card */}
-					<div className="rounded-2xl border border-border bg-card p-6 shadow-xl sm:p-8">
-						{/*
-						  🔴 NO APPEARANCE CONTROL ON THIS CARD, AND THAT IS DELIBERATE
-						  (reversed 2026-09-09; this used to carry one).
-
-						  This screen has one job. A control that changes nothing about
-						  signing in was the first thing the eye landed on, above the
-						  heading, on the one screen where the heading has to win — and it
-						  is not the kind of control a government sign-in page carries.
-						  Appearance now lives where the rest of "you" lives, in the
-						  account panel behind the header mark.
-
-						  Nobody is stranded by this. The stored default is `system`, so an
-						  unsigned-in browser follows the operating system, and the
-						  pre-paint bootstrap applies a stored choice here exactly as it
-						  does inside — someone who chose dark in the app still gets dark
-						  on this screen. Both themes clear AA in §10, so the case this
-						  used to serve is comfort, not legibility.
-						*/}
-
-						{/*
-						  Why an existing session ended, when the proxy ended one. In its
-						  own Suspense boundary because `useSearchParams` opts its subtree
-						  out of static rendering, and there is no reason for the whole
-						  sign-in screen to pay that for a line that is usually absent.
-						*/}
-						<Suspense fallback={null}>
-							<SessionNotice />
-						</Suspense>
-
-						<div className="space-y-1.5">
-							<h1 className="text-2xl font-semibold tracking-tight text-foreground text-balance">
-								Sign in
-							</h1>
-							<p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-								Use the username or email address and the password Tanauan Water District issued to you.
-							</p>
-						</div>
-
-						<form onSubmit={handleLogin} className="mt-7 space-y-5" noValidate>
-							{/*
-							  Rendered above the fields and given `role="alert"` by
-							  FormAlert, so a screen reader hears the failure at the moment
-							  it appears rather than on the next tab stop.
-							*/}
-							{error && <FormAlert>{error}</FormAlert>}
-
-							<Field label="Username or email" htmlFor="email">
-								<EmailInput
-									id="email"
-									name="email"
-									type="text"
-									value={email}
-									onChange={(event) => setEmail(event.target.value)}
-									autoComplete="username"
-									autoCapitalize="none"
-									autoCorrect="off"
-									spellCheck={false}
-									autoFocus
-									required
-									aria-invalid={invalid.email || undefined}
-								/>
-							</Field>
-
-							<Field label="Password" htmlFor="password">
-								<PasswordInput
-									id="password"
-									value={password}
-									onChange={setPassword}
-									required
-									invalid={invalid.password}
-									icon={<Lock aria-hidden="true" />}
-								/>
-							</Field>
-
-							<div className="flex items-center justify-between">
-								{/*
-								  A real controlled checkbox with a real label. It was
-								  previously neither: no state, no handler, no `id` — a
-								  control that looked like a setting and did nothing.
-								  `htmlFor`/`id` rather than wrapping, so the hit area is the
-								  box and its words and nothing else on the row.
-								*/}
-								<div className="flex items-center gap-2">
-									<input
-										id="remember"
-										name="remember"
-										type="checkbox"
-										checked={remember}
-										onChange={(event) =>
-											handleRememberChange(event.target.checked)
-										}
-										className="size-4 rounded border-input accent-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-									/>
-									<label
-										htmlFor="remember"
-										className="text-sm text-foreground select-none"
-									>
-										Remember me
-									</label>
-								</div>
-								<Link
-									href="/forgot-password"
-									className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-								>
-									{RESET_COPY.loginLink}
-								</Link>
-							</div>
-
-							{/*
-							  `disabled` while in flight is what prevents the double
-							  submit; `aria-busy` says the same thing to assistive
-							  technology, which cannot see the label change.
-							*/}
-							<Button
-								type="submit"
-								size="lg"
-								disabled={loading}
-								aria-busy={loading}
-								className="h-12 w-full"
-							>
-								{loading ? (
-									<>
-										{/*
-										  The dots carry the wait; the words carry the meaning.
-										  `sr-only` keeps "Signing in…" as the button's
-										  accessible name at all times, and `not-sr-only` brings
-										  it back on screen for anyone who has asked for reduced
-										  motion, who would otherwise be looking at three
-										  frozen dots.
-										*/}
-										<LoadingDots className="motion-reduce:hidden" />
-										<span className="sr-only motion-reduce:not-sr-only">
-											Signing in{"\u2026"}
-										</span>
-									</>
-								) : (
-									"Sign in"
-								)}
-							</Button>
-						</form>
-
-						<p className="mt-6 text-xs leading-normal text-muted-foreground text-pretty">
-							Accounts are issued by a Tanauan Water District administrator. There
-							are no shared logins — every action taken here is recorded against
-							the person who took it.
 						</p>
+						<p className="mt-1 text-sm text-muted-foreground sm:text-base lg:text-lg">Batangas, Philippines</p>
 					</div>
-
-					<p className="mt-6 text-center text-xs text-muted-foreground text-pretty md:hidden">
-						Official system of record · Tanauan Water District, Batangas
-					</p>
 				</div>
+			</header>
+
+			<main className="relative mx-auto grid w-full max-w-xl flex-1 grid-cols-1 content-center gap-y-8 page-gutter py-8 sm:py-12 lg:max-w-7xl lg:grid-cols-12 lg:gap-x-12 lg:gap-y-10 lg:py-14">
+				{/* ── Hero ─────────────────────────────────────────────── */}
+				<section
+					aria-labelledby="signin-title"
+					className="lg:col-span-6 lg:row-start-1 lg:self-end animate-in fade-in slide-in-from-bottom-2 duration-[240ms] ease-out"
+				>
+					<p className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[0.6875rem] font-semibold tracking-[0.08em] text-primary uppercase">
+						<span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+						Project Monitoring System
+					</p>
+					<h1
+						id="signin-title"
+						className="mt-5 text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-[2.625rem] xl:text-5xl"
+					>
+						Secure project documentation and{" "}
+						<span className="text-primary">infrastructure monitoring</span>
+					</h1>
+					<p className="mt-5 hidden max-w-xl text-base leading-relaxed text-pretty text-muted-foreground sm:block">
+						Store, organize and find the engineering documents, project reports,
+						contracts, plans and site photos of every District project, in one
+						central system.
+					</p>
+				</section>
+
+				{/* ── Sign-in card ─────────────────────────────────────── */}
+				<div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center animate-in fade-in slide-in-from-bottom-4 duration-[280ms] ease-out [animation-delay:60ms] [animation-fill-mode:both]">
+					<div className="signin-card rounded-3xl border border-border/80 p-6 sm:p-10">
+						<SignInForm />
+					</div>
+				</div>
+
+				{/* ── What the system guarantees ───────────────────────── */}
+				<section
+					aria-labelledby="signin-about"
+					className="lg:col-span-6 lg:row-start-2 lg:self-start animate-in fade-in duration-[280ms] ease-out [animation-delay:120ms] [animation-fill-mode:both]"
+				>
+					<h2 id="signin-about" className="sr-only">
+						About this system
+					</h2>
+					<ul className="grid gap-3 sm:grid-cols-3 lg:max-w-xl lg:grid-cols-1">
+						{FEATURES.map(({ icon: Icon, title, body }) => (
+							<li
+								key={title}
+								className="group flex gap-4 rounded-2xl border border-border/80 bg-card/60 p-4 backdrop-blur-sm transition-colors duration-200 ease-out hover:border-primary/40 hover:bg-card/90 sm:flex-col sm:gap-3 lg:flex-row lg:items-center lg:gap-4"
+							>
+								<span
+									aria-hidden="true"
+									className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/15 bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary/15"
+								>
+									<Icon className="size-5" />
+								</span>
+								<div className="min-w-0">
+									<h3 className="text-sm font-semibold text-foreground">{title}</h3>
+									<p className="mt-0.5 text-sm leading-relaxed text-pretty text-muted-foreground">
+										{body}
+									</p>
+								</div>
+							</li>
+						))}
+					</ul>
+				</section>
 			</main>
+
+			<footer className="relative border-t border-border/70 bg-background/70 backdrop-blur-sm">
+				<div className="mx-auto flex w-full max-w-7xl flex-col gap-3 page-gutter pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
+					<p className="text-pretty">
+						<span className="font-medium text-foreground">Official record system</span>
+						{" · "}Tanauan Water District, Batangas, Philippines
+					</p>
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+						<ConnectionStatus />
+						<span aria-hidden="true" className="hidden h-3 w-px bg-border sm:block" />
+						<span>
+							Version {packageJson.version}
+						</span>
+						<span aria-hidden="true" className="hidden h-3 w-px bg-border sm:block" />
+						<span>
+							&copy; <span className="num">{year}</span> Tanauan Water District
+						</span>
+					</div>
+				</div>
+			</footer>
 		</div>
 	);
 }

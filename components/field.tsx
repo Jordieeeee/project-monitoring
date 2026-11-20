@@ -61,8 +61,8 @@ export function Field({
 	errors?: string[];
 	className?: string;
 	/**
-	 * A control rendered right-aligned on the LABEL'S OWN ROW — today only the
-	 * "Forgot password?" link beside the sign-in password field.
+	 * A control rendered right-aligned on the LABEL'S OWN ROW (unused today; it
+	 * was written for a "Forgot password?" link beside a password field).
 	 *
 	 * It belongs on that row rather than under the input or under the submit
 	 * button for a reason worth keeping: someone reaches for it at the moment

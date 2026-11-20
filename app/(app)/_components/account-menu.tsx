@@ -32,17 +32,17 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner sideOffset={8} align="end" collisionPadding={8} className="z-50">
-					<Popover.Popup className="w-fit max-w-(--available-width) rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-lg">
+					<Popover.Popup className="w-48 max-w-(--available-width) rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
 						<Popover.Title className="sr-only">Profile menu</Popover.Title>
-						<div className="flex flex-col items-center px-2 pt-2 pb-3">
+						<div className="flex flex-col items-center pt-2 pb-2.5">
 							<p className="mb-2 text-center text-xs font-semibold text-muted-foreground">Appearance</p>
 							<ThemeSwitcher surface="paper" />
 						</div>
-						<div className="space-y-0.5 border-t pt-2">
-							<Button type="button" variant="ghost" className="w-full justify-start gap-2.5" onClick={() => { setMenuOpen(false); setPasswordOpen(true); }}>
+						<div className="space-y-0.5 border-t pt-1.5">
+							<Button type="button" variant="ghost" className="w-full justify-start gap-2.5 px-3" onClick={() => { setMenuOpen(false); setPasswordOpen(true); }}>
 								<KeyRound aria-hidden="true" />Change password
 							</Button>
-							<Button type="button" variant="ghost" className="w-full justify-start gap-2.5" onClick={() => { setMenuOpen(false); setSignOutOpen(true); }}>
+							<Button type="button" variant="ghost" className="w-full justify-start gap-2.5 px-3" onClick={() => { setMenuOpen(false); setSignOutOpen(true); }}>
 								<LogOut aria-hidden="true" />Sign out
 							</Button>
 						</div>

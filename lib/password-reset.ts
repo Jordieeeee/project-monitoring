@@ -84,15 +84,6 @@ export const FLOW_DETAIL: Record<
    ========================================================================== */
 
 export const RESET_COPY = {
-	loginLink: "Forgot password?",
-
-	forgotHeading: "Forgot your password?",
-	forgotBody:
-		"Ask an administrator or the General Manager. They can give you a temporary password from User accounts, and you choose your own the next time you sign in. If you were given a reset code instead, use it below.",
-	forgotSafety:
-		"Nobody at Tanauan Water District will ask for your password. A reset code is only ever given to you directly, never sent by an unknown sender.",
-	haveCode: "I have a reset code",
-
 	/**
 	 * 🔴 ONE SENTENCE FOR EVERY REJECTED CODE: unknown, expired, already used,
 	 * replaced by a newer one, or issued for the other screen. They all have the
@@ -123,7 +114,6 @@ export const NETWORK_ERROR_MESSAGE =
  */
 export const PUBLIC_PATH_PREFIXES = [
 	"/login",
-	"/forgot-password",
 	"/reset-password",
 	"/set-password",
 ] as const;

@@ -629,3 +629,68 @@
     padding-right: 36rem;
   }
 }
+
+/*
+  ── Sign-in screen (2026-11-20 redesign) ─────────────────────────────────
+  The one screen allowed soft gradients and lighting, by the user's call: it
+  is the front door, read once a session, and carries no data. Everything is
+  drawn from existing tokens through color-mix, so both themes follow without
+  a second set of decisions, and none of it sits behind text at a strength
+  that moves a measured contrast figure (glows peak at 14% of --primary over
+  --background; the blueprint lines at 8%).
+*/
+:root {
+  --signin-glow: color-mix(in oklab, var(--twd-accent) 22%, transparent);
+  --signin-glow-soft: color-mix(in oklab, var(--twd-primary) 9%, transparent);
+  --signin-line: color-mix(in oklab, var(--twd-primary) 5%, transparent);
+  --signin-line-strong: color-mix(in oklab, var(--twd-primary) 8%, transparent);
+  --signin-shadow: color-mix(in oklab, var(--twd-heading) 16%, transparent);
+  --signin-shadow-near: color-mix(in oklab, var(--twd-heading) 7%, transparent);
+  --signin-card: color-mix(in oklab, var(--card) 88%, transparent);
+}
+
+.dark {
+  --signin-glow: color-mix(in oklab, var(--brand-600) 26%, transparent);
+  --signin-glow-soft: color-mix(in oklab, var(--brand-300) 7%, transparent);
+  --signin-line: color-mix(in oklab, var(--brand-300) 5%, transparent);
+  --signin-line-strong: color-mix(in oklab, var(--brand-300) 9%, transparent);
+  --signin-shadow: oklch(0.08 0.02 250 / 60%);
+  --signin-shadow-near: oklch(0.08 0.02 250 / 35%);
+  --signin-card: color-mix(in oklab, var(--card) 82%, transparent);
+}
+
+/* Blueprint grid: 24px minor, 120px major, faded out toward the edges so it
+   reads as paper texture near the content and disappears at the frame. */
+.signin-grid {
+  background-image:
+    linear-gradient(to right, var(--signin-line-strong) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--signin-line-strong) 1px, transparent 1px),
+    linear-gradient(to right, var(--signin-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--signin-line) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 30%, transparent 100%);
+}
+
+.signin-glow {
+  background:
+    radial-gradient(40rem 32rem at 82% 30%, var(--signin-glow), transparent 70%),
+    radial-gradient(36rem 28rem at 8% 92%, var(--signin-glow-soft), transparent 70%);
+}
+
+/* The card: an elevated, lightly translucent sheet. The blur only ever has
+   the faint grid behind it, so it is depth, not a legibility gamble. */
+.signin-card {
+  background-color: var(--signin-card);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    0 1px 2px var(--signin-shadow-near),
+    0 24px 56px -20px var(--signin-shadow);
+}
+
+.signin-submit {
+  box-shadow: 0 8px 20px -10px color-mix(in oklab, var(--primary) 70%, transparent);
+}
+.signin-submit:hover {
+  box-shadow: 0 12px 24px -10px color-mix(in oklab, var(--primary) 80%, transparent);
+}

@@ -853,7 +853,7 @@ export async function updateUser(targetId: string, _prevState: UserActionState, 
 			if (ORG_TYPE_FOR_ROLE[input.role] !== target.org.type) throw new ProvisioningError(`${ROLE_LABELS[input.role]} cannot be given to an account in ${target.org.name}.`);
 		}
 		if (input.password && self) {
-			return { ok: false, fieldErrors: { password: ["You cannot set a temporary password on your own account. Ask another administrator, or use Forgot password."] } };
+			return { ok: false, fieldErrors: { password: ["You cannot set a temporary password on your own account. Ask another administrator."] } };
 		}
 		if (input.password) {
 			const weak = passwordProblem(input.password, input.email);

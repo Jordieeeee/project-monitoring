@@ -119,11 +119,6 @@ describe("the two kinds of code", () => {
 		expect(RESET_COPY.invalidCode).toMatch(/expired, already used, or replaced/);
 		expect(Object.values(RESET_COPY).filter((text) => /code/i.test(text) && /not valid/i.test(text))).toHaveLength(1);
 	});
-
-	it("say nothing on the forgot-password screen that depends on who is asking", () => {
-		expect(RESET_COPY.forgotBody).not.toMatch(/\{|\$/);
-		expect(RESET_COPY.forgotBody).toMatch(/reset code/);
-	});
 });
 
 /* =============================================================================
@@ -243,7 +238,6 @@ describe("route classification", () => {
 		// after every session of the account has been ended.
 		for (const path of [
 			"/login",
-			"/forgot-password",
 			"/reset-password",
 			"/reset-password/done",
 			"/set-password",

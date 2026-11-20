@@ -390,7 +390,7 @@ Gaps in reporting stay `null` and break the curve; nothing is interpolated.
 Upload, scoped download and removal. See §3.8.
 
 ### Module 6 — Password recovery
-`app/forgot-password/`, `app/reset-password/` · `lib/server/auth/` · `lib/password-reset.ts`
+`app/reset-password/` (`app/forgot-password/` removed 2026-11-20) · `lib/server/auth/` · `lib/password-reset.ts`
 
 Four rules hold this feature up, each with a real failure mode behind it:
 
@@ -472,7 +472,6 @@ There is no `src/` directory. `@/*` is aliased to the repository root.
 ```
 app/                  Routes only: page.tsx, layout.tsx, loading.tsx, error.tsx, route.ts
   login/                Public sign-in
-  forgot-password/      Public — request a reset link
   reset-password/       Public — redeem it (a recovery session is confined here)
   set-password/         Public — redeem an invitation (an invite session is confined here)
   (app)/                Every authenticated screen; layout.tsx is the app shell
