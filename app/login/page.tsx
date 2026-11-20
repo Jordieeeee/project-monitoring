@@ -2,7 +2,6 @@ import { FolderKanban, History, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 
 import { TwdSeal } from "@/components/brand";
-import packageJson from "@/package.json";
 
 import { BlueprintBackdrop } from "./_components/blueprint-backdrop";
 import { ConnectionStatus } from "./_components/connection-status";
@@ -52,9 +51,7 @@ const FEATURES = [
  * the keyboard and screen-reader order at every width.
  *
  * This file is a SERVER component; only the form, and the footer's
- * connection light, are client code. `package.json` is read here so the
- * version reaches the page without shipping the dependency list to the
- * browser.
+ * connection light, are client code.
  */
 export default function LoginPage() {
 	const year = new Intl.DateTimeFormat("en-PH", {
@@ -155,10 +152,6 @@ export default function LoginPage() {
 					</p>
 					<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 						<ConnectionStatus />
-						<span aria-hidden="true" className="hidden h-3 w-px bg-border sm:block" />
-						<span>
-							Version {packageJson.version}
-						</span>
 						<span aria-hidden="true" className="hidden h-3 w-px bg-border sm:block" />
 						<span>
 							&copy; <span className="num">{year}</span> Tanauan Water District

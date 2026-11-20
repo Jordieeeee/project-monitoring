@@ -30,7 +30,7 @@
 
 > **QA audit — 2026-11-20 ([report](docs/qa-audit-2026-11-20.md)).** 15 defects fixed (3 medium, 12 low; none critical or high). Decisions that supersede text here: the project drawer sits **beside** the grid only from `xl` (1280px) — at 1024px the sidebar plus drawer left the grid ~150px wide; between `lg` and `xl` it is a modal overlay. Every response carries `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` (`next.config.ts`, `poweredByHeader: false`). The file viewer's initial focus is its Close button, and the Word preview forwards Escape out of its iframe. The project description limit is `PROJECT_DESCRIPTION_MAX` (4,000) in `lib/constants.ts` everywhere.
 
-> **Sign-in screen redesigned — 2026-11-20 (the user's brief).** One background for the whole page (blueprint grid + two soft lights + an `lg`-up line drawing of a water network, `app/login/_components/blueprint-backdrop.tsx`), not the old navy/paper split and hexagon wireframe (`geometric-pattern.tsx` deleted). Reading order: seal and name → `h1` "Secure project documentation and infrastructure monitoring" → one sentence → three true facts (virus-scanned storage on the District's server, records filed by project, audit trail) → the card → a footer (official record system, version from `package.json`, © year in Manila, and a **connection light that really checks**: `connection-status.tsx` HEADs `/favicon.ico` every 30s while visible — it claims only "Server reachable", never "all systems operational"). `page.tsx` is now a SERVER component; the form is `_components/sign-in-form.tsx`. Twelve columns from `lg` (hero 1–6, card 8–12 across both rows); below `lg` the DOM order hero → card → facts puts the form above the fold on a phone. Gutters are the shell's `page-gutter` (🔴 `px-safe` zeroes `px-*`; do not pair them). Gradients, translucency (`.signin-card` backdrop blur) and 240–280ms entrances are allowed **on this screen only** (`globals.css`, "Sign-in screen") — §10's "no gradients / nothing over 220ms" still holds everywhere else. Kept on purpose: the client's TWD palette (not the brief's `#2563EB`), labels above fields (not floating), one failure sentence for every credential cause. Added: Caps Lock warning, a "Signed in" success state on the button, cross-fading show/hide icon in `PasswordInput` (new `inputClassName` prop). **Remember me and Forgot password were NOT re-added** although the brief asked — both were removed earlier the same day for stated reasons; the card's note now says resets are handled by an administrator.
+> **Sign-in screen redesigned — 2026-11-20 (the user's brief).** One background for the whole page (blueprint grid + two soft lights + an `lg`-up line drawing of a water network, `app/login/_components/blueprint-backdrop.tsx`), not the old navy/paper split and hexagon wireframe (`geometric-pattern.tsx` deleted). Reading order: seal and name → `h1` "Secure project documentation and infrastructure monitoring" → one sentence → three true facts (virus-scanned storage on the District's server, records filed by project, audit trail) → the card → a footer (official record system, © year in Manila — the version number was removed the same day, the user's call — and a **connection light that really checks**: `connection-status.tsx` HEADs `/favicon.ico` every 30s while visible — it claims only "Server reachable", never "all systems operational"). `page.tsx` is now a SERVER component; the form is `_components/sign-in-form.tsx`. Twelve columns from `lg` (hero 1–6, card 8–12 across both rows); below `lg` the DOM order hero → card → facts puts the form above the fold on a phone. Gutters are the shell's `page-gutter` (🔴 `px-safe` zeroes `px-*`; do not pair them). Gradients, translucency (`.signin-card` backdrop blur) and 240–280ms entrances are allowed **on this screen only** (`globals.css`, "Sign-in screen") — §10's "no gradients / nothing over 220ms" still holds everywhere else. Kept on purpose: the client's TWD palette (not the brief's `#2563EB`), labels above fields (not floating), one failure sentence for every credential cause. Added: Caps Lock warning, a "Signed in" success state on the button, cross-fading show/hide icon in `PasswordInput` (new `inputClassName` prop). **Remember me and Forgot password were NOT re-added** although the brief asked — both were removed earlier the same day for stated reasons; the card's note now says resets are handled by an administrator.
 
 @AGENTS.md
 
@@ -1362,26 +1362,18 @@ government seal.**
 file convention (`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/01-metadata/app-icons.md`)
 — Next emits the `<link>` tags, so nothing is declared in `app/layout.tsx`:
 
+🔴 **Seal replaced 2026-11-20 (the user supplied a new 565×566 PNG).** It is now
+`public/brand/twd-seal.png` (padded 1px to 566×566 so it is square), and all three icons
+below were regenerated from it with `sharp`. The old 711-path traced `app/icon.svg` and its
+copy `public/twd-seal.svg` were deleted — they showed the old artwork. To regenerate after
+another logo change: resize the PNG with `sharp` to each size below; the `.ico` is three
+PNGs (16/32/48) behind a 6-byte header and three 16-byte directory entries.
+
 | File | Emitted as | Notes |
 |---|---|---|
-| `app/icon.svg` | `rel="icon" type="image/svg+xml" sizes="any"` | Vector, crisp at any DPI. 218 KB — see the caveat below. |
-| `app/favicon.ico` | `rel="icon" sizes="16x16"` | Multi-size (16/32/48 PNG-in-ICO), 13 KB. Carries the tab in browsers that prefer `.ico`, and gives the small sizes explicitly rather than letting the browser downscale a detailed seal. |
-| `app/apple-icon.png` | `rel="apple-touch-icon" sizes="180x180"` | 🔴 **Opaque navy `#001D39` field, not transparent.** iOS composites transparency to black and masks to a rounded square, so the seal is inset with a margin the mask cannot clip. |
-
-🔴 **`public/twd-seal.svg` as originally supplied painted a black square.** It is an
-auto-trace of the PNG (711 paths), and the tracer converted the PNG's transparent corners
-into four opaque `fill="#000000"` paths anchored at the canvas corners — so the mark showed
-a black box on white *and* on the navy band. Those four paths were removed, coordinates
-rounded from 6 decimals to 1, and per-path `opacity="1"`/`stroke="none"` stripped: 448 KB →
-218 KB. The fix was written back to `public/twd-seal.svg` as well as to `app/icon.svg`, so
-the source file is not left as a trap. **If the seal is ever re-traced, check the corners
-first.**
-
-*Caveat worth revisiting:* 218 KB is heavy for a favicon and is the floor for this trace —
-the weight is 711 paths of near-identical blues (`#36367C`, `#363673`, `#333379`…), not
-metadata. A properly drawn vector seal would be a few KB. If that ever arrives, replace
-`app/icon.svg` and `public/twd-seal.svg` and consider switching `components/brand.tsx` off
-the PNG too.
+| `app/icon.png` | `rel="icon" type="image/png" sizes="256x256"` | Transparent corners, palette PNG, 31 KB (was a 218 KB SVG trace). |
+| `app/favicon.ico` | `rel="icon" sizes="16x16"` | Multi-size (16/32/48 PNG-in-ICO), 9.6 KB. Gives the small sizes explicitly rather than letting the browser downscale a detailed seal. |
+| `app/apple-icon.png` | `rel="apple-touch-icon" sizes="180x180"` | 🔴 **Opaque navy `#001D39` field, not transparent.** iOS composites transparency to black and masks to a rounded square, so the 148px seal is inset 16px, a margin the mask cannot clip. |
 
 **Layout.** `PageShell` (`app/(app)/_components/page-shell.tsx`) owns page padding and
 rhythm: `px-6 py-8 lg:px-8`, `space-y-6` between sections — that gap is the only vertical
