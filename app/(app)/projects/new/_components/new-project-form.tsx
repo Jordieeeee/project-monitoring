@@ -131,7 +131,7 @@ export function NewProjectForm({ existing }: { existing: Existing[] }) {
 						{duplicate ? (
 							<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-destructive">
 								<AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-								A project with this title already exists{duplicate.status === "ARCHIVED" ? " (archived)" : ""}.
+								A project with this title already exists{duplicate.status === "ARCHIVED" ? " (archived)" : duplicate.status === "COMPLETED" ? " (completed)" : ""}.
 								<Link href={`/projects?project=${encodeURIComponent(duplicate.id)}`} className="font-medium text-primary underline underline-offset-4">Open it</Link>
 							</p>
 						) : nameError ? (

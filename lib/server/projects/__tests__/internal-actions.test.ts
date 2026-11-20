@@ -20,11 +20,10 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-import { changeCompletion, saveMilestone } from "../internal-actions";
+import { changeCompletion, saveProjectMetadata } from "../internal-actions";
 function form() {
   const data = new FormData();
   data.set("intent", "complete");
-  data.set("reason", "All project work completed");
   return data;
 }
 beforeEach(() => {
@@ -53,12 +52,10 @@ describe("internal project lifecycle", () => {
     expect((await changeCompletion("p", { ok: false }, form())).ok).toBe(true);
     expect(tx.progressReport.findFirst).not.toHaveBeenCalled();
   });
-  it("requires completed milestones", async () => {
+  it("no longer waits on retired milestones", async () => {
     tx.projectMilestone.count.mockResolvedValue(1);
-    expect(
-      (await changeCompletion("p", { ok: false }, form())).formError,
-    ).toMatch(/milestones/);
-    expect(tx.project.update).not.toHaveBeenCalled();
+    expect((await changeCompletion("p", { ok: false }, form())).ok).toBe(true);
+    expect(tx.projectMilestone.count).not.toHaveBeenCalled();
   });
   it("preserves retired drafts without requiring publication", async () => {
     tx.progressReport.count.mockResolvedValue(1);
@@ -82,11 +79,37 @@ describe("internal project lifecycle", () => {
     expect((await changeCompletion("p", { ok: false }, form())).ok).toBe(false);
     expect(tx.project.update).not.toHaveBeenCalled();
   });
-  it("validates milestone dates before a transaction", async () => {
+  it("edits the description only and leaves the retired owner untouched", async () => {
+    tx.project.findUniqueOrThrow.mockResolvedValue({ status: "ONGOING", description: "old", responsibleId: "owner-a" });
     const data = new FormData();
-    data.set("title", "Milestone");
-    data.set("dueDate", "2026-02-30");
-    expect((await saveMilestone("p", { ok: false }, data)).ok).toBe(false);
-    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    data.set("description", "  new text  ");
+    data.set("responsibleId", "someone-else");
+    expect((await saveProjectMetadata("p", { ok: false }, data)).ok).toBe(true);
+    expect(tx.project.update).toHaveBeenCalledWith({ where: { id: "p" }, data: { description: "new text" } });
+    expect(tx.user.findFirst).not.toHaveBeenCalled();
+  });
+  it("records nothing when the description is saved unchanged", async () => {
+    tx.project.findUniqueOrThrow.mockResolvedValue({ status: "ONGOING", description: "testing" });
+    const data = new FormData();
+    data.set("description", " testing ");
+    expect((await saveProjectMetadata("p", { ok: false }, data)).ok).toBe(true);
+    expect(tx.project.update).not.toHaveBeenCalled();
+    expect(tx.activityLog.create).not.toHaveBeenCalled();
+  });
+  it("refuses a description edit on a completed project until it is reopened", async () => {
+    tx.project.findUniqueOrThrow.mockResolvedValue({ status: "COMPLETED", description: "old" });
+    const data = new FormData();
+    data.set("description", "new text");
+    const result = await saveProjectMetadata("p", { ok: false }, data);
+    expect(result.ok).toBe(false);
+    expect(result.formError).toContain("Reopen it");
+    expect(tx.project.update).not.toHaveBeenCalled();
+  });
+  it("still reopens a completed project", async () => {
+    tx.project.findUniqueOrThrow.mockResolvedValue({ status: "COMPLETED" });
+    const data = new FormData();
+    data.set("intent", "reopen");
+    expect((await changeCompletion("p", { ok: false }, data)).ok).toBe(true);
+    expect(tx.project.update).toHaveBeenCalledWith({ where: { id: "p" }, data: { status: "ONGOING", completedAt: null } });
   });
 });

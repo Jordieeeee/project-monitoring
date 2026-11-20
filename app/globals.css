@@ -615,3 +615,16 @@
     }
   }
 }
+
+/*
+  The project drawer is non-modal from `lg` up (2026-11-20): the grid stays
+  usable beside it. While it is open, the page makes room for its 36rem width
+  so the cards reflow next to it instead of sitting half under it.
+  `data-project-drawer` is set on <html> by `ProjectDrawer`. No transition —
+  padding is not a property this product animates (§10).
+*/
+@media (min-width: 1024px) {
+  html[data-project-drawer="open"] #main {
+    padding-right: 36rem;
+  }
+}

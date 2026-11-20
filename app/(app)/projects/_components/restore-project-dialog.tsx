@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -29,26 +29,46 @@ export function RestoreProjectDialog({
 	label = "Restore project",
 	variant = "outline",
 	size = "default",
+	open: openProp,
+	onOpenChange,
+	onDone,
 }: {
 	projectId: string;
 	projectName: string;
 	label?: ReactNode;
 	variant?: "outline" | "tinted";
 	size?: "default" | "sm";
+	/** Controlled from outside (the drawer's actions menu): no trigger is rendered. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	/** Called once the change has been made, e.g. to reload the drawer. */
+	onDone?: () => void;
 }) {
 	const [requestedOpen, setRequestedOpen] = useState(false);
 	const [state, formAction, pending] = useActionState(
 		unarchiveProject.bind(null, projectId),
 		EMPTY_ACTION_STATE,
 	);
+	const controlled = openProp !== undefined;
+	const setOpen = controlled ? (next: boolean) => onOpenChange?.(next) : setRequestedOpen;
 
-	const open = requestedOpen && !state.ok;
+	useEffect(() => {
+		if (!state.ok) return;
+		if (controlled) onOpenChange?.(false);
+		onDone?.();
+		// Runs once per successful change; the callbacks are the caller's.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [state]);
+
+	const open = (controlled ? Boolean(openProp) : requestedOpen) && !state.ok;
 
 	return (
-		<Dialog open={open} onOpenChange={setRequestedOpen}>
-			<DialogTrigger render={<Button variant={variant} size={size} />}>
-				{label}
-			</DialogTrigger>
+		<Dialog open={open} onOpenChange={setOpen}>
+			{!controlled && (
+				<DialogTrigger render={<Button variant={variant} size={size} />}>
+					{label}
+				</DialogTrigger>
+			)}
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Restore “{projectName}”?</DialogTitle>
@@ -64,7 +84,7 @@ export function RestoreProjectDialog({
 							<li>The project returns to the active registry.</li>
 							<li>It becomes editable again by an administrator.</li>
 							<li>
-								Admin and GM can upload and replace documents. Admin can maintain project information and milestones.
+								Admin and GM can upload and replace documents. Admin can edit the description and mark the project completed.
 							</li>
 						</ul>
 					</div>
@@ -80,7 +100,7 @@ export function RestoreProjectDialog({
 					<Button
 						type="button"
 						variant="outline"
-						onClick={() => setRequestedOpen(false)}
+						onClick={() => setOpen(false)}
 						disabled={pending}
 					>
 						Keep archived

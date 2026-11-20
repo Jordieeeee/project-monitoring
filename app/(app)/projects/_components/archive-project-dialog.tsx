@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,28 +33,48 @@ export function ArchiveProjectDialog({
 	label = "Archive project",
 	variant = "outline",
 	size = "default",
+	open: openProp,
+	onOpenChange,
+	onDone,
 }: {
 	projectId: string;
 	projectName: string;
 	label?: ReactNode;
 	variant?: "outline" | "tinted" | "destructive";
 	size?: "default" | "sm";
+	/** Controlled from outside (the drawer's actions menu): no trigger is rendered. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	/** Called once the change has been made, e.g. to reload the drawer. */
+	onDone?: () => void;
 }) {
 	const [requestedOpen, setRequestedOpen] = useState(false);
 	const [state, formAction, pending] = useActionState(
 		archiveProject.bind(null, projectId),
 		EMPTY_ACTION_STATE,
 	);
+	const controlled = openProp !== undefined;
+	const setOpen = controlled ? (next: boolean) => onOpenChange?.(next) : setRequestedOpen;
+
+	useEffect(() => {
+		if (!state.ok) return;
+		if (controlled) onOpenChange?.(false);
+		onDone?.();
+		// Runs once per successful change; the callbacks are the caller's.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [state]);
 
 	// A successful archive closes the dialog; a rejected one keeps it open with
 	// the reason visible.
-	const open = requestedOpen && !state.ok;
+	const open = (controlled ? Boolean(openProp) : requestedOpen) && !state.ok;
 
 	return (
-		<Dialog open={open} onOpenChange={setRequestedOpen}>
-			<DialogTrigger render={<Button variant={variant} size={size} />}>
-				{label}
-			</DialogTrigger>
+		<Dialog open={open} onOpenChange={setOpen}>
+			{!controlled && (
+				<DialogTrigger render={<Button variant={variant} size={size} />}>
+					{label}
+				</DialogTrigger>
+			)}
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Archive “{projectName}”?</DialogTitle>
@@ -94,7 +114,7 @@ export function ArchiveProjectDialog({
 					<Button
 						type="button"
 						variant="outline"
-						onClick={() => setRequestedOpen(false)}
+						onClick={() => setOpen(false)}
 						disabled={pending}
 					>
 						Keep active

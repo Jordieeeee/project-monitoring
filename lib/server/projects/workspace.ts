@@ -3,7 +3,6 @@ import type { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { pageNumber } from "@/lib/workspace";
-import { INTERNAL_ROLES, hasAdminRights } from "@/lib/internal-access";
 
 // Includes old report/attachment events whose audit entries predate projectId metadata.
 export function projectActivityWhere(projectId: string, reportIds: string[], documentIds: string[], attachmentIds: string[]): Prisma.ActivityLogWhereInput {
@@ -18,7 +17,10 @@ export function projectActivityWhere(projectId: string, reportIds: string[], doc
     ]
   };
 }
-export async function getProjectActivity(projectId: string, requestedPage?: string) {
+export const ACTIVITY_PAGE_SIZE = 30;
+
+export async function getProjectActivity(projectId: string, requestedPage?: string, pageSize: number = ACTIVITY_PAGE_SIZE) {
+  const size = Math.max(1, Math.min(ACTIVITY_PAGE_SIZE, Math.floor(pageSize)));
   await getCurrentUser();
   const page = pageNumber(requestedPage);
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true } });
@@ -31,7 +33,7 @@ export async function getProjectActivity(projectId: string, requestedPage?: stri
   const where = projectActivityWhere(projectId, reports.map(r => r.id), documents.map(d => d.id), attachments.map(a => a.id));
   const [entries, count] = await Promise.all([
     prisma.activityLog.findMany({
-      where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 30, skip: (page - 1) * 30,
+      where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: size, skip: (page - 1) * size,
       select: { id: true, action: true, entityType: true, entityId: true, details: true, createdAt: true, user: { select: { name: true, role: true } } }
     }),
     prisma.activityLog.count({ where }),
@@ -39,27 +41,3 @@ export async function getProjectActivity(projectId: string, requestedPage?: stri
   return { entries, count, page };
 }
 
-
-/**
- * Milestones for a project's Overview, plus the people a milestone or the
- * project can be assigned to — the latter only when the caller can edit
- * (ADMIN, project not archived), so a reader never loads choices they cannot use.
- * Moved here from the panel component (2026-11-19): Prisma is only imported
- * under lib/server (CLAUDE.md §7.2).
- */
-export async function getProjectMaintenance(projectId: string, projectStatus: string) {
-  const user = await getCurrentUser();
-  const editable = hasAdminRights(user.role) && projectStatus !== "ARCHIVED";
-  const [milestones, personnel] = await Promise.all([
-    prisma.projectMilestone.findMany({
-      where: { projectId }, orderBy: { dueDate: "asc" },
-      select: { id: true, title: true, dueDate: true, completedAt: true, responsibleId: true, responsible: { select: { name: true } } },
-    }),
-    editable ? prisma.user.findMany({
-      where: { status: "ACTIVE", role: { in: [...INTERNAL_ROLES] }, org: { type: "TWD" } },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }) : Promise.resolve([]),
-  ]);
-  return { editable, milestones, personnel };
-}

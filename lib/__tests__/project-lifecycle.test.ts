@@ -16,6 +16,8 @@ import {
 	canArchiveProject,
 	canChangeProjectLifecycle,
 	canRestoreProject,
+	isProjectReadOnly,
+	readOnlyReason,
 } from "@/lib/project-lifecycle";
 
 const ALL_ROLES = ["ADMIN", "GM", "TWD_VIEWER", "SLW_SUBMITTER"] as const;
@@ -59,5 +61,19 @@ describe("archive and restore are mutually exclusive", () => {
 
 		expect(canRestoreProject({ role: "ADMIN", status: "ARCHIVED" })).toBe(true);
 		expect(canRestoreProject({ role: "ADMIN", status: "ONGOING" })).toBe(false);
+	});
+});
+
+describe("read-only projects", () => {
+	it("lets only an ongoing project change", () => {
+		expect(isProjectReadOnly("ONGOING")).toBe(false);
+		expect(isProjectReadOnly("COMPLETED")).toBe(true);
+		expect(isProjectReadOnly("ARCHIVED")).toBe(true);
+	});
+
+	it("tells the reader how to unlock it", () => {
+		expect(readOnlyReason("ONGOING")).toBeNull();
+		expect(readOnlyReason("COMPLETED")).toContain("Reopen it");
+		expect(readOnlyReason("ARCHIVED")).toContain("Restore it");
 	});
 });

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { canDescribe, fileTypeFolder } from "@/lib/documents";
 import { lockProject } from "@/lib/server/project-lock";
+import { readOnlyReason } from "@/lib/project-lifecycle";
 import { DocumentStorageError, stageFile, scanStagedFile, openStoredFile, finalizeFile, inspectUpload, discardStagedFile } from "./storage";
 
 /** Scan first: failed validation must never leave an automatically created project. */
@@ -35,7 +36,8 @@ export async function uploadByTitle(options: {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
         const stillMatches = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM projects WHERE id=${projectId} AND twd_project_title(name)=twd_project_title(${projectTitle})`;
         if (!stillMatches.length) throw new DocumentStorageError("The project title changed during upload. Check its title and retry.");
-        if (project.status === "ARCHIVED") throw new DocumentStorageError("Restore this archived project before uploading documents.");
+        const locked = readOnlyReason(project.status);
+        if (locked) throw new DocumentStorageError(locked);
       } else {
         const project = await tx.project.create({ data: { name: projectTitle, createdById: user.id } });
         projectId = project.id;

@@ -2,16 +2,15 @@
 
 import { Drawer } from "@base-ui/react/drawer";
 import { Menu } from "@base-ui/react/menu";
-import { ArchiveRestore, Download, ExternalLink, Eye, FilePen, History, MoreHorizontal, RefreshCw, Trash2, X } from "lucide-react";
-import Link from "next/link";
+import { Archive, ArchiveRestore, CheckCircle2, ChevronDown, CloudUpload, Download, Eye, FilePen, Lock, MoreHorizontal, RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 
 import { FileDropZone } from "@/components/file-drop-zone";
 import { FileIcon } from "@/components/file-icon";
 import { FilePreviewDialog } from "@/components/file-preview-dialog";
 import { FormAlert } from "@/components/form-alert";
-import { AnchorButton, LinkButton } from "@/components/link-button";
+import { AnchorButton } from "@/components/link-button";
 import { useNotify, useToasts } from "@/components/toaster";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,7 +28,11 @@ import { ACCEPTED_FILES } from "@/lib/upload-queue";
 import { cn } from "@/lib/utils";
 
 import { closeProjectDrawer } from "../../_components/project-drawer-link";
+import { ArchiveProjectDialog } from "./archive-project-dialog";
+import { ProjectActivity } from "./project-activity";
 import { ProjectStatusBadge } from "./project-status-badge";
+import { CompletionDialog, ProjectDescription } from "./project-summary-actions";
+import { RestoreProjectDialog } from "./restore-project-dialog";
 
 /*
   PROJECT DETAILS DRAWER (2026-11-19).
@@ -39,6 +42,10 @@ import { ProjectStatusBadge } from "./project-status-badge";
   file list needs, and it is the pattern Drive, Dropbox and OneDrive all use
   for "details of the selected thing". Full-width on phones.
 
+  Since 2026-11-20 it is the ONLY project view: the separate project page was
+  merged into it (description editing, Mark as completed / Reopen, and the
+  activity log with "See all activity"), and `/projects/<id>` redirects here.
+
   It is addressed by the URL (`/projects?project=<id>`), so a project can be
   linked, Back closes it, and the sidebar's recent projects open it. The
   drawer opens at once with a skeleton and fetches its contents through a
@@ -46,7 +53,31 @@ import { ProjectStatusBadge } from "./project-status-badge";
   Opening and closing write the URL with the History API
   (`ProjectDrawerLink`, `closeProjectDrawer`), so the grid behind it is not
   re-rendered on the server just to change `?project=`.
+
+  Refined 2026-11-20 (the user's call):
+  - From `lg` up it is NON-MODAL: no backdrop, no focus trap, and pressing
+    outside does not close it, so the grid stays sharp and clickable beside it
+    and pressing another card swaps the drawer's project in place (the Linear /
+    Jira side panel). Below `lg` it covers the screen and stays modal.
+  - Project actions are visible buttons right of the title: Mark as completed /
+    Reopen, Archive / Restore (a ⋯ menu was tried and dropped the same day —
+    it hid them).
+  - The drop zone sits above the files (it was briefly replaced by an Upload
+    button, which hid where to drag — reverted the same day), and a file
+    dropped ANYWHERE on the drawer is uploaded too, with a highlight while
+    dragging.
 */
+
+const DESKTOP = "(min-width: 1024px)";
+function subscribeDesktop(onChange: () => void) {
+	const query = window.matchMedia(DESKTOP);
+	query.addEventListener("change", onChange);
+	return () => query.removeEventListener("change", onChange);
+}
+/** True from `lg` up, where the drawer sits beside a usable grid. Server render assumes a phone. */
+function useDesktop() {
+	return useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
+}
 
 const versionHref = (file: ProjectFile, download = false) =>
 	`/documents/${encodeURIComponent(file.documentId)}/versions/${encodeURIComponent(file.versionId)}${download ? "?download=1" : ""}`;
@@ -90,13 +121,28 @@ export function ProjectDrawer() {
 		if (projectId) void reload(projectId);
 		router.refresh();
 	}, [projectId, reload, router]);
+	const desktop = useDesktop();
+
+	// Make room for the drawer on desktop so the grid reflows beside it (see globals.css).
+	useEffect(() => {
+		const root = document.documentElement;
+		if (projectId) root.dataset.projectDrawer = "open";
+		else delete root.dataset.projectDrawer;
+		return () => { delete root.dataset.projectDrawer; };
+	}, [projectId]);
 
 	return (
-		<Drawer.Root open={Boolean(projectId)} onOpenChange={(open) => { if (!open) closeProjectDrawer(); }} swipeDirection="right">
+		<Drawer.Root
+			open={Boolean(projectId)}
+			onOpenChange={(open) => { if (!open) closeProjectDrawer(); }}
+			swipeDirection="right"
+			modal={!desktop}
+			disablePointerDismissal={desktop}
+		>
 			<Drawer.Portal>
-				<Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/20 transition-opacity duration-(--duration-enter) data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[1px]" />
-				<Drawer.Viewport className="fixed inset-0 z-50 flex justify-end">
-					<Drawer.Popup className="flex h-dvh w-full max-w-xl flex-col border-l bg-background text-foreground shadow-2xl outline-none [transform:translateX(var(--drawer-swipe-movement-x))] transition-transform duration-(--duration-enter) ease-(--ease-out) data-ending-style:translate-x-full data-ending-style:duration-(--duration-exit) data-starting-style:translate-x-full">
+				<Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/20 lg:hidden transition-opacity duration-(--duration-enter) data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[1px]" />
+				<Drawer.Viewport className="pointer-events-none fixed inset-0 z-50 flex justify-end">
+					<Drawer.Popup className="pointer-events-auto relative flex h-dvh w-full max-w-xl flex-col border-l bg-background text-foreground shadow-2xl outline-none [transform:translateX(var(--drawer-swipe-movement-x))] transition-transform duration-(--duration-enter) ease-(--ease-out) data-ending-style:translate-x-full data-ending-style:duration-(--duration-exit) data-starting-style:translate-x-full">
 						{panel === undefined ? <DrawerSkeleton /> : panel === null ? <Missing /> : <PanelBody panel={panel} onChanged={changed} />}
 					</Drawer.Popup>
 				</Drawer.Viewport>
@@ -116,7 +162,7 @@ function CloseButton() {
 function DrawerSkeleton() {
 	return (
 		<div className="flex flex-1 flex-col" role="status" aria-label="Loading project">
-			<div className="flex items-start gap-3 border-b px-5 py-4 sm:px-6">
+			<div className="flex min-h-(--app-header-height) shrink-0 items-center gap-3 border-b px-5 py-3 sm:px-6">
 				<div className="flex-1 space-y-2">
 					<div className="h-6 w-2/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
 					<div className="h-4 w-1/3 animate-pulse rounded bg-muted motion-reduce:animate-none" />
@@ -134,7 +180,7 @@ function DrawerSkeleton() {
 function Missing() {
 	return (
 		<div className="flex flex-1 flex-col">
-			<div className="flex items-center gap-3 border-b px-5 py-4 sm:px-6">
+			<div className="flex min-h-(--app-header-height) shrink-0 items-center gap-3 border-b px-5 py-3 sm:px-6">
 				<Drawer.Title className="flex-1 text-lg font-semibold">Project not found</Drawer.Title>
 				<CloseButton />
 			</div>
@@ -158,57 +204,95 @@ function PanelBody({ panel, onChanged }: { panel: ProjectPanel; onChanged: () =>
 	const notify = useNotify();
 	const [filter, setFilter] = useState("");
 	const [refused, setRefused] = useState<string[]>([]);
+	const [dragging, setDragging] = useState(false);
+	const dragDepth = useRef(0);
 	const target = { projectId: project.id, projectName: project.name };
 	const shown = filter.trim() ? files.filter((file) => `${file.title} ${file.filename}`.toLowerCase().includes(filter.trim().toLowerCase())) : files;
 
 	function add(list: File[]) {
+		if (!list.length) return;
 		const problems = uploads.upload(list, target);
 		setRefused(problems);
 		const accepted = list.length - problems.length;
 		if (accepted > 0) notify({ title: `Uploading ${accepted} ${accepted === 1 ? "file" : "files"}`, description: `to ${project.name}. Progress is in the corner of the screen.` });
 	}
 
+	// Drop anywhere on the drawer. Only a drag carrying FILES lights it up, so
+	// dragging text or a link across it does nothing.
+	const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+	const dropHandlers = panel.canUpload ? {
+		onDragEnter: (event: DragEvent) => { if (!carriesFiles(event)) return; event.preventDefault(); dragDepth.current += 1; setDragging(true); },
+		onDragOver: (event: DragEvent) => { if (carriesFiles(event)) event.preventDefault(); },
+		onDragLeave: (event: DragEvent) => { if (!carriesFiles(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (dragDepth.current === 0) setDragging(false); },
+		onDrop: (event: DragEvent) => {
+			if (!carriesFiles(event)) return;
+			dragDepth.current = 0;
+			setDragging(false);
+			// Dropped on the drop zone itself: it has already taken the files.
+			if (event.defaultPrevented) return;
+			event.preventDefault();
+			add(Array.from(event.dataTransfer.files));
+		},
+	} : {};
+
 	return (
-		<>
-			<header className="flex items-start gap-3 border-b px-5 py-4 sm:px-6">
-				<div className="min-w-0 flex-1">
+		<div className="relative flex min-h-0 flex-1 flex-col" {...dropHandlers}>
+			{/* Title left, actions right, Close last (from `sm`). Below `sm` the drawer is
+			    phone-width, so the actions drop to their own row under the title rather
+			    than squeezing it to a word per line. At least --app-header-height tall,
+			    so beside the non-modal drawer (lg) its rule continues the app header's. */}
+			<header className="grid min-h-(--app-header-height) shrink-0 grid-cols-[minmax(0,1fr)_auto] content-center items-start gap-x-2 gap-y-3 border-b px-5 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:px-6">
+				<div className="col-start-1 row-start-1 min-w-0">
 					<Drawer.Title className="text-lg leading-snug font-semibold tracking-tight break-words text-balance">{project.name}</Drawer.Title>
 					<div className="mt-1.5 flex flex-wrap items-center gap-2">
 						<ProjectStatusBadge status={project.status} />
 						<span className="text-xs text-muted-foreground">{files.length} {files.length === 1 ? "file" : "files"} · {formatFileSize(project.totalBytes)}</span>
 					</div>
 				</div>
-				<CloseButton />
+				<ProjectActions panel={panel} onChanged={onChanged} />
+				<div className="col-start-2 row-start-1 sm:col-start-3">
+					<CloseButton />
+				</div>
 			</header>
 
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 				<section aria-label="Project summary" className="space-y-4 border-b px-5 py-5 sm:px-6">
-					<Drawer.Description className={cn("text-sm leading-relaxed whitespace-pre-line text-pretty", !project.description && "text-muted-foreground italic")}>
-						{project.description || "No description yet."}
-					</Drawer.Description>
+					<ProjectDescription projectId={project.id} description={project.description} editable={panel.canEdit} onSaved={onChanged}>
+						<Drawer.Description className={cn("text-sm leading-relaxed whitespace-pre-line text-pretty", !project.description && "text-muted-foreground italic")}>
+							{project.description || "No description yet."}
+						</Drawer.Description>
+					</ProjectDescription>
 					<dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg bg-muted/40 p-4">
-						<Fact label="Created">{formatDate(project.createdAt)}</Fact>
+						<Fact label="Created">
+							{formatDate(project.createdAt)}
+							<span className="block truncate text-xs font-normal text-muted-foreground">by {project.createdByName}</span>
+						</Fact>
 						<Fact label="Last modified">{formatDateTime(project.lastUpdated)}</Fact>
-						<Fact label="Total files"><span className="num">{files.length}</span></Fact>
-						<Fact label="Created by">{project.createdByName}</Fact>
+						{project.completedAt && <Fact label="Completed">{formatDate(project.completedAt)}</Fact>}
 					</dl>
-					<div className="flex flex-wrap gap-2">
-						<LinkButton href={`/projects/${project.id}`} variant="ghost" size="sm">
-							<ExternalLink aria-hidden="true" />Open full page
-						</LinkButton>
-					</div>
 					{project.status === "ARCHIVED" && (
-						<p className="rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">This project is archived. Its files can be viewed and downloaded; restore it from its full page to change anything.</p>
+						<p className="flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">
+							<Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+							<span>This project is archived and read-only. Its files can be viewed and downloaded; {panel.canRestore ? "restore it with the Restore button at the top" : "an administrator can restore it"} to change anything.</span>
+						</p>
+					)}
+					{project.status === "COMPLETED" && (
+						<p className="flex items-start gap-2 rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">
+							<Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+							<span>This project is completed and read-only. Its files can be viewed and downloaded; {panel.canChangeCompletion ? "reopen it with Reopen project at the top" : "an administrator can reopen it"} to change anything.</span>
+						</p>
 					)}
 				</section>
 
 				<section aria-labelledby="drawer-files" className="space-y-3 px-5 py-5 sm:px-6">
-					<div className="flex items-center justify-between gap-3">
+					<div className="flex flex-wrap items-center justify-between gap-2">
 						<h3 id="drawer-files" className="text-sm font-semibold">Files</h3>
 						{files.length > 6 && (
-							<Input type="search" aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(event) => setFilter(event.target.value)} className="h-8 max-w-48 text-sm" />
+							<Input type="search" aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(event) => setFilter(event.target.value)} className="h-8 w-40 text-sm" />
 						)}
 					</div>
+					{/* The visible drop zone stays (the user's call, 2026-11-20): an Upload button
+					    alone hid where to drag. Files dropped anywhere else on the drawer still upload. */}
 					{panel.canUpload && <FileDropZone onFiles={add} compact />}
 					{refused.length > 0 && <FormAlert>{`Not added: ${refused.join(" ")}`}</FormAlert>}
 					{files.length === 0 ? (
@@ -224,8 +308,66 @@ function PanelBody({ panel, onChanged }: { panel: ProjectPanel; onChanged: () =>
 					)}
 					{deleted.length > 0 && <DeletedFiles files={deleted} canRestore={panel.canManage} onChanged={onChanged} />}
 				</section>
+
+				<ProjectActivity projectId={project.id} projectName={project.name} latest={panel.activity.entries} total={panel.activity.total} historicalReports={panel.historicalReports} />
 			</div>
-		</>
+
+			{dragging && (
+				<div aria-hidden="true" className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/90 text-center">
+					<CloudUpload className="size-8 text-primary" />
+					<p className="text-sm font-semibold">Drop to upload</p>
+					<p className="max-w-xs text-xs text-muted-foreground">to {project.name}</p>
+				</div>
+			)}
+		</div>
+	);
+}
+
+/**
+ * The project's own actions as visible buttons to the right of its title (the
+ * user's call, 2026-11-20: a ⋯ menu hid them; under the title only on phones). Each opens its confirmation; nothing
+ * here acts on a single press. Renders nothing when the reader can do none of
+ * them. Archive is outline, not red: archiving deletes nothing (the red is on
+ * the confirm button inside its dialog).
+ */
+function ProjectActions({ panel, onChanged }: { panel: ProjectPanel; onChanged: () => void }) {
+	const { project } = panel;
+	const [completionOpen, setCompletionOpen] = useState(false);
+	const [archiveOpen, setArchiveOpen] = useState(false);
+	const [restoreOpen, setRestoreOpen] = useState(false);
+	const canComplete = panel.canChangeCompletion;
+	if (!canComplete && !panel.canArchive && !panel.canRestore) return null;
+	const completed = project.status === "COMPLETED";
+
+	return (
+		<div className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex-nowrap sm:justify-end">
+			{canComplete && (
+				<Button type="button" variant="outline" size="sm" onClick={() => setCompletionOpen(true)}>
+					{completed ? <RotateCcw aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+					{completed ? "Reopen project" : "Mark as completed"}
+				</Button>
+			)}
+			{panel.canArchive && (
+				<Button type="button" variant="outline" size="sm" onClick={() => setArchiveOpen(true)}>
+					<Archive aria-hidden="true" />Archive
+				</Button>
+			)}
+			{panel.canRestore && (
+				<Button type="button" variant="outline" size="sm" onClick={() => setRestoreOpen(true)}>
+					<ArchiveRestore aria-hidden="true" />Restore
+				</Button>
+			)}
+			{/* Keyed by status so each change starts a fresh form. */}
+			{canComplete && (
+				<CompletionDialog key={`complete-${project.status}`} projectId={project.id} projectName={project.name} completed={completed} open={completionOpen} onOpenChange={setCompletionOpen} onDone={onChanged} />
+			)}
+			{panel.canArchive && (
+				<ArchiveProjectDialog key={`archive-${project.status}`} projectId={project.id} projectName={project.name} open={archiveOpen} onOpenChange={setArchiveOpen} onDone={onChanged} />
+			)}
+			{panel.canRestore && (
+				<RestoreProjectDialog key={`restore-${project.status}`} projectId={project.id} projectName={project.name} open={restoreOpen} onOpenChange={setRestoreOpen} onDone={onChanged} />
+			)}
+		</div>
 	);
 }
 
@@ -275,7 +417,7 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 				<AnchorButton href={versionHref(file, true)} variant="ghost" size="icon" aria-label={`Download ${file.title}`} title="Download">
 					<Download aria-hidden="true" />
 				</AnchorButton>
-				<Menu.Root>
+				{(panel.canUpload || panel.canManage) && <Menu.Root>
 					<Menu.Trigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${file.title}`} />}>
 						<MoreHorizontal aria-hidden="true" />
 					</Menu.Trigger>
@@ -284,7 +426,6 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 							<Menu.Popup className="min-w-48 origin-(--transform-origin) rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none transition-[scale,opacity] duration-(--duration-fast) data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
 								{panel.canUpload && <Menu.Item className={itemClass} onClick={() => replaceInput.current?.click()}><RefreshCw aria-hidden="true" />Replace…</Menu.Item>}
 								{panel.canManage && <Menu.Item className={itemClass} onClick={() => setRenaming(true)}><FilePen aria-hidden="true" />Rename…</Menu.Item>}
-								<Menu.Item className={itemClass} render={<Link href={`/projects/${encodeURIComponent(panel.project.id)}/files/${encodeURIComponent(file.documentId)}`} />}><History aria-hidden="true" />Details &amp; versions</Menu.Item>
 								{panel.canManage && <>
 									<Menu.Separator className="my-1 h-px bg-border" />
 									<Menu.Item className={cn(itemClass, "text-destructive [&_svg]:text-destructive")} onClick={() => setDeleting(true)}><Trash2 aria-hidden="true" />Delete…</Menu.Item>
@@ -292,7 +433,7 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 							</Menu.Popup>
 						</Menu.Positioner>
 					</Menu.Portal>
-				</Menu.Root>
+				</Menu.Root>}
 			</div>
 			<input
 				ref={replaceInput}
@@ -306,14 +447,14 @@ function FileRow({ file, panel, onChanged }: { file: ProjectFile; panel: Project
 					event.target.value = "";
 					if (!picked) return;
 					const problem = uploads.replace(picked, { projectId: panel.project.id, projectName: panel.project.name, documentId: file.documentId, expectedVersion: file.versionNo });
-					notify(problem ? { type: "error", title: "File not replaced", description: problem } : { title: "Replacing file", description: `${file.title} — the current version is kept in its history.` });
+					notify(problem ? { type: "error", title: "File not replaced", description: problem } : { title: "Replacing file", description: `${file.title} — the previous version is kept on record.` });
 				}}
 			/>
 			<RenameDialog file={file} open={renaming} onOpenChange={setRenaming} onDone={onChanged} />
 			<DeleteDialog file={file} open={deleting} onOpenChange={setDeleting} onDone={onChanged} />
 			{canPreview && (
 				<FilePreviewDialog
-					file={{ title: file.title, mimeType: file.mimeType, href: versionHref(file), downloadHref: versionHref(file, true), meta }}
+					file={{ title: file.title, mimeType: file.mimeType, href: versionHref(file), downloadHref: versionHref(file, true), meta, description: file.description, descriptionState: file.descriptionState }}
 					open={previewing}
 					onOpenChange={setPreviewing}
 				/>
@@ -414,7 +555,7 @@ function DeleteDialog({ file, open, onOpenChange, onDone }: { file: ProjectFile;
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Delete “{file.title}”?</DialogTitle>
-					<DialogDescription>It leaves the file list straight away. Administrators can restore it from “Recently deleted” at the bottom of this project’s files; its versions and history are kept.</DialogDescription>
+					<DialogDescription>It leaves the file list straight away. Administrators can restore it from “Recently deleted” at the bottom of this project’s files; its earlier versions are kept on record.</DialogDescription>
 				</DialogHeader>
 				{error && <FormAlert>{error}</FormAlert>}
 				<DialogFooter>
@@ -429,36 +570,50 @@ function DeleteDialog({ file, open, onOpenChange, onDone }: { file: ProjectFile;
 function DeletedFiles({ files, canRestore, onChanged }: { files: ProjectFile[]; canRestore: boolean; onChanged: () => void }) {
 	const notify = useNotify();
 	const [busy, setBusy] = useState<string | null>(null);
+	const [open, setOpen] = useState(false);
+	const listId = useId();
 	return (
-		<details className="group rounded-lg border bg-muted/20">
-			<summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm font-medium text-muted-foreground marker:content-none hover:text-foreground focus-visible:outline-3 focus-visible:outline-ring">
-				<Trash2 aria-hidden="true" className="size-4" />Recently deleted ({files.length})
-			</summary>
-			<ul className="divide-y border-t">
-				{files.map((file) => (
-					<li key={file.documentId} className="flex items-center gap-3 px-4 py-2.5">
-						<FileIcon mimeType={file.mimeType} size="sm" className="opacity-70" />
-						<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{file.title}</span>
-						{canRestore && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								disabled={busy === file.documentId}
-								onClick={async () => {
-									setBusy(file.documentId);
-									const result = await manage(file.documentId, { intent: "restore" });
-									setBusy(null);
-									notify(result.ok ? { title: "File restored", description: file.title } : { type: "error", title: "Could not restore", description: result.formError });
-									onChanged();
-								}}
-							>
-								<ArchiveRestore aria-hidden="true" />Restore
-							</Button>
-						)}
-					</li>
-				))}
-			</ul>
-		</details>
+		// A button, not <details>: the drawer's swipe handling cancels the native
+		// toggle of a <summary> (pressing it did nothing, 2026-11-20).
+		<div className="rounded-lg border bg-muted/20">
+			<button
+				type="button"
+				aria-expanded={open}
+				aria-controls={listId}
+				onClick={() => setOpen((value) => !value)}
+				className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-4 text-left text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:outline-ring"
+			>
+				<Trash2 aria-hidden="true" className="size-4" />
+				<span className="flex-1">Recently deleted ({files.length})</span>
+				<ChevronDown aria-hidden="true" className={cn("size-4 transition-transform duration-(--duration-fast)", open && "rotate-180")} />
+			</button>
+			{open && (
+				<ul id={listId} className="divide-y border-t">
+					{files.map((file) => (
+						<li key={file.documentId} className="flex items-center gap-3 px-4 py-2.5">
+							<FileIcon mimeType={file.mimeType} size="sm" className="opacity-70" />
+							<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{file.title}</span>
+							{canRestore && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									disabled={busy === file.documentId}
+									onClick={async () => {
+										setBusy(file.documentId);
+										const result = await manage(file.documentId, { intent: "restore" });
+										setBusy(null);
+										notify(result.ok ? { title: "File restored", description: file.title } : { type: "error", title: "Could not restore", description: result.formError });
+										onChanged();
+									}}
+								>
+									<ArchiveRestore aria-hidden="true" />Restore
+								</Button>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
 	);
 }

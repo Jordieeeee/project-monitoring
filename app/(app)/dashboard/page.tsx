@@ -1,5 +1,6 @@
-import { ArrowRight, Clock3, Download, FileStack, FolderKanban, HardDrive, Plus, Upload } from "lucide-react";
+import { Activity, ArrowRight, CircleCheck, Clock3, Download, FileStack, FolderKanban, HardDrive, Plus } from "lucide-react";
 import Link from "next/link";
+
 import type { ComponentType, ReactNode } from "react";
 
 import { FileIcon } from "@/components/file-icon";
@@ -8,7 +9,8 @@ import { formatFileSize } from "@/lib/attachments";
 import { activityLabel } from "@/lib/constants";
 import { formatDate, formatDateTime } from "@/lib/periods";
 import { getCurrentUser } from "@/lib/auth";
-import { getExecutiveDashboard, RECENT_DAYS, type DashboardActivity } from "@/lib/server/dashboard/queries";
+import { projectHref } from "@/lib/workspace";
+import { getExecutiveDashboard, type DashboardActivity } from "@/lib/server/dashboard/queries";
 
 import { PageHeader, PageShell } from "../_components/page-shell";
 
@@ -17,8 +19,8 @@ export const metadata = { title: "Dashboard" };
 /*
   EXECUTIVE SUMMARY (2026-11-19).
 
-  Four figures, then three lists, in the order a reader scans: how much is
-  here, then what is new. Every card in a row is the same height (grid rows
+  Five figures, then three lists, in the order a reader scans: how much is
+  here and where it stands (ongoing / completed), then what is new. Every card in a row is the same height (grid rows
   stretch and each card fills its cell), every panel has the same header
   height and padding, and every list has a stated empty state, so a quiet
   week looks deliberate rather than broken. All figures come from one SQL
@@ -28,11 +30,11 @@ export const metadata = { title: "Dashboard" };
   on each project's full page, where they can be acted on.
 */
 
-function StatCard({ label, value, detail, href, Icon }: { label: string; value: string; detail: string; href: string; Icon: ComponentType<{ className?: string }> }) {
+function StatCard({ label, value, detail, href, Icon, className }: { label: string; value: string; detail: string; href: string; Icon: ComponentType<{ className?: string }>; className?: string }) {
 	return (
 		<Link
 			href={href}
-			className="group flex h-full flex-col rounded-xl border bg-card p-5 transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-primary/60 hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className={`group flex h-full flex-col rounded-xl border bg-card p-5 transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-primary/60 hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ${className ?? ""}`}
 		>
 			<span className="flex items-center justify-between gap-3">
 				<span className="text-sm font-medium text-muted-foreground">{label}</span>
@@ -70,7 +72,7 @@ function Empty({ children, action }: { children: ReactNode; action?: ReactNode }
 const drawer = (projectId: string) => `/projects?project=${encodeURIComponent(projectId)}`;
 
 function activityHref(entry: DashboardActivity): string | null {
-	if (entry.entityType === "Document" && entry.projectId) return `/projects/${encodeURIComponent(entry.projectId)}/files/${encodeURIComponent(entry.entityId)}`;
+	if (entry.entityType === "Document" && entry.projectId) return projectHref(entry.projectId);
 	if (entry.projectId) return drawer(entry.projectId);
 	return null;
 }
@@ -78,6 +80,7 @@ function activityHref(entry: DashboardActivity): string | null {
 export default async function DashboardPage() {
 	const [user, data] = await Promise.all([getCurrentUser(), getExecutiveDashboard()]);
 	const firstName = user.name.split(/\s+/)[0] ?? user.name;
+	const archivedProjects = data.totalProjects - data.ongoingProjects - data.completedProjects;
 
 	return (
 		<PageShell>
@@ -91,11 +94,12 @@ export default async function DashboardPage() {
 				}
 			/>
 
-			<section aria-label="Summary" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
-				<StatCard label="Total projects" value={data.totalProjects.toLocaleString("en-PH")} detail={`${data.ongoingProjects} ongoing · ${data.completedProjects} completed`} href="/projects?filter=all" Icon={FolderKanban} />
+			<section aria-label="Summary" className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-5">
+				<StatCard className="min-[420px]:col-span-2 xl:col-span-1" label="Total projects" value={data.totalProjects.toLocaleString("en-PH")} detail={`${archivedProjects.toLocaleString("en-PH")} archived`} href="/projects?filter=all" Icon={FolderKanban} />
+				<StatCard label="Ongoing" value={data.ongoingProjects.toLocaleString("en-PH")} detail="Projects still in progress" href="/projects?filter=ONGOING" Icon={Activity} />
+				<StatCard label="Completed" value={data.completedProjects.toLocaleString("en-PH")} detail="Projects marked as completed" href="/projects?filter=COMPLETED" Icon={CircleCheck} />
 				<StatCard label="Total files" value={data.totalFiles.toLocaleString("en-PH")} detail="Current files across all projects" href="/projects" Icon={FileStack} />
 				<StatCard label="Storage used" value={formatFileSize(data.storageBytes)} detail={`${data.storedVersions.toLocaleString("en-PH")} stored ${data.storedVersions === 1 ? "version" : "versions"}, including earlier ones`} href="/projects" Icon={HardDrive} />
-				<StatCard label="Recent uploads" value={data.recentUploads.toLocaleString("en-PH")} detail={`Files and new versions, last ${RECENT_DAYS} days`} href="/projects" Icon={Upload} />
 			</section>
 
 			<div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
@@ -167,7 +171,7 @@ export default async function DashboardPage() {
 								<li key={file.versionId} className="relative flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40">
 									<FileIcon mimeType={file.mimeType} size="sm" />
 									<span className="min-w-0 flex-1">
-										<Link href={`/projects/${encodeURIComponent(file.projectId)}/files/${encodeURIComponent(file.documentId)}`} className="block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring">
+										<Link href={projectHref(file.projectId)} className="block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring">
 											{file.title}
 										</Link>
 										<span className="block truncate text-xs text-muted-foreground">

@@ -104,7 +104,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 					<p className="text-sm text-muted-foreground" aria-live="polite">
 						{pages > 1 ? `Showing ${first}–${first + projects.length - 1} of ${total} projects` : `${total} ${total === 1 ? "project" : "projects"}`}
 					</p>
-					<ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Projects">
+					{/* Columns follow the space actually available, not the window: with the
+					    project drawer open beside it (desktop) the grid narrows and must reflow
+					    rather than squeeze three cards into half the width. 19rem fits a card's
+					    title, its Archive button and three dates without truncating. */}
+					<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4" aria-label="Projects">
 						{projects.map((project) => (
 							<li key={project.id} className="min-w-0">
 								<ProjectCard

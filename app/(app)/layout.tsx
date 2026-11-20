@@ -33,6 +33,13 @@ const WORKSPACE_LINKS: NavLink[] = [
 	{ href: "/projects", label: "Projects", icon: "projects" },
 ];
 
+/*
+  How many projects the sidebar lists under Projects, newest-updated first.
+  Ten rows are visible and the rest scroll inside the list (RecentProjects);
+  past this cap the Projects screen is the way in.
+*/
+const SIDEBAR_PROJECT_LIMIT = 50;
+
 function adminLinksFor(role: Parameters<typeof canReadUserList>[0]): NavLink[] {
 	return canReadUserList(role) ? [{ href: "/users", label: "User accounts", icon: "users" }] : [];
 }
@@ -92,7 +99,7 @@ function SidebarLinks({ adminLinks, recent }: { adminLinks: NavLink[]; recent: R
 export default async function AppLayout({ children }: { children: ReactNode }) {
 	const user = await getCurrentUser();
 	const adminLinks = adminLinksFor(user.role);
-	const recent = await listRecentProjects(6);
+	const recent = await listRecentProjects(SIDEBAR_PROJECT_LIMIT);
 	const roleLabel = ROLE_LABELS[user.role];
 
 	return (

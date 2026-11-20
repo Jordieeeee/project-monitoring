@@ -6,6 +6,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { addDays, isValidIso } from "@/lib/calendar";
 import { prisma } from "@/lib/prisma";
 import { hasAdminRights, isInternalRole } from "@/lib/internal-access";
+import { canArchiveProject, canRestoreProject, isProjectReadOnly } from "@/lib/project-lifecycle";
+import { countHistoricalRecords } from "@/lib/server/history/queries";
+
+import { getProjectActivity } from "./workspace";
 
 /**
  * Shared registry scope: internal roles see all projects, retired roles none.
@@ -297,6 +301,9 @@ export async function listRecentProjects(limit = 6) {
 	`;
 }
 
+/** How many changes the drawer shows before "See all activity". */
+export const RECENT_ACTIVITY = 5;
+
 export type ProjectFile = {
 	documentId: string;
 	versionId: string;
@@ -307,21 +314,30 @@ export type ProjectFile = {
 	fileSize: number;
 	uploadedAt: Date;
 	uploadedByName: string;
+	/** The current version's description, shown in the file viewer. */
+	description: string | null;
+	/** GENERATED (read automatically from the file), MANUAL, PENDING/PROCESSING, or UNAVAILABLE. */
+	descriptionState: string;
 };
 
 /**
  * Everything the details drawer shows, or null when the project does not exist
  * or is in trash. Files are the CURRENT successful version of each document;
- * earlier versions stay reachable from the file's own page.
+ * earlier versions stay in the database (the file page that listed them was
+ * removed 2026-11-20).
  */
 export async function getProjectPanel(id: string) {
 	const user = await getCurrentUser();
 	if (!isInternalRole(user.role)) return null;
 	const project = await prisma.project.findFirst({
 		where: { id, deletedAt: null },
-		select: { id: true, name: true, description: true, status: true, createdAt: true, updatedAt: true, createdBy: { select: { name: true } } },
+		select: { id: true, name: true, description: true, status: true, createdAt: true, updatedAt: true, completedAt: true, createdBy: { select: { name: true } } },
 	});
 	if (!project) return null;
+	const [activity, historicalReports] = await Promise.all([
+		getProjectActivity(id, undefined, RECENT_ACTIVITY),
+		countHistoricalRecords(id),
+	]);
 	const documents = await prisma.document.findMany({
 		where: { projectId: id, currentVersionNo: { gt: 0 } },
 		orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
@@ -335,7 +351,7 @@ export async function getProjectPanel(id: string) {
 				where: { state: "READY" },
 				orderBy: { versionNo: "desc" },
 				take: 1,
-				select: { id: true, versionNo: true, filename: true, mimeType: true, fileSize: true, uploadedAt: true, uploadedBy: { select: { name: true } } },
+				select: { id: true, versionNo: true, filename: true, mimeType: true, fileSize: true, uploadedAt: true, description: true, descriptionState: true, uploadedBy: { select: { name: true } } },
 			},
 		},
 	});
@@ -352,6 +368,8 @@ export async function getProjectPanel(id: string) {
 			fileSize: version.fileSize,
 			uploadedAt: version.uploadedAt,
 			uploadedByName: version.uploadedBy.name,
+			description: version.description,
+			descriptionState: version.descriptionState,
 		};
 	};
 	const files = documents.filter((doc) => !doc.deletedAt).map(toFile).filter((file): file is ProjectFile => file !== null);
@@ -361,6 +379,8 @@ export async function getProjectPanel(id: string) {
 		return !latest || at > latest ? at : latest;
 	}, null);
 	const archived = project.status === "ARCHIVED";
+	// Completed and archived projects are closed records: view and download only.
+	const readOnly = isProjectReadOnly(project.status);
 	return {
 		project: {
 			id: project.id,
@@ -368,15 +388,27 @@ export async function getProjectPanel(id: string) {
 			description: project.description,
 			status: project.status,
 			createdAt: project.createdAt,
+			completedAt: project.completedAt,
 			createdByName: project.createdBy.name,
 			lastUpdated: lastFile && lastFile > project.updatedAt ? lastFile : project.updatedAt,
 			totalBytes: files.reduce((sum, file) => sum + file.fileSize, 0),
 		},
 		files,
 		deleted,
-		/** Upload and replace: Admin and GM. Rename, delete and restore: Admin only (unchanged rule). */
-		canUpload: !archived,
-		canManage: hasAdminRights(user.role) && !archived,
+		/** The latest few changes; the drawer's "See all activity" dialog pages through the rest. */
+		activity: { entries: activity.entries, total: activity.count },
+		/** Retained SLW progress reports from before 2026-10-11; linked only when there are some. */
+		historicalReports,
+		/** Upload and replace: Admin and GM. Rename, delete and restore: Admin only. Ongoing projects only. */
+		canUpload: !readOnly,
+		canManage: hasAdminRights(user.role) && !readOnly,
+		/** Edit the description: Admin, ongoing projects only. */
+		canEdit: hasAdminRights(user.role) && !readOnly,
+		/** Mark as completed / Reopen: Admin, any project that is not archived. */
+		canChangeCompletion: hasAdminRights(user.role) && !archived,
+		/** Archive / Restore: `PROJECT_LIFECYCLE_ROLES` (Admin, GM, Finance), the same rule the cards use. */
+		canArchive: canArchiveProject({ role: user.role, status: project.status }),
+		canRestore: canRestoreProject({ role: user.role, status: project.status }),
 	};
 }
 export type ProjectPanel = NonNullable<Awaited<ReturnType<typeof getProjectPanel>>>;

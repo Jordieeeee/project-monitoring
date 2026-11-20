@@ -29,6 +29,11 @@ function DialogOverlay({
 }: DialogPrimitive.Backdrop.Props) {
   return (
     <DialogPrimitive.Backdrop
+      // Base UI skips the backdrop of a dialog opened from inside another
+      // (the project drawer counts). Since 2026-11-20 that drawer has no
+      // backdrop of its own on desktop, so its confirmations floated over an
+      // undimmed page; a confirmation always dims what it interrupts.
+      forceRender
       data-slot="dialog-overlay"
       className={cn(
         // Enter 180ms, exit 120ms. Dismissal is the system responding to a

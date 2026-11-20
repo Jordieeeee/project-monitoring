@@ -1,4 +1,4 @@
-import { LinkButton } from "@/components/link-button";
+import Link from "next/link";
 import type { UserRole } from "@prisma/client";
 
 import {
@@ -92,8 +92,18 @@ export function ProjectHistory({ entries }: { entries: Entry[] }) {
 								{formatDateTime(entry.createdAt)} · {entry.user.name} (
 								{ROLE_LABELS[entry.user.role]})
 							</span>
+							{/* Old progress reports have their own read-only page. Files have none
+							    since 2026-11-20 (the file page was removed): this log is shown in the
+							    file's own project drawer, so a link would only lead back here. */}
+							{entry.entityType && entry.entityId && ["ProgressReport", "Report"].includes(entry.entityType) && (
+								<Link
+									href={`/history/reports/${encodeURIComponent(entry.entityId)}`}
+									className="text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-3 focus-visible:outline-ring"
+								>
+									Open record
+								</Link>
+							)}
 						</div>
-            {entry.entityType && entry.entityId && (["ProgressReport", "Report", "Document"].includes(entry.entityType)) && <LinkButton variant="outline" size="sm" className="mt-2" href={`/${entry.entityType === "Document" ? "documents" : "history/reports"}/${entry.entityId}`}>Open record</LinkButton>}
 
 						{summary && (
 							<p className="mt-1 text-muted-foreground">{summary}</p>

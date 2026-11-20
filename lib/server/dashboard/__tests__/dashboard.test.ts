@@ -6,7 +6,7 @@ import { getExecutiveDashboard } from "../queries";
 
 const EMPTY = {
 	totalProjects: 0, ongoingProjects: 0, completedProjects: 0, totalFiles: 0,
-	storageBytes: "0", storedVersions: 0, recentUploads: 0, projects: [], files: [], activity: [],
+	storageBytes: "0", storedVersions: 0, projects: [], files: [], activity: [],
 };
 const sql = () => (mocks.snapshot.mock.calls[0][0] as string[]).join("");
 
@@ -64,6 +64,6 @@ describe("executive dashboard snapshot", () => {
 
 	it("returns zeros and empty lists for an empty system", async () => {
 		const data = await getExecutiveDashboard();
-		expect(data).toMatchObject({ totalProjects: 0, totalFiles: 0, storageBytes: 0, recentUploads: 0, projects: [], files: [], activity: [] });
+		expect(data).toMatchObject({ totalProjects: 0, totalFiles: 0, storageBytes: 0, projects: [], files: [], activity: [] });
 	});
 });

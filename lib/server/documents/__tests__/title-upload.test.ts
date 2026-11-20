@@ -52,6 +52,8 @@ describe("transactional title uploads", () => {
   it("rejects archive and rename races after obtaining the project lock", async () => {
     mocks.raw.mockResolvedValue([{ id: "project" }]); mocks.projectRead.mockResolvedValue({ status: "ARCHIVED" });
     await expect(uploadByTitle(input)).rejects.toThrow("archived"); expect(mocks.docCreate).not.toHaveBeenCalled();
+    mocks.projectRead.mockResolvedValue({ status: "COMPLETED" });
+    await expect(uploadByTitle(input)).rejects.toThrow("Reopen it"); expect(mocks.docCreate).not.toHaveBeenCalled();
     mocks.projectRead.mockResolvedValue({ status: "ONGOING" });
     mocks.raw.mockImplementation(async (sql: TemplateStringsArray) => sql.join("").includes("WHERE id=") && sql.join("").includes("twd_project_title(name)") ? [] : [{ id: "project" }]);
     await expect(uploadByTitle(input)).rejects.toThrow("title changed"); expect(mocks.docCreate).not.toHaveBeenCalled();

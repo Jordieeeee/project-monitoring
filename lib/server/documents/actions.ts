@@ -23,6 +23,7 @@ import {
 import { uploadByTitle } from "./title-upload";
 import { scheduleDescriptions } from "./descriptions";
 import { ADMIN_ROLES } from "@/lib/internal-access";
+import { readOnlyReason } from "@/lib/project-lifecycle";
 
 let activeUploads = 0;
 function refresh(projectId: string, id?: string) {
@@ -135,10 +136,8 @@ export async function uploadDocument(
       const project = await tx.project.findUniqueOrThrow({
         where: { id: projectId },
       });
-      if (project.status === "ARCHIVED")
-        throw new DocumentStorageError(
-          "Restore this archived project before changing documents.",
-        );
+      const locked = readOnlyReason(project.status);
+      if (locked) throw new DocumentStorageError(locked);
       let doc;
       if (documentId) {
         doc = await tx.document.findFirst({
@@ -199,7 +198,7 @@ export async function uploadDocument(
         where: { id: version.documentId },
         include: { project: true },
       });
-      if (doc.deletedAt || doc.project.status === "ARCHIVED")
+      if (doc.deletedAt || readOnlyReason(doc.project.status))
         throw new DocumentStorageError(
           "The project or document changed during upload. The staged version requires reconciliation.",
         );
@@ -275,10 +274,8 @@ export async function manageDocument(
         where: { id },
         include: { project: true },
       });
-      if (doc.project.status === "ARCHIVED")
-        throw new DocumentStorageError(
-          "Restore the project before changing documents.",
-        );
+      const locked = readOnlyReason(doc.project.status);
+      if (locked) throw new DocumentStorageError(locked);
       if (action === "delete" || action === "restore") {
         if (Boolean(doc.deletedAt) === (action === "delete"))
           throw new DocumentStorageError(
@@ -351,7 +348,9 @@ export async function editDocumentDescription(
     await prisma.$transaction(async tx => {
       await lockProject(tx, ref.projectId);
       const doc = await tx.document.findUniqueOrThrow({ where: { id }, include: { project: true } });
-      if (doc.deletedAt || doc.project.status === "ARCHIVED") throw new DocumentStorageError("Restore this document and project before editing descriptions.");
+      const locked = readOnlyReason(doc.project.status);
+      if (locked) throw new DocumentStorageError(locked);
+      if (doc.deletedAt) throw new DocumentStorageError("Restore this document before editing descriptions.");
       const version = await tx.documentVersion.findFirst({ where: { id: versionId, documentId: id, state: "READY" } });
       if (!version) throw new DocumentStorageError("This version is unavailable.");
       if (intent === "retry" && (version.backend !== "LOCAL" || version.descriptionState === "MANUAL")) throw new DocumentStorageError("A manual description is retained. Automatic retry is available for local versions without a manual description.");

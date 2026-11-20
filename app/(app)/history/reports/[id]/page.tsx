@@ -14,7 +14,7 @@ export default async function HistoricalRecordPage({ params }: { params: Promise
   const evidence = await getReportAttachments(id);
   return <PageShell width="narrow">
     <PageHeader title={`${record.project.name} · ${formatPeriod(record.period)}`} description="Retained historical record · read-only"
-      breadcrumbs={[{ href: "/projects", label: "Projects" }, { href: `/projects/${record.projectId}`, label: record.project.name }, { href: `/history/projects/${record.projectId}`, label: "Historical records" }]} />
+      breadcrumbs={[{ href: "/projects", label: "Projects" }, { href: `/projects?project=${encodeURIComponent(record.projectId)}`, label: record.project.name }, { href: `/history/projects/${record.projectId}`, label: "Historical records" }]} />
     <section className="space-y-5 rounded-xl border bg-card p-5">
       <p className="text-sm text-muted-foreground">This record predates retirement of Progress Updates. Its original values, files and attribution are preserved.</p>
       <dl className="grid gap-4 text-sm sm:grid-cols-2">

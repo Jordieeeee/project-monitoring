@@ -1,16 +1,9 @@
-export const PROJECT_SECTIONS = [
-  { value: "overview", label: "Overview" },
-  { value: "activity", label: "Activity" },
-] as const;
-export type ProjectSection = (typeof PROJECT_SECTIONS)[number]["value"];
 export function readQuery(query: Record<string, unknown>): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(query).map(([key, value]) => [key, typeof value === "string" ? value : Array.isArray(value) && typeof value[0] === "string" ? value[0] : undefined]));
 }
-export function projectSection(value?: string): ProjectSection {
-  return PROJECT_SECTIONS.find((section) => section.value === value)?.value ?? "overview";
-}
-export function projectHref(id: string, section: ProjectSection = "overview") {
-  return `/projects/${encodeURIComponent(id)}?tab=${section}`;
+/** A project's one view: the drawer over the Projects grid (the separate page was merged into it 2026-11-20). */
+export function projectHref(id: string) {
+  return `/projects?project=${encodeURIComponent(id)}`;
 }
 export function pageNumber(value?: string | number): number {
   const number = Number(value);

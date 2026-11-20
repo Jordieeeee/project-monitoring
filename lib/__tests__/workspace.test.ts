@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mainLinkActive, pageNumber, projectHref, projectSection, readQuery } from "../workspace";
+import { mainLinkActive, pageNumber, projectHref, readQuery } from "../workspace";
 describe("project workspace navigation and official data boundaries", () => {
   it("keeps Projects selected on its archive tab and preserves detail selection", () => {
     expect(mainLinkActive("/projects", "/projects", "status=ARCHIVED")).toBe(true);
@@ -14,11 +14,8 @@ describe("project workspace navigation and official data boundaries", () => {
     expect(pageNumber("2.9")).toBe(2);
     expect(readQuery({ q: ["pipe", "second"], page: "2", invalid: { value: "bad" } })).toEqual({ q: "pipe", page: "2", invalid: undefined });
   });
-  it("whitelists workspace sections and encodes IDs in links", () => {
-    expect(projectSection("activity")).toBe("activity");
-    // Files moved to the project drawer (2026-11-19); an old ?tab=documents link lands on Overview.
-    expect(projectSection("documents")).toBe("overview");
-    expect(projectSection("unexpected")).toBe("overview");
-    expect(projectHref("a/b", "activity")).toBe("/projects/a%2Fb?tab=activity");
+  it("links a project to its drawer and encodes the ID", () => {
+    // The project page was merged into the drawer (2026-11-20).
+    expect(projectHref("a/b")).toBe("/projects?project=a%2Fb");
   });
 });

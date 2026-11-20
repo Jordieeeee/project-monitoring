@@ -54,3 +54,27 @@ export function canRestoreProject(subject: {
 		canChangeProjectLifecycle(subject.role) && subject.status === "ARCHIVED"
 	);
 }
+
+/**
+ * WHETHER A PROJECT'S CONTENT MAY CHANGE — the one place it is decided.
+ *
+ * Only an ONGOING project takes uploads, replacements, renames, file deletion
+ * or restoration, and description edits. A COMPLETED project is a closed
+ * record (the user's call, 2026-11-20): its files can be viewed and downloaded,
+ * and changing anything means pressing Reopen first, which is audited. An
+ * ARCHIVED project was already read-only. Lifecycle moves themselves — Reopen,
+ * Archive, Restore — are not content changes and are not governed here.
+ *
+ * Every write action checks this inside its transaction, after locking the
+ * project; the drawer reads it only to decide what to render.
+ */
+export function isProjectReadOnly(status: ProjectStatus): boolean {
+	return status !== "ONGOING";
+}
+
+/** The sentence a refused write shows, or null when the project is writable. */
+export function readOnlyReason(status: ProjectStatus): string | null {
+	if (status === "COMPLETED") return "This project is completed. Reopen it before changing its files or description.";
+	if (status === "ARCHIVED") return "This project is archived. Restore it before changing its files or description.";
+	return null;
+}

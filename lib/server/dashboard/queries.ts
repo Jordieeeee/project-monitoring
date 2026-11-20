@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 /** Logical files with at least one successful version; failed attempts and trash are excluded. */
 export const STORED_DOCUMENT_WHERE = { project: { deletedAt: null }, deletedAt: null, currentVersionNo: { gt: 0 }, currentMimeType: { not: null } };
 
-export const RECENT_DAYS = 7;
 export const LIST_LIMIT = 6;
 /** Sign-in noise is not "activity" an executive summary should lead with. */
 export const QUIET_ACTIONS = ["USER_SIGNED_IN", "USER_SIGN_IN_FAILED", "USER_SIGNED_OUT", "DOCUMENT_DESCRIPTION_GENERATED", "DOCUMENT_DESCRIPTION_UNAVAILABLE"];
@@ -22,7 +21,6 @@ type Snapshot = {
 	totalFiles: number;
 	storageBytes: string | number;
 	storedVersions: number;
-	recentUploads: number;
 	projects: Json<DashboardProject>[];
 	files: Json<DashboardFile>[];
 	activity: Json<DashboardActivity>[];
@@ -41,8 +39,6 @@ function utc(value: string): Date {
  *  - Total files counts each file once, however many versions it has.
  *  - Storage used is what is actually on disk: every successful version,
  *    including earlier versions and files in trash, because none is deleted.
- *  - Recent uploads counts successful versions (new files and replacements)
- *    in the last 7 days.
  */
 export async function getExecutiveDashboard() {
 	await getCurrentUser();
@@ -81,9 +77,6 @@ export async function getExecutiveDashboard() {
 			(SELECT COUNT(*)::integer FROM stored) AS "totalFiles",
 			(SELECT COALESCE(SUM("fileSize"), 0)::bigint FROM document_versions WHERE state = 'READY') AS "storageBytes",
 			(SELECT COUNT(*)::integer FROM document_versions WHERE state = 'READY') AS "storedVersions",
-			(SELECT COUNT(*)::integer FROM document_versions v JOIN documents d ON d.id = v."documentId" JOIN projects p ON p.id = d."projectId"
-			  WHERE v.state = 'READY' AND d."deletedAt" IS NULL AND p."deletedAt" IS NULL
-			    AND v."uploadedAt" >= now() - make_interval(days => ${RECENT_DAYS}::integer)) AS "recentUploads",
 			COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r."createdAt" DESC, r.id) FROM recent_projects r), '[]'::jsonb) AS projects,
 			COALESCE((SELECT jsonb_agg(to_jsonb(f) ORDER BY f."uploadedAt" DESC, f."versionId" DESC) FROM latest_files f), '[]'::jsonb) AS files,
 			COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x."createdAt" DESC, x.id DESC) FROM recent_activity x), '[]'::jsonb) AS activity
@@ -95,7 +88,6 @@ export async function getExecutiveDashboard() {
 		totalFiles: snapshot.totalFiles,
 		storageBytes: Number(snapshot.storageBytes),
 		storedVersions: snapshot.storedVersions,
-		recentUploads: snapshot.recentUploads,
 		projects: snapshot.projects.map((row): DashboardProject => ({ ...row, createdAt: utc(row.createdAt) })),
 		files: snapshot.files.map((row): DashboardFile => ({ ...row, uploadedAt: utc(row.uploadedAt) })),
 		activity: snapshot.activity.map((row): DashboardActivity => ({ ...row, createdAt: utc(row.createdAt) })),

@@ -24,3 +24,8 @@ export async function listHistoricalRecords(projectId: string, requestedPage?: s
   ]);
   return { project, records, count, page };
 }
+/** How many retained progress reports a project has — the project page links to them only when there are some. */
+export async function countHistoricalRecords(projectId: string) {
+  await getCurrentUser();
+  return prisma.progressReport.count({ where: { projectId, project: { deletedAt: null } } });
+}
