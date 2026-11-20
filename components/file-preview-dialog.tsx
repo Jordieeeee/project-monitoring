@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AnchorButton } from "@/components/link-button";
 import { Button } from "@/components/ui/button";
@@ -45,9 +45,16 @@ export type PreviewableFile = {
 
 export function FilePreviewDialog({ file, open, onOpenChange }: { file: PreviewableFile; open: boolean; onOpenChange: (open: boolean) => void }) {
 	const kind = previewKindOf(file.mimeType);
+	/*
+	  Focus starts on Close, never in the preview. Left to the default, the first
+	  tab stop is the preview frame (the browser's PDF viewer, the Word iframe),
+	  and a key pressed inside a frame never reaches this dialog — so Escape did
+	  nothing (QA 2026-11-20). Tab still moves into the preview.
+	*/
+	const closeRef = useRef<HTMLButtonElement>(null);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="grid h-[min(92dvh,56rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 sm:max-w-5xl">
+			<DialogContent initialFocus={closeRef} className="grid h-[min(92dvh,56rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 sm:max-w-5xl">
 				<DialogHeader className="min-w-0 gap-1 pr-2">
 					<DialogTitle className="truncate" title={file.title}>{file.title}</DialogTitle>
 					{file.meta && <DialogDescription className="truncate">{file.meta}</DialogDescription>}
@@ -62,7 +69,7 @@ export function FilePreviewDialog({ file, open, onOpenChange }: { file: Previewa
 						</AnchorButton>
 					) : <span />}
 					<div className="flex flex-col-reverse gap-2 sm:flex-row">
-						<DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+						<DialogClose ref={closeRef} render={<Button variant="outline" />}>Close</DialogClose>
 						<AnchorButton href={file.downloadHref} variant="default">
 							<Download aria-hidden="true" />
 							Download

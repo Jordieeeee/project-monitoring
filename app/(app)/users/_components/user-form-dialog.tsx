@@ -186,7 +186,7 @@ function UserForm({ user, assignableRoles, onSaved }: { user?: EditableUser; ass
 								aria-describedby={`${id}-rules`}
 							/>
 						</Field>
-						<PasswordRequirements id={`${id}-rules`} password={password} email={email} />
+						<PasswordRequirements id={`${id}-rules`} password={password} email={email} forSomeoneElse />
 						<p className="text-xs leading-relaxed text-muted-foreground text-pretty">
 							Give it to them in person. They must replace it with their own the first time they sign in.
 						</p>

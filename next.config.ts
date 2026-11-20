@@ -11,6 +11,27 @@ const nextConfig: NextConfig = {
 	 * runs from this folder.
 	 */
 	outputFileTracingRoot: process.cwd(),
+	/** No "X-Powered-By: Next.js": it tells a scanner which exploits to try. */
+	poweredByHeader: false,
+	/**
+	 * Baseline response headers for every page (QA 2026-11-20). The app's pages
+	 * carry Archive, Delete and Sign out buttons, and with no framing rule any
+	 * other site could load them in an invisible frame and steer a signed-in
+	 * user's click (clickjacking). SAMEORIGIN still lets the file viewer frame
+	 * the file route, which sets its own stricter CSP on top.
+	 */
+	async headers() {
+		return [
+			{
+				source: "/:path*",
+				headers: [
+					{ key: "X-Frame-Options", value: "SAMEORIGIN" },
+					{ key: "X-Content-Type-Options", value: "nosniff" },
+					{ key: "Referrer-Policy", value: "same-origin" },
+				],
+			},
+		];
+	},
 	experimental: {
 		serverActions: {
 			/**

@@ -51,7 +51,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 			)}
 
 			<p className="border-t pt-5 text-xs leading-relaxed text-muted-foreground text-pretty">
-				<span className="font-medium text-foreground">Administrators</span> manage projects, files and users.{" "}
+				<span className="font-medium text-foreground">Administrators</span> and <span className="font-medium text-foreground">Finance</span> manage projects, files and users.{" "}
 				<span className="font-medium text-foreground">General Managers</span> create projects, upload files and manage users.
 				Deleting someone who has used the system only removes their access — their name stays on their past work
 				{removed > 0 ? ` (${removed} removed ${removed === 1 ? "account is" : "accounts are"} kept for the record)` : ""}.

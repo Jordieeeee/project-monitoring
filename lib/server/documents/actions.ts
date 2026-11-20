@@ -47,6 +47,16 @@ function failure(error: unknown): ActionState {
   };
 }
 
+/**
+ * What happens to the description, said truthfully: PowerPoint and ZIP files
+ * are never described automatically, so "being prepared" was a promise nothing
+ * kept for them.
+ */
+function savedDescriptionNote(manualDescription: string, mimeType: string): string {
+  if (manualDescription) return " Your description was saved with it.";
+  return canDescribe(mimeType) ? " Its description is being prepared." : "";
+}
+
 export async function uploadDocument(
   _prev: ActionState,
   form: FormData,
@@ -96,7 +106,7 @@ export async function uploadDocument(
     });
     if (existingOperation) {
       if (existingOperation.document.project.deletedAt)
-        throw new ProjectUnavailableError("This project is in Project Trash. An Admin must restore it before continuing.");
+        throw new ProjectUnavailableError("This project is no longer available. Reload the project list.");
       if (!documentId && (existingOperation.document.title !== title || existingOperation.sha256 !== createHash("sha256").update(new Uint8Array(await file.arrayBuffer())).digest("hex")))
         throw new DocumentStorageError("This upload reference belongs to different content. Select the file again to start a new upload.");
       if (
@@ -129,7 +139,7 @@ export async function uploadDocument(
       const result = await uploadByTitle({ projectTitle, scopedProjectId: projectId || undefined, title, operationId, user, bytes, inspected, description: manualDescription });
       refresh(result.projectId, result.documentId);
       scheduleDescriptions();
-      return { ok: true, message: `${result.created ? "Project created. " : ""}File saved.${manualDescription ? " Your description was preserved." : " Its description is being prepared."}` };
+      return { ok: true, message: `${result.created ? "Project created. " : ""}File saved.${savedDescriptionNote(manualDescription, inspected.mimeType)}` };
     }
     const version = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
@@ -232,7 +242,7 @@ export async function uploadDocument(
     });
     refresh(projectId, version.documentId);
     scheduleDescriptions();
-    return { ok: true, message: manualDescription ? "File saved with your description." : "File saved. Its description is being prepared." };
+    return { ok: true, message: `File saved.${savedDescriptionNote(manualDescription, inspected.mimeType)}` };
   } catch (error) {
     if (versionId)
       await prisma.documentVersion

@@ -78,7 +78,7 @@ it("does not recreate or attach files to a title reserved by a deleted project",
     if (sql.join("").includes("FOR UPDATE")) return [{ id: "project", deletedAt: new Date() }];
     return [{ id: "project" }];
   });
-  await expect(uploadByTitle(input)).rejects.toThrow("Project Trash");
+  await expect(uploadByTitle(input)).rejects.toThrow("no longer available");
   expect(mocks.projectCreate).not.toHaveBeenCalled(); expect(mocks.docCreate).not.toHaveBeenCalled();
   expect(mocks.finalize).not.toHaveBeenCalled(); expect(mocks.discard).toHaveBeenCalledWith("Staging/new-version.part");
 });

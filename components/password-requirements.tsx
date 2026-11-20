@@ -47,9 +47,16 @@ export function PasswordRequirements({
 	password,
 	email,
 	id,
+	forSomeoneElse = false,
 }: {
 	password: string;
 	email: string;
+	/**
+	 * True when an administrator is setting another person's temporary password,
+	 * so the email rule says "their", not "your" (the New user dialog read
+	 * "Is not your email address" about the new user's address).
+	 */
+	forSomeoneElse?: boolean;
 	/** Referenced by the password input's `aria-describedby`. */
 	id: string;
 }) {
@@ -83,7 +90,7 @@ export function PasswordRequirements({
 									: "text-muted-foreground text-pretty"
 							}
 						>
-							{rule.label}
+							{forSomeoneElse ? rule.label.replace(/\byour\b/, "their") : rule.label}
 							<span className="sr-only">
 								{rule.met ? " — met" : " — not yet met"}
 							</span>

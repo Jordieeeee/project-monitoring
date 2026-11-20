@@ -1,5 +1,6 @@
 "use client";
 
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/constants";
 import { AlertCircle, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ import { fileProblem, MAX_FILES_PER_BATCH, projectTitleKey } from "@/lib/upload-
 type Existing = { id: string; name: string; status: string };
 type Picked = { key: string; file: File; preview?: string };
 
-const DESCRIPTION_MAX = 2000;
+const DESCRIPTION_MAX = PROJECT_DESCRIPTION_MAX;
 
 export function NewProjectForm({ existing }: { existing: Existing[] }) {
 	const id = useId();
@@ -147,7 +148,7 @@ export function NewProjectForm({ existing }: { existing: Existing[] }) {
 						<label htmlFor={`${id}-description`} className="text-sm font-medium">
 							Description <span className="font-normal text-muted-foreground">(recommended)</span>
 						</label>
-						<span className="num text-xs text-muted-foreground" aria-hidden="true">{description.length}/{DESCRIPTION_MAX}</span>
+						<span className="num text-xs text-muted-foreground" aria-hidden="true">{description.length.toLocaleString("en-US")}/{DESCRIPTION_MAX.toLocaleString("en-US")}</span>
 					</div>
 					<Textarea
 						id={`${id}-description`}

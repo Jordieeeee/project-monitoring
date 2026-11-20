@@ -48,9 +48,9 @@ export function ProjectCard({ project, href, action }: { project: Card; href: st
 				{action && (
 					<div className="relative z-10 shrink-0">
 						{action === "archive" ? (
-							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label={<><Archive aria-hidden="true" />Archive</>} variant="tinted" size="sm" />
+							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label={<><Archive aria-hidden="true" />Archive<span className="sr-only"> {project.name}</span></>} variant="tinted" size="sm" />
 						) : (
-							<RestoreProjectDialog projectId={project.id} projectName={project.name} label={<><ArchiveRestore aria-hidden="true" />Restore</>} variant="tinted" size="sm" />
+							<RestoreProjectDialog projectId={project.id} projectName={project.name} label={<><ArchiveRestore aria-hidden="true" />Restore<span className="sr-only"> {project.name}</span></>} variant="tinted" size="sm" />
 						)}
 					</div>
 				)}

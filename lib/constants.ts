@@ -149,3 +149,11 @@ export const PROJECT_FIELD_LABELS: Record<string, string> = {
 };
 
 export const APP_NAME = "TWD Project Monitoring";
+
+/**
+ * The one limit on a project's description, for the New project form, the
+ * drawer's editor and both server actions (they used to say 2,000 and 4,000,
+ * so a description written in the drawer could never be pasted into a new
+ * project). Raised to the larger, so no saved description became too long.
+ */
+export const PROJECT_DESCRIPTION_MAX = 4000;

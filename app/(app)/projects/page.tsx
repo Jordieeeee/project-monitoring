@@ -15,6 +15,9 @@ import { ProjectDrawer } from "./_components/project-drawer";
 import { ProjectToolbar } from "./_components/project-toolbar";
 import { canArchiveProject, canRestoreProject } from "@/lib/project-lifecycle";
 
+/** Same grouping as the dashboard's figures ("2,016"), so one count never reads two ways. */
+const COUNT = new Intl.NumberFormat("en-US");
+
 export const metadata = { title: "Projects" };
 
 /*
@@ -102,7 +105,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 			) : (
 				<>
 					<p className="text-sm text-muted-foreground" aria-live="polite">
-						{pages > 1 ? `Showing ${first}–${first + projects.length - 1} of ${total} projects` : `${total} ${total === 1 ? "project" : "projects"}`}
+						{pages > 1 ? `Showing ${COUNT.format(first)}–${COUNT.format(first + projects.length - 1)} of ${COUNT.format(total)} projects` : `${COUNT.format(total)} ${total === 1 ? "project" : "projects"}`}
 					</p>
 					{/* Columns follow the space actually available, not the window: with the
 					    project drawer open beside it (desktop) the grid narrows and must reflow

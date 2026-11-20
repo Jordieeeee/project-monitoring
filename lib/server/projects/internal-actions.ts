@@ -8,7 +8,8 @@ import { lockProject, ProjectUnavailableError } from "@/lib/server/project-lock"
 import type { ActionState } from "@/lib/types/forms";
 import { ADMIN_ROLES } from "@/lib/internal-access";
 import { readOnlyReason } from "@/lib/project-lifecycle";
-class ProjectRuleError extends Error {}
+
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/constants";class ProjectRuleError extends Error {}
 function fail(error: unknown): ActionState {
   if (error instanceof ProjectRuleError || error instanceof ProjectUnavailableError)
     return { ok: false, formError: error.message };
@@ -36,10 +37,10 @@ export async function saveProjectMetadata(
   const user = await getCurrentUser();
   assertRole(user, ...ADMIN_ROLES);
   const description = String(form.get("description") ?? "").trim();
-  if (description.length > 4000)
+  if (description.length > PROJECT_DESCRIPTION_MAX)
     return {
       ok: false,
-      formError: "Description must be 4000 characters or fewer.",
+      formError: `Keep the description to ${PROJECT_DESCRIPTION_MAX.toLocaleString("en-US")} characters or fewer.`,
     };
   try {
     await prisma.$transaction(async (tx) => {

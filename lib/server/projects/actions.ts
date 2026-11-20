@@ -15,6 +15,7 @@ import type { ActionState } from "@/lib/types/projects";
 
 import { INTERNAL_ROLES } from "@/lib/internal-access";
 
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/constants";
 /** A rule violation the user can understand and act on. */
 class RegistryError extends Error {}
 
@@ -207,7 +208,7 @@ export async function createProject(_prev: CreateProjectState, form: FormData): 
 	const fieldErrors: Record<string, string[]> = {};
 	if (!name) fieldErrors.name = ["Enter a project title."];
 	else if (name.length > 200) fieldErrors.name = ["Keep the title to 200 characters or fewer."];
-	if (description.length > 2000) fieldErrors.description = ["Keep the description to 2,000 characters or fewer."];
+	if (description.length > PROJECT_DESCRIPTION_MAX) fieldErrors.description = [`Keep the description to ${PROJECT_DESCRIPTION_MAX.toLocaleString("en-US")} characters or fewer.`];
 	if (Object.keys(fieldErrors).length) return { ok: false, fieldErrors };
 
 	const ipAddress = await clientIp();

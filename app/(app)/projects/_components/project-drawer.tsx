@@ -55,10 +55,10 @@ import { RestoreProjectDialog } from "./restore-project-dialog";
   re-rendered on the server just to change `?project=`.
 
   Refined 2026-11-20 (the user's call):
-  - From `lg` up it is NON-MODAL: no backdrop, no focus trap, and pressing
+  - From `xl` up it is NON-MODAL: no backdrop, no focus trap, and pressing
     outside does not close it, so the grid stays sharp and clickable beside it
     and pressing another card swaps the drawer's project in place (the Linear /
-    Jira side panel). Below `lg` it covers the screen and stays modal.
+    Jira side panel). Below `xl` it covers the screen and stays modal.
   - Project actions are visible buttons right of the title: Mark as completed /
     Reopen, Archive / Restore (a ⋯ menu was tried and dropped the same day —
     it hid them).
@@ -68,13 +68,19 @@ import { RestoreProjectDialog } from "./restore-project-dialog";
     dragging.
 */
 
-const DESKTOP = "(min-width: 1024px)";
+/*
+  `xl` (1280px), not `lg`: at 1024px the 16rem sidebar plus the 36rem drawer
+  left the grid ~150px wide — cards truncated to "20…" and a search box with no
+  room to type (QA 2026-11-20). At 1280px the grid keeps one full 19rem column.
+  Between `lg` and `xl` the drawer is the modal overlay it is on a tablet.
+*/
+const DESKTOP = "(min-width: 1280px)";
 function subscribeDesktop(onChange: () => void) {
 	const query = window.matchMedia(DESKTOP);
 	query.addEventListener("change", onChange);
 	return () => query.removeEventListener("change", onChange);
 }
-/** True from `lg` up, where the drawer sits beside a usable grid. Server render assumes a phone. */
+/** True from `xl` up, where the drawer sits beside a usable grid. Server render assumes a phone. */
 function useDesktop() {
 	return useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => false);
 }
@@ -140,7 +146,7 @@ export function ProjectDrawer() {
 			disablePointerDismissal={desktop}
 		>
 			<Drawer.Portal>
-				<Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/20 lg:hidden transition-opacity duration-(--duration-enter) data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[1px]" />
+				<Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/20 xl:hidden transition-opacity duration-(--duration-enter) data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[1px]" />
 				<Drawer.Viewport className="pointer-events-none fixed inset-0 z-50 flex justify-end">
 					<Drawer.Popup className="pointer-events-auto relative flex h-dvh w-full max-w-xl flex-col border-l bg-background text-foreground shadow-2xl outline-none [transform:translateX(var(--drawer-swipe-movement-x))] transition-transform duration-(--duration-enter) ease-(--ease-out) data-ending-style:translate-x-full data-ending-style:duration-(--duration-exit) data-starting-style:translate-x-full">
 						{panel === undefined ? <DrawerSkeleton /> : panel === null ? <Missing /> : <PanelBody panel={panel} onChanged={changed} />}
@@ -240,7 +246,7 @@ function PanelBody({ panel, onChanged }: { panel: ProjectPanel; onChanged: () =>
 			{/* Title left, actions right, Close last (from `sm`). Below `sm` the drawer is
 			    phone-width, so the actions drop to their own row under the title rather
 			    than squeezing it to a word per line. At least --app-header-height tall,
-			    so beside the non-modal drawer (lg) its rule continues the app header's. */}
+			    so beside the non-modal drawer (xl) its rule continues the app header's. */}
 			<header className="grid min-h-(--app-header-height) shrink-0 grid-cols-[minmax(0,1fr)_auto] content-center items-start gap-x-2 gap-y-3 border-b px-5 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:px-6">
 				<div className="col-start-1 row-start-1 min-w-0">
 					<Drawer.Title className="text-lg leading-snug font-semibold tracking-tight break-words text-balance">{project.name}</Drawer.Title>
@@ -607,7 +613,7 @@ function DeletedFiles({ files, canRestore, onChanged }: { files: ProjectFile[]; 
 										onChanged();
 									}}
 								>
-									<ArchiveRestore aria-hidden="true" />Restore
+									<ArchiveRestore aria-hidden="true" />Restore<span className="sr-only"> {file.title}</span>
 								</Button>
 							)}
 						</li>

@@ -120,6 +120,27 @@ export function WordView({ href }: { href: string }) {
 		};
 	}, [bytes, frameReady]);
 
+	/*
+	  Escape must still close the viewer when focus is inside the preview. The
+	  frame is its own document, so a key pressed there never reaches the
+	  dialog's listener on this one — and the dialog's first tab stop IS the
+	  frame, so focus starts there (QA 2026-11-20: Escape did nothing). The
+	  frame shares this origin (sandbox="allow-same-origin", no scripts), so its
+	  Escape is re-dispatched from the <iframe> element, where it bubbles up as
+	  if pressed on the page.
+	*/
+	useEffect(() => {
+		const element = frame.current;
+		const doc = element?.contentDocument;
+		if (!frameReady || !element || !doc) return;
+		function forwardEscape(event: KeyboardEvent) {
+			if (event.key !== "Escape") return;
+			element!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+		}
+		doc.addEventListener("keydown", forwardEscape);
+		return () => doc.removeEventListener("keydown", forwardEscape);
+	}, [frameReady]);
+
 	return (
 		<div className="relative size-full">
 			{status !== "ready" && <div className="absolute inset-0"><StatusPanel status={status} /></div>}

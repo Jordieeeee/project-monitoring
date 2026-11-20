@@ -105,6 +105,9 @@ export default function LoginPage() {
 	const [password, setPassword] = useState("");
 	const [remember, setRemember] = useState(false);
 	const [error, setError] = useState("");
+	// Which fields the current error is about. A credential failure marks both;
+	// a missing field marks only itself.
+	const [invalid, setInvalid] = useState({ email: false, password: false });
 	const [loading, setLoading] = useState(false);
 	const router = useRouter();
 
@@ -135,8 +138,23 @@ export default function LoginPage() {
 
 	async function handleLogin(event: { preventDefault: () => void }) {
 		event.preventDefault();
+		// An empty field is not a failed sign-in: say what is missing, and do not
+		// spend a server round trip (and a throttle slot) on it. This reveals
+		// nothing about any account, so it may differ from the credential message.
+		if (!email.trim() || !password) {
+			setInvalid({ email: !email.trim(), password: !password });
+			setError(
+				!email.trim() && !password
+					? "Enter your username or email and your password."
+					: !email.trim()
+						? "Enter your username or email."
+						: "Enter your password.",
+			);
+			return;
+		}
 		setLoading(true);
 		setError("");
+		setInvalid({ email: false, password: false });
 
 		try {
 			const formData = new FormData();
@@ -148,6 +166,7 @@ export default function LoginPage() {
 				// Only the FAILURE path releases the button. The user is staying on
 				// this screen, and the error message below is now the feedback.
 				setLoading(false);
+				setInvalid({ email: true, password: true });
 				setError(SIGN_IN_FAILURES[result.reason]);
 				return;
 			}
@@ -233,8 +252,8 @@ export default function LoginPage() {
 						managed by Tanauan Water District.
 					</p>
 					<p className="mt-4 text-sm leading-relaxed text-muted-foreground text-pretty">
-						Projects, their milestones and every contract, plan, report and
-						site photo, in one place. Each upload, edit and decision is
+						Every project and its contracts, plans, reports and site
+						photos, in one place. Each upload, edit and decision is
 						recorded permanently against the person who made it.
 					</p>
 				</div>
@@ -315,7 +334,7 @@ export default function LoginPage() {
 									spellCheck={false}
 									autoFocus
 									required
-									aria-invalid={error !== "" || undefined}
+									aria-invalid={invalid.email || undefined}
 								/>
 							</Field>
 
@@ -325,7 +344,7 @@ export default function LoginPage() {
 									value={password}
 									onChange={setPassword}
 									required
-									invalid={error !== ""}
+									invalid={invalid.password}
 									icon={<Lock aria-hidden="true" />}
 								/>
 							</Field>

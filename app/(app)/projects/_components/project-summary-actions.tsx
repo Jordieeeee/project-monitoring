@@ -1,5 +1,6 @@
 "use client";
 
+import { PROJECT_DESCRIPTION_MAX } from "@/lib/constants";
 import { Pencil } from "lucide-react";
 import { useState, useTransition } from "react";
 
@@ -66,7 +67,7 @@ export function ProjectDescription({ projectId, description, editable, onSaved, 
 	return (
 		<form action={save} className="space-y-3">
 			<label htmlFor="drawer-description" className="block text-sm font-medium">Description</label>
-			<Textarea id="drawer-description" name="description" defaultValue={description ?? ""} maxLength={4000} rows={4} autoFocus />
+			<Textarea id="drawer-description" name="description" defaultValue={description ?? ""} maxLength={PROJECT_DESCRIPTION_MAX} rows={4} autoFocus />
 			{error && <FormAlert>{error}</FormAlert>}
 			<div className="flex gap-2">
 				<Button type="submit" size="sm" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
@@ -117,8 +118,8 @@ export function CompletionDialog({ projectId, projectName, completed, open, onOp
 						<DialogTitle>{completed ? `Reopen “${projectName}”?` : `Mark “${projectName}” as completed?`}</DialogTitle>
 						<DialogDescription>
 							{completed
-								? "The project returns to Ongoing. Its files and history are unchanged."
-								: "The project moves to Completed and is counted as completed on the dashboard. Its files and history are unchanged, and it can be reopened at any time."}
+								? "The project returns to Ongoing, and its files and description can be changed again. Its history is unchanged."
+								: "The project moves to Completed and becomes read-only: its files can be viewed and downloaded, but nothing can be uploaded, replaced, renamed or deleted until it is reopened. Its files and history are unchanged."}
 						</DialogDescription>
 						<p className="text-xs text-muted-foreground">This change is recorded in the project’s audit trail under your name.</p>
 					</DialogHeader>
