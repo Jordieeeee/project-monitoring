@@ -54,7 +54,7 @@ const tx = {
 	},
 	accountCode: { deleteMany: (args: unknown) => calls.codesDeleted(args) },
 	activityLog: { create: (args: unknown) => calls.audit(args) },
-	$queryRaw: async () => [],
+	$queryRaw: async () => [{ username: "jreyes" }],
 };
 vi.mock("@/lib/prisma", () => ({
 	prisma: {
@@ -168,6 +168,14 @@ describe("deleteUser", () => {
 		expect(calls.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "DEACTIVATED" }) }));
 		expect(deleteUserSessions).toHaveBeenCalledWith(tx, "target");
 		expect(audit()).toMatchObject({ action: "USER_REMOVED", details: expect.objectContaining({ recordsKept: 12 }) });
+	});
+
+	it("🔴 a removed account gives up its username, and the audit row keeps the old one", async () => {
+		recordCountsFor.mockResolvedValue(3);
+		await deleteUser("target", EMPTY, new FormData());
+		const parked = calls.update.mock.calls.at(-1)?.[0] as { data: { username: string } };
+		expect(parked.data.username).toBe("removed-target");
+		expect(audit()).toMatchObject({ details: expect.objectContaining({ username: "jreyes", usernameReleasedTo: "removed-target" }) });
 	});
 
 	it("🔴 refuses to delete yourself or the last active administrator", async () => {

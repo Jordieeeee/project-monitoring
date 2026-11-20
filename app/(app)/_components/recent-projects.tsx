@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { cn } from "@/lib/utils";
+
+import { ProjectDrawerLink, PROJECTS_PATH } from "./project-drawer-link";
 
 export type RecentProject = { id: string; name: string };
 
@@ -21,12 +22,12 @@ export function RecentProjects({ projects }: { projects: RecentProject[] }) {
 		<nav aria-label="Recent projects" className="mt-1 ml-[1.375rem] border-l pl-2">
 			<ul className="flex flex-col gap-0.5 py-1">
 				{projects.map((project) => {
-					const current = pathname === "/projects" && open === project.id;
+					const current = pathname === PROJECTS_PATH && open === project.id;
 					return (
 						<li key={project.id}>
-							<Link
-								href={`/projects?project=${encodeURIComponent(project.id)}`}
-								scroll={false}
+							<ProjectDrawerLink
+								projectId={project.id}
+								href={`${PROJECTS_PATH}?project=${encodeURIComponent(project.id)}`}
 								aria-current={current ? "page" : undefined}
 								title={project.name}
 								className={cn(
@@ -35,7 +36,7 @@ export function RecentProjects({ projects }: { projects: RecentProject[] }) {
 								)}
 							>
 								{project.name}
-							</Link>
+							</ProjectDrawerLink>
 						</li>
 					);
 				})}

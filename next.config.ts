@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 import { MAX_ATTACHMENT_BYTES } from "./lib/attachments";
 
 const nextConfig: NextConfig = {
+	/**
+	 * The app's own folder. Without it Next looks upward for a lockfile, and a
+	 * stray package-lock.json in a parent folder (one exists on the development
+	 * Mac) makes every `next start` print a workspace-root warning. Every way
+	 * this app is started (`npm run`, the Windows service, the systemd unit)
+	 * runs from this folder.
+	 */
+	outputFileTracingRoot: process.cwd(),
 	experimental: {
 		serverActions: {
 			/**

@@ -731,7 +731,8 @@ async function health() {
     const scanner = scannerConfiguration();
     const { stdout } = await run(
       scanner.executable,
-      [...scanner.args.filter((arg) => arg.startsWith("--database=")), "--version"],
+      // clamdscan reports the loaded signatures of the daemon its config names.
+      [...scanner.args.filter((arg) => arg.startsWith("--database=") || arg.startsWith("--config-file=")), "--version"],
       { timeout: 30000, maxBuffer: 65536, windowsHide: true },
     );
     signaturesBuiltAt = signatureDateFromVersion(stdout);

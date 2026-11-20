@@ -1,9 +1,10 @@
-import { CalendarDays, Clock3, FileStack, FolderClosed } from "lucide-react";
-import Link from "next/link";
+import { Archive, ArchiveRestore, CalendarDays, Clock3, FileStack, FolderClosed } from "lucide-react";
 
 import { formatDate } from "@/lib/periods";
 import type { ProjectCard as Card } from "@/lib/server/projects/queries";
 import { cn } from "@/lib/utils";
+
+import { ProjectDrawerLink } from "../../_components/project-drawer-link";
 
 import { ArchiveProjectDialog } from "./archive-project-dialog";
 import { ProjectStatusBadge } from "./project-status-badge";
@@ -38,18 +39,18 @@ export function ProjectCard({ project, href, action }: { project: Card; href: st
 				</span>
 				<div className="min-w-0 flex-1">
 					<h2 className="line-clamp-2 text-base leading-snug font-semibold tracking-tight break-words group-hover:text-primary">
-						<Link href={href} scroll={false} className="outline-none after:absolute after:inset-0 after:rounded-xl">
+						<ProjectDrawerLink projectId={project.id} href={href} className="outline-none after:absolute after:inset-0 after:rounded-xl">
 							{project.name}
-						</Link>
+						</ProjectDrawerLink>
 					</h2>
 					{project.status !== "ONGOING" && <ProjectStatusBadge status={project.status} className="mt-1.5" />}
 				</div>
 				{action && (
 					<div className="relative z-10 shrink-0">
 						{action === "archive" ? (
-							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label="Archive" size="sm" />
+							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label={<><Archive aria-hidden="true" />Archive</>} variant="tinted" size="sm" />
 						) : (
-							<RestoreProjectDialog projectId={project.id} projectName={project.name} label="Restore" size="sm" />
+							<RestoreProjectDialog projectId={project.id} projectName={project.name} label={<><ArchiveRestore aria-hidden="true" />Restore</>} variant="tinted" size="sm" />
 						)}
 					</div>
 				)}

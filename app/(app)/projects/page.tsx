@@ -71,7 +71,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 				actions={
 					<>
 						{filter !== "ARCHIVED" && (
-							<LinkButton variant="ghost" href="/projects?filter=ARCHIVED">
+							<LinkButton variant="tinted" href="/projects?filter=ARCHIVED">
 								<Archive aria-hidden="true" />Archive
 							</LinkButton>
 						)}

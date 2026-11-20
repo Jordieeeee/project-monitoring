@@ -23,6 +23,18 @@ export function usernameProblem(value: string): string | null {
 	return null;
 }
 
+/**
+ * The username a REMOVED account is parked on, so its old one can be reused.
+ * An account with records is never erased — its row stays so past work keeps
+ * its author — but it cannot sign in either, so there is no reason for it to
+ * keep holding a name somebody current wants. Derived from the id rather than
+ * the old name: unique without a lookup, valid under USERNAME_PATTERN, and
+ * plainly not a person's sign-in name. The old name is kept in the audit row.
+ */
+export function releasedUsername(userId: string): string {
+	return `removed-${userId.toLowerCase().replace(/[^a-z0-9]/g, "")}`.slice(0, USERNAME_MAX);
+}
+
 /** A starting suggestion from a full name: "Maria Dela Cruz" → "mdelacruz". */
 export function suggestUsername(fullName: string): string {
 	const words = fullName

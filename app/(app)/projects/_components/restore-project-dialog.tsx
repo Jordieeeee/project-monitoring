@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,11 +27,13 @@ export function RestoreProjectDialog({
 	projectId,
 	projectName,
 	label = "Restore project",
+	variant = "outline",
 	size = "default",
 }: {
 	projectId: string;
 	projectName: string;
-	label?: string;
+	label?: ReactNode;
+	variant?: "outline" | "tinted";
 	size?: "default" | "sm";
 }) {
 	const [requestedOpen, setRequestedOpen] = useState(false);
@@ -44,7 +46,7 @@ export function RestoreProjectDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={setRequestedOpen}>
-			<DialogTrigger render={<Button variant="outline" size={size} />}>
+			<DialogTrigger render={<Button variant={variant} size={size} />}>
 				{label}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-md">

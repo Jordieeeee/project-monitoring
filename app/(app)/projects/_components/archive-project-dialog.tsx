@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,8 +36,8 @@ export function ArchiveProjectDialog({
 }: {
 	projectId: string;
 	projectName: string;
-	label?: string;
-	variant?: "outline" | "destructive";
+	label?: ReactNode;
+	variant?: "outline" | "tinted" | "destructive";
 	size?: "default" | "sm";
 }) {
 	const [requestedOpen, setRequestedOpen] = useState(false);

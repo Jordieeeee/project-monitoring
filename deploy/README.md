@@ -69,6 +69,48 @@ Run `"C:\Program Files\ClamAV\freshclam.exe" --config-file="D:\TWD-Repository\Sc
 Step 8 schedules it four times a day. **Uploads stop when signatures are more than 3 days old.**
 Linux: the `clamav-freshclam` service keeps `/var/lib/clamav` current. Leave `DOCUMENT_SCANNER_DATABASE` unset there.
 
+### Faster scanning with the ClamAV daemon (optional, recommended)
+
+`clamscan.exe` loads every signature again for each file: measured on the development Mac at
+**about 10 seconds and 800 MB of memory per upload**, which is most of what a person waits for. The ClamAV daemon
+(`clamd`) loads them once and scans a file in **well under a tenth of a second**. The cost is
+that `clamd` keeps roughly 1 GB of memory in use all the time — decide with that in mind on a
+PC somebody also works on.
+
+1. Create `D:\TWD-Repository\Scanner\clamd.conf` (the last seven lines are the upload policy
+   `clamscan` is otherwise given by the app; `npm run storage:check` refuses a daemon without
+   them):
+
+   ```text
+   TCPSocket 3310
+   TCPAddr 127.0.0.1
+   DatabaseDirectory D:\TWD-Repository\Scanner\database
+   FailIfCvdOlderThan 3
+   AlertEncrypted yes
+   AlertExceedsMax yes
+   MaxFileSize 21M
+   MaxScanSize 100M
+   MaxRecursion 16
+   StreamMaxLength 25M
+   ```
+
+2. Install and start it as a Windows service with ClamAV's own `clamd.exe --install-service`
+   (see ClamAV's Windows documentation), then `net start clamd`. 🟡 **Not yet tried on a
+   Windows PC:** ClamAV's Windows service reads `clamd.conf` from its install folder unless
+   told otherwise, so check `clamdscan --config-file=… --ping 3` answers `PONG` before step 3.
+   Keep the freshclam task from step 8, and add
+   `NotifyClamd D:\TWD-Repository\Scanner\clamd.conf` to freshclam.conf so the daemon picks up
+   new signatures.
+3. In `.env.local`: `DOCUMENT_SCANNER_EXECUTABLE=C:/Program Files/ClamAV/clamdscan.exe`,
+   `DOCUMENT_SCANNER_CONFIG=D:/TWD-Repository/Scanner/clamd.conf`, and **remove**
+   `DOCUMENT_SCANNER_DATABASE` (the app refuses it with clamdscan, because clamd reads
+   `DatabaseDirectory` instead).
+4. Run `npm run storage:check`, then restart the app.
+
+Files are **streamed** to the daemon, so `clamd` never needs access to the private uploads folder.
+If the daemon stops, uploads are refused with "the scanner is unavailable" and nothing is
+published — the same as a missing `clamscan.exe`. To go back, restore the three values above.
+
 ## 4. Database
 
 PostgreSQL runs on this PC and is reachable from this PC only.
@@ -122,7 +164,7 @@ npm run build
 Then run `npm run storage:check -- --init` as `twdsvc`. It verifies:
 - the private folder;
 - hard-link support, which needs NTFS (exFAT/FAT32 fail);
-- that the scanner accepts a clean PDF and rejects the EICAR test string.
+- that the scanner accepts a clean PDF and rejects the EICAR test string and a password-protected ZIP.
 
 ## 6. Services
 

@@ -29,7 +29,7 @@ export function DeleteUserDialog({ user }: { user: { id: string; name: string; h
 					<DialogTitle>Delete {user.name}?</DialogTitle>
 					<DialogDescription>
 						{user.hasRecords
-							? `${user.name} will be signed out everywhere and will no longer be able to sign in. Their uploads and history stay on record under their name, so the account itself is kept but hidden from this list.`
+							? `${user.name} will be signed out everywhere and will no longer be able to sign in. Their uploads and history stay on record under their name, so the account itself is kept but hidden from this list. Their username becomes free for someone else.`
 							: `${user.name} has not done anything in the system yet, so the account will be deleted permanently. This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>

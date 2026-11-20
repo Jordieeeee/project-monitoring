@@ -9,6 +9,9 @@ export function DescriptionStatus({ state }: { state: string }) {
     if (!waiting) return;
     let attempts=0;
     const timer=setInterval(()=>{
+      // A background tab re-rendering the whole page every 5 s helps nobody;
+      // those ticks are not counted, so the 12 checks are all ones somebody saw.
+      if (document.visibilityState === "hidden") return;
       const editor=document.activeElement?.closest("form[data-track-changes]");
       const unsaved = Array.from(document.querySelectorAll<HTMLTextAreaElement>("form[data-track-changes] textarea")).some(field => field.value !== field.defaultValue);
       if (!editor && !unsaved) router.refresh();

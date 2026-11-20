@@ -123,17 +123,28 @@ export function UploadTrayProvider({ children }: { children: ReactNode }) {
 	const pump = useCallback(async () => {
 		if (running.current) return;
 		running.current = true;
+		let savedAny = false;
 		try {
 			for (;;) {
 				const next = jobsRef.current.find((job) => job.status === "queued");
 				if (!next) break;
 				patch(next.key, { status: "uploading", progress: 0, message: undefined });
 				try {
-					const result = await send(next, (fraction) => patch(next.key, fraction >= 1 ? { status: "checking", progress: 1 } : { progress: fraction }));
+					// Progress events arrive many times a second; re-render the tray only
+					// when the shown percentage actually moves.
+					let shown = -1;
+					const result = await send(next, (fraction) => {
+						const percent = Math.floor(fraction * 100);
+						if (percent === shown) return;
+						shown = percent;
+						patch(next.key, fraction >= 1 ? { status: "checking", progress: 1 } : { progress: fraction });
+					});
 					if (result.ok) {
 						patch(next.key, { status: "saved", progress: 1, message: undefined });
+						// The open drawer reloads its own file list (one query) per file;
+						// the page behind it is refreshed once, when the queue drains.
 						window.dispatchEvent(new CustomEvent(UPLOADS_CHANGED, { detail: { projectId: next.projectId } }));
-						router.refresh();
+						savedAny = true;
 					} else {
 						patch(next.key, { status: "failed", message: result.formError ?? "The file could not be saved." });
 					}
@@ -143,6 +154,10 @@ export function UploadTrayProvider({ children }: { children: ReactNode }) {
 			}
 		} finally {
 			running.current = false;
+			// One server refresh per batch, not per file: twenty files used to
+			// re-render the whole shell (sidebar, grid, counts) twenty times while
+			// the next upload was competing for the same connection.
+			if (savedAny) router.refresh();
 		}
 	}, [patch, router]);
 

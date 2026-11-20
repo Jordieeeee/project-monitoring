@@ -1,5 +1,11 @@
 /**
- * Integration test — runs against the real database (`npm run test:integration`).
+ * Integration test — runs against a real PostgreSQL database (`npm run test:integration`).
+ *
+ * 🔴 Like local-auth.integration.test.ts, it refuses to run unless
+ * TWD_TEST_DATABASE_URL names a disposable database on this machine, and it
+ * never falls back to DATABASE_URL. It used to read DATABASE_URL from
+ * .env.local — the live `twd` database on the office PC — and only a missing
+ * seeded account stopped it writing there (found 2026-11-20).
  *
  * The mocked unit tests cannot catch a misconfigured query, a wrong Prisma
  * select, a missing column or an RLS state that blocks the app's own role.
@@ -9,10 +15,16 @@
  * Only identity and Next.js request plumbing are faked; `@/lib/prisma` is real.
  */
 
-import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-config({ path: ".env.local" });
+const testDatabase = process.env.TWD_TEST_DATABASE_URL ?? "";
+if (!/^postgres(ql)?:\/\/[^@/]*@(127\.0\.0\.1|localhost)(:\d+)?\//.test(testDatabase)) {
+	throw new Error(
+		"Set TWD_TEST_DATABASE_URL to a disposable, fully migrated PostgreSQL database on 127.0.0.1 or localhost. This suite never runs against the live database.",
+	);
+}
+// lib/prisma.ts reads DATABASE_URL when it is first imported, below.
+process.env.DATABASE_URL = testDatabase;
 
 type SessionUser = { id: string; orgId: string; role: string };
 

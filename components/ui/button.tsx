@@ -25,6 +25,17 @@ const buttonVariants = cva(
         // secondary action on a row competed equally with the one that mattered.
         ghost:
           "bg-transparent text-secondary-foreground hover:bg-secondary aria-expanded:bg-secondary dark:hover:bg-muted/50",
+        // A coloured secondary action (2026-11-20): primary-blue text on a blue
+        // tint with a visible border, filling solid on hover. For a row or card
+        // action that must be easy to find but is NOT destructive — Archive on a
+        // project card deletes nothing, so it must not be red. Measured: label
+        // 7.33:1 light / 6.44:1 dark on its fill, 8.28 / 9.04 on hover; border
+        // 3.09 / 3.92 against the card, so the control's edge clears 3:1.
+        // 🔴 The dark fill needs its own `dark:hover:` / `dark:aria-expanded:`:
+        // `dark:bg-primary/15` outranks a plain `hover:bg-primary`, so hovering
+        // in dark mode used to keep the dim fill while the label turned dark.
+        tinted:
+          "border-primary/60 bg-secondary text-primary hover:border-primary hover:bg-primary hover:text-primary-foreground aria-expanded:bg-primary aria-expanded:text-primary-foreground dark:bg-primary/15 dark:hover:bg-primary dark:aria-expanded:bg-primary",
         destructive:
           "border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "border-border bg-secondary text-secondary-foreground hover:bg-border",

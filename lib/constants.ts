@@ -98,6 +98,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	USER_UPDATED: "Account details changed",
 	USER_REMOVED: "Account removed (records kept)",
 	USER_DELETED: "Account deleted",
+	// Written by hand on 2026-11-20 for accounts removed before Delete began
+	// releasing usernames (details: from, to). Delete records the same in USER_REMOVED.
+	USER_USERNAME_RELEASED: "Username freed for reuse",
 	// Written once, by scripts/migrate-to-local.mjs, when the database left Supabase.
 	DATABASE_MOVED_TO_LOCAL: "Database moved to the office server",
 	// Written by the move to local sign-in when an account adopted the address

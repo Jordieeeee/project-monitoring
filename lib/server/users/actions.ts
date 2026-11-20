@@ -17,6 +17,7 @@ import { hashPassword } from "@/lib/server/auth/password";
 import { deleteUserSessions } from "@/lib/server/auth/session";
 import { allRulesMet, PASSWORD_RULES_SENTENCE } from "@/lib/password-reset";
 import type { IssuedCode, UserActionState } from "@/lib/types/users";
+import { releasedUsername } from "@/lib/usernames";
 import {
 	ORG_TYPE_FOR_ROLE,
 	resendRefusalMessage,
@@ -934,19 +935,28 @@ export async function deleteUser(targetId: string, _prevState: UserActionState, 
 				if (remaining === 0) throw new ProvisioningError(`${target.name} is the only active administrator and cannot be deleted. Make someone else an Administrator first.`);
 			}
 			// Locks the row so a sign-in or upload cannot slip in between the count and the delete.
-			await tx.$queryRaw`SELECT id FROM users WHERE id = ${targetId} FOR UPDATE`;
+			const [locked] = await tx.$queryRaw<{ username: string }[]>`SELECT username FROM users WHERE id = ${targetId} FOR UPDATE`;
 			const records = await recordCountsFor(tx, targetId);
-			const details = { name: target.name, email: target.email, role: target.role };
+			const details = { name: target.name, email: target.email, role: target.role, username: locked?.username ?? null };
 			if (records === 0) {
 				await tx.accountCode.deleteMany({ where: { userId: targetId } });
 				await tx.user.delete({ where: { id: targetId } });
 				await tx.activityLog.create({ data: auditData(actor, targetId, "USER_DELETED", details, ipAddress) });
 				return true;
 			}
-			await tx.user.update({ where: { id: targetId }, data: { status: "DEACTIVATED", deactivatedAt: new Date(), deactivatedById: actor.id, mustChangePassword: false } });
+			// The row stays for its records, but it gives up its username so the name
+			// can be reused (it can no longer sign in, so nothing needs it). The old
+			// name is in `details.username`. See releasedUsername().
+			const parkedUsername = releasedUsername(targetId);
+			await tx.user.update({
+				where: { id: targetId },
+				data: { status: "DEACTIVATED", deactivatedAt: new Date(), deactivatedById: actor.id, mustChangePassword: false, username: parkedUsername },
+			});
 			const sessionsEnded = await deleteUserSessions(tx, targetId);
 			await revokeAccountCodes(tx, targetId);
-			await tx.activityLog.create({ data: auditData(actor, targetId, "USER_REMOVED", { ...details, recordsKept: records, sessionsEnded }, ipAddress) });
+			await tx.activityLog.create({
+				data: auditData(actor, targetId, "USER_REMOVED", { ...details, recordsKept: records, sessionsEnded, usernameReleasedTo: parkedUsername }, ipAddress),
+			});
 			return false;
 		});
 		revalidatePath("/users");

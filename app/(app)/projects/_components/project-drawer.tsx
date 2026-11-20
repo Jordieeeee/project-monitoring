@@ -4,7 +4,7 @@ import { Drawer } from "@base-ui/react/drawer";
 import { Menu } from "@base-ui/react/menu";
 import { ArchiveRestore, Download, ExternalLink, Eye, FilePen, History, MoreHorizontal, RefreshCw, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FileDropZone } from "@/components/file-drop-zone";
@@ -28,6 +28,7 @@ import { EMPTY_ACTION_STATE } from "@/lib/types/forms";
 import { ACCEPTED_FILES } from "@/lib/upload-queue";
 import { cn } from "@/lib/utils";
 
+import { closeProjectDrawer } from "../../_components/project-drawer-link";
 import { ProjectStatusBadge } from "./project-status-badge";
 
 /*
@@ -42,6 +43,9 @@ import { ProjectStatusBadge } from "./project-status-badge";
   linked, Back closes it, and the sidebar's recent projects open it. The
   drawer opens at once with a skeleton and fetches its contents through a
   Server Function, rather than waiting for a page navigation to finish.
+  Opening and closing write the URL with the History API
+  (`ProjectDrawerLink`, `closeProjectDrawer`), so the grid behind it is not
+  re-rendered on the server just to change `?project=`.
 */
 
 const versionHref = (file: ProjectFile, download = false) =>
@@ -50,7 +54,6 @@ const versionHref = (file: ProjectFile, download = false) =>
 export function ProjectDrawer() {
 	const params = useSearchParams();
 	const router = useRouter();
-	const pathname = usePathname();
 	const projectId = params.get("project");
 	const [panel, setPanel] = useState<ProjectPanel | null | undefined>(undefined);
 	const request = useRef(0);
@@ -83,19 +86,13 @@ export function ProjectDrawer() {
 		return () => window.removeEventListener(UPLOADS_CHANGED, onChange);
 	}, [projectId, reload]);
 
-	function close() {
-		const next = new URLSearchParams(params.toString());
-		next.delete("project");
-		router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
-	}
-
 	const changed = useCallback(() => {
 		if (projectId) void reload(projectId);
 		router.refresh();
 	}, [projectId, reload, router]);
 
 	return (
-		<Drawer.Root open={Boolean(projectId)} onOpenChange={(open) => { if (!open) close(); }} swipeDirection="right">
+		<Drawer.Root open={Boolean(projectId)} onOpenChange={(open) => { if (!open) closeProjectDrawer(); }} swipeDirection="right">
 			<Drawer.Portal>
 				<Drawer.Backdrop className="fixed inset-0 z-50 bg-foreground/20 transition-opacity duration-(--duration-enter) data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-[1px]" />
 				<Drawer.Viewport className="fixed inset-0 z-50 flex justify-end">
