@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { TwdSeal } from "@/components/brand";
 
-import { BlueprintBackdrop } from "./_components/blueprint-backdrop";
+import { SigninBackdrop } from "./_components/signin-backdrop";
 import { ConnectionStatus } from "./_components/connection-status";
 import { SignInForm } from "./_components/sign-in-form";
 
@@ -65,7 +65,7 @@ export default function LoginPage() {
 		  viewport and pushes the button under the URL bar.
 		*/
 		<div className="relative isolate flex min-h-dvh flex-col bg-background">
-			<BlueprintBackdrop />
+			<SigninBackdrop />
 
 			<header className="relative mx-auto w-full max-w-xl page-gutter pt-6 sm:pt-8 lg:max-w-7xl lg:pt-10">
 				<div className="flex items-center gap-4 animate-in fade-in duration-[240ms] ease-out sm:gap-5 lg:gap-6">
