@@ -31,7 +31,8 @@ export const metadata = { title: "Projects" };
   by `?project=<id>`, so it can be linked and Back closes it.
 
   Archived projects are reached from the header's Archive button
-  (`?filter=ARCHIVED`), not a separate route; the status dropdown is gone.
+  (`?filter=ARCHIVED`), not a separate route. The toolbar's All · Ongoing ·
+  Completed control (2026-11-22) narrows the main view by status.
   There is no project trash (retired 2026-11-19): a project that leaves
   day-to-day work is archived, and Restore brings it back. Old `?trash=1`
   links land on the Archive, where the former trash contents now are.
@@ -61,6 +62,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 		return `/projects?${params}`;
 	};
 	const narrowed = Boolean(q) || filter !== "current" || Boolean(range);
+	// Ongoing and Completed are tabs of the main view, picked in the toolbar, so
+	// the title stays "Projects"; Archive and "All projects" (the dashboard's
+	// total) are separate views and keep their own title and breadcrumb.
+	const mainView = filter === "current" || filter === "ONGOING" || filter === "COMPLETED";
 	const first = (page - 1) * PROJECTS_PER_PAGE + 1;
 
 	return (
@@ -68,8 +73,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 			{/* With no "Show" dropdown, the title is what says which view this
 			    is (Archived, All projects), and the breadcrumb is the way back. */}
 			<PageHeader
-				title={filter === "current" ? "Projects" : PROJECT_FILTERS[filter]}
-				breadcrumbs={filter === "current" ? undefined : [{ href: "/projects", label: "Projects" }]}
+				title={mainView ? "Projects" : PROJECT_FILTERS[filter]}
+				breadcrumbs={mainView ? undefined : [{ href: "/projects", label: "Projects" }]}
 				description="Every project and its files. Select a project to see its details and files."
 				actions={
 					<>

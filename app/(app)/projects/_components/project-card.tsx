@@ -22,8 +22,9 @@ import { RestoreProjectDialog } from "./restore-project-dialog";
  * paint order — unlifted, the stretched link would sit on top of the button and
  * pressing "Archive" would open the project instead. Cards in a row share a
  * height (`h-full` in a grid), and the description is clamped to two lines so a
- * long one never makes its row uneven. Ongoing is the normal case and carries
- * no pill.
+ * long one never makes its row uneven. Every card carries its status pill —
+ * Ongoing included (2026-11-22, the user's call): with only Completed marked, an
+ * unmarked card read as "status unknown" rather than "ongoing".
  */
 export function ProjectCard({ project, href, action }: { project: Card; href: string; action?: "archive" | "restore" | null }) {
 	return (
@@ -43,7 +44,7 @@ export function ProjectCard({ project, href, action }: { project: Card; href: st
 							{project.name}
 						</ProjectDrawerLink>
 					</h2>
-					{project.status !== "ONGOING" && <ProjectStatusBadge status={project.status} className="mt-1.5" />}
+					<ProjectStatusBadge status={project.status} className="mt-1.5" />
 				</div>
 				{action && (
 					<div className="relative z-10 shrink-0">
