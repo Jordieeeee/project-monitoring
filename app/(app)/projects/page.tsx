@@ -13,6 +13,7 @@ import { EmptyState } from "./_components/empty-state";
 import { ProjectCard } from "./_components/project-card";
 import { ProjectDrawer } from "./_components/project-drawer";
 import { ProjectToolbar } from "./_components/project-toolbar";
+import { RefreshButton } from "./_components/refresh-button";
 import { canArchiveProject, canDeleteProject, canRestoreProject } from "@/lib/project-lifecycle";
 
 /** Same grouping as the dashboard's figures ("2,016"), so one count never reads two ways. */
@@ -78,6 +79,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 				description="Every project and its files. Select a project to see its details and files."
 				actions={
 					<>
+						<RefreshButton />
 						{filter !== "ARCHIVED" && (
 							<LinkButton variant="tinted" href="/projects?filter=ARCHIVED">
 								<Archive aria-hidden="true" />Archive
