@@ -9,7 +9,10 @@ import { headers } from "next/headers";
 
 import { getCurrentUser } from "@/lib/auth";
 import { assertRole } from "@/lib/authz";
-import { PROJECT_LIFECYCLE_ROLES } from "@/lib/project-lifecycle";
+import { lstat, rm } from "node:fs/promises";
+
+import { resolveStorageKey } from "@/lib/server/documents/storage";
+import { PROJECT_DELETE_ROLES, PROJECT_LIFECYCLE_ROLES } from "@/lib/project-lifecycle";
 import { prisma } from "@/lib/prisma";
 import type { ActionState } from "@/lib/types/projects";
 
@@ -152,6 +155,119 @@ export async function unarchiveProject(
   revalidatePath("/projects");
 	revalidatePath(`/projects/${projectId}`);
 	return { ok: true };
+}
+
+/**
+ * PERMANENTLY delete an archived project and everything it holds (2026-11-22,
+ * the user's call): its documents and every version (rows AND bytes on disk),
+ * its old progress reports with their review actions and attachment records,
+ * baselines and milestones. Cannot be undone; only a backup brings it back.
+ *
+ * - Rights: `PROJECT_DELETE_ROLES` (Admin, GM), and only while ARCHIVED, so a
+ *   project always passes through the reversible step first.
+ * - The database's immutability guards refuse deleting file versions and
+ *   official/historical reports. Migration `20261122090000_purge_archived_projects`
+ *   lets them through only inside this transaction, for this project, while it
+ *   is archived: `twd.purge_project` is set transaction-locally below.
+ * - Database first, disk second (the same order as attachment removal): if the
+ *   folder cannot be removed, the bytes are inert and unreferenced, which
+ *   `npm run repository -- reconcile` reports; a missing row would be worse.
+ * - One `PROJECT_PURGED` audit row, written in the same transaction, keeps the
+ *   project's name, the actor, and what was removed. `activity_logs` has no
+ *   foreign key to `projects`, so the row and the project's older history stay.
+ */
+export async function deleteArchivedProject(
+	projectId: string,
+	_prevState: ActionState,
+	_formData: FormData,
+): Promise<ActionState> {
+	const user = await getCurrentUser();
+	assertRole(user, ...PROJECT_DELETE_ROLES);
+
+	const ipAddress = await clientIp();
+
+	try {
+		await prisma.$transaction(async (tx) => {
+			await lockProject(tx, projectId, { allowDeleted: true });
+			const project = await tx.project.findUnique({
+				where: { id: projectId },
+				select: { name: true, status: true, description: true, createdAt: true },
+			});
+			if (!project) throw new RegistryError("That project no longer exists.");
+			if (project.status !== "ARCHIVED") {
+				throw new RegistryError("Only an archived project can be deleted. Archive it first.");
+			}
+
+			await tx.$queryRaw`SELECT set_config('twd.purge_project', ${projectId}, true)`;
+
+			const files = await tx.document.findMany({
+				where: { projectId },
+				select: { title: true, _count: { select: { versions: true } } },
+				orderBy: { title: "asc" },
+			});
+			const reports = await tx.progressReport.count({ where: { projectId } });
+
+			// Children before parents; every table that points at the project.
+			await tx.reportDocument.deleteMany({
+				where: { OR: [{ report: { projectId } }, { version: { document: { projectId } } }] },
+			});
+			await tx.documentVersion.deleteMany({ where: { document: { projectId } } });
+			await tx.document.deleteMany({ where: { projectId } });
+			await tx.reviewAction.deleteMany({ where: { report: { projectId } } });
+			await tx.progressReport.deleteMany({ where: { projectId } }); // attachments cascade
+			await tx.projectTarget.deleteMany({ where: { projectId } });
+			await tx.projectMilestone.deleteMany({ where: { projectId } });
+			await tx.project.delete({ where: { id: projectId } });
+
+			await tx.activityLog.create({
+				data: {
+					userId: user.id,
+					orgId: user.orgId,
+					entityType: "Project",
+					entityId: projectId,
+					action: "PROJECT_PURGED",
+					details: {
+						name: project.name,
+						description: project.description,
+						createdAt: project.createdAt.toISOString(),
+						removed: {
+							documents: files.length,
+							versions: files.reduce((sum, file) => sum + file._count.versions, 0),
+							reports,
+						},
+						// Names only, so the trail can say what went; capped for a huge project.
+						files: files.slice(0, 200).map((file) => file.title),
+					},
+					ipAddress,
+				},
+			});
+		});
+	} catch (error) {
+		return toFailure(error);
+	}
+
+	await removeProjectFolder(projectId);
+
+	revalidatePath("/dashboard");
+	revalidatePath("/projects");
+	return { ok: true };
+}
+
+/** Removes `Uploads/Projects/<id>`, where every local file of the project lives. */
+async function removeProjectFolder(projectId: string): Promise<void> {
+	try {
+		const folder = await resolveStorageKey(`Projects/${projectId}`);
+		const info = await lstat(folder).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT") return null;
+			throw error;
+		});
+		if (!info) return; // the project never had a local file
+		if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("not a real directory");
+		await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+	} catch (error) {
+		// The records are already gone; leftover bytes are unreferenced and harmless.
+		console.error(`Project ${projectId} was deleted, but its files folder could not be removed:`, error);
+	}
 }
 
 /** The status recorded by the most recent `PROJECT_ARCHIVED` entry. */

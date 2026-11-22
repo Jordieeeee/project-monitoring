@@ -56,6 +56,26 @@ export function canRestoreProject(subject: {
 }
 
 /**
+ * WHO MAY PERMANENTLY DELETE A PROJECT — the only place it is decided.
+ *
+ * 🔴 Unlike archiving, this cannot be undone: the project, every file version
+ * (database rows and the bytes on disk) and its old progress reports are gone;
+ * only a backup brings them back. Admin and GM by the user's decision of
+ * 2026-11-22. FINANCE archives and restores but does not delete. Only an
+ * ARCHIVED project can be deleted, so a project always passes through the
+ * reversible step first. One `PROJECT_PURGED` audit row (which has no foreign
+ * key to the project, so it survives) names the actor and what was removed.
+ */
+export const PROJECT_DELETE_ROLES: readonly UserRole[] = ["ADMIN", "GM"];
+
+export function canDeleteProject(subject: {
+	role: UserRole;
+	status: ProjectStatus;
+}): boolean {
+	return PROJECT_DELETE_ROLES.includes(subject.role) && subject.status === "ARCHIVED";
+}
+
+/**
  * WHETHER A PROJECT'S CONTENT MAY CHANGE — the one place it is decided.
  *
  * Only an ONGOING project takes uploads, replacements, renames, file deletion

@@ -13,7 +13,7 @@ import { EmptyState } from "./_components/empty-state";
 import { ProjectCard } from "./_components/project-card";
 import { ProjectDrawer } from "./_components/project-drawer";
 import { ProjectToolbar } from "./_components/project-toolbar";
-import { canArchiveProject, canRestoreProject } from "@/lib/project-lifecycle";
+import { canArchiveProject, canDeleteProject, canRestoreProject } from "@/lib/project-lifecycle";
 
 /** Same grouping as the dashboard's figures ("2,016"), so one count never reads two ways. */
 const COUNT = new Intl.NumberFormat("en-US");
@@ -123,6 +123,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 									project={project}
 									href={openHref(project.id)}
 									action={canArchiveProject({ role: user.role, status: project.status }) ? "archive" : canRestoreProject({ role: user.role, status: project.status }) ? "restore" : null}
+									canDelete={canDeleteProject({ role: user.role, status: project.status })}
 								/>
 							</li>
 						))}

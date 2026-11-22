@@ -66,6 +66,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
 	PROJECT_UPDATED: "Project updated",
 	PROJECT_ARCHIVED: "Project archived",
 	PROJECT_RESTORED: "Project restored to the active registry",
+	PROJECT_PURGED: "Project permanently deleted",
 	REPORT_STARTED: "Report started",
 	REPORT_DRAFTED: "Draft started",
 	REPORT_DRAFT_SAVED: "Draft saved",

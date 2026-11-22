@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 import { ProjectDrawerLink } from "../../_components/project-drawer-link";
 
 import { ArchiveProjectDialog } from "./archive-project-dialog";
+import { DeleteProjectDialog } from "./delete-project-dialog";
 import { ProjectStatusBadge } from "./project-status-badge";
 import { RestoreProjectDialog } from "./restore-project-dialog";
 
 /**
  * One project, as a card: title, description, created, files, last updated,
  * and — for a role that may change a project's lifecycle — one Archive or
- * Restore button.
+ * Restore button; an archived card also carries Delete for `canDeleteProject`.
  *
  * The card opens the details drawer (`?project=`) through ONE link, the
  * title's, stretched over the whole card with `after:absolute after:inset-0`:
@@ -26,7 +27,7 @@ import { RestoreProjectDialog } from "./restore-project-dialog";
  * Ongoing included (2026-11-22, the user's call): with only Completed marked, an
  * unmarked card read as "status unknown" rather than "ongoing".
  */
-export function ProjectCard({ project, href, action }: { project: Card; href: string; action?: "archive" | "restore" | null }) {
+export function ProjectCard({ project, href, action, canDelete = false }: { project: Card; href: string; action?: "archive" | "restore" | null; canDelete?: boolean }) {
 	return (
 		<div
 			className={cn(
@@ -46,13 +47,17 @@ export function ProjectCard({ project, href, action }: { project: Card; href: st
 					</h2>
 					<ProjectStatusBadge status={project.status} className="mt-1.5" />
 				</div>
-				{action && (
-					<div className="relative z-10 shrink-0">
-						{action === "archive" ? (
+				{(action || canDelete) && (
+					// Stacked, not side by side: a second button beside Restore would take
+					// the title's width on a 19rem card. Delete sits under Restore.
+					<div className="relative z-10 flex shrink-0 flex-col items-stretch gap-1.5">
+						{action === "archive" && (
 							<ArchiveProjectDialog projectId={project.id} projectName={project.name} label={<><Archive aria-hidden="true" />Archive<span className="sr-only"> {project.name}</span></>} variant="tinted" size="sm" />
-						) : (
+						)}
+						{action === "restore" && (
 							<RestoreProjectDialog projectId={project.id} projectName={project.name} label={<><ArchiveRestore aria-hidden="true" />Restore<span className="sr-only"> {project.name}</span></>} variant="tinted" size="sm" />
 						)}
+						{canDelete && <DeleteProjectDialog projectId={project.id} projectName={project.name} files={project.files} />}
 					</div>
 				)}
 			</div>
