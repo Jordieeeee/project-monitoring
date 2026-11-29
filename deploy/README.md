@@ -20,10 +20,71 @@ each Windows step. Replace these example values everywhere:
 | `D:\TWD-Repository` | Data volume. **NTFS**, BitLocker on, not the system drive if a second disk exists |
 | `E:\` | External backup drive (NTFS, BitLocker To Go). A second drive rotates off-site weekly |
 
-> **Templates checked by reading only.** `Caddyfile`, the WinSW XML, the PowerShell scripts and the systemd
-> units were written for this runbook and could not be run on the development Mac. Validate them on the
-> server: `caddy validate --config Caddyfile`, `systemd-analyze verify deploy/linux/*.service`, and a
-> manual run of each scheduled task.
+> **Templates checked by reading only.** `Caddyfile`, the WinSW XML, the PowerShell scripts (the installer
+> included) and the systemd units were written for this runbook and could not be run on the development
+> Mac. Validate them on the server: `caddy validate --config Caddyfile`, `systemd-analyze verify
+> deploy/linux/*.service`, `deploy\windows\verify.ps1`, and a manual run of each scheduled task.
+
+## Quick install on Windows (recommended)
+
+`deploy\windows\install.ps1` does sections 1–8 below in one run. Sections 1–8 stay as the reference for
+what it does and for a Linux or hand-made install. After it, daily use is: turn the PC on, open the
+bookmark. Nobody has to sign in to Windows, open a terminal or keep a window open, and `start.bat`
+(the test package) is never used.
+
+**Do by hand first** (a script cannot):
+
+1. Install Node.js 22 LTS, PostgreSQL 17 (EDB installer; write down the `postgres` password), and ClamAV
+   (Windows x64 .msi). Keep their default folders.
+2. Put the code in `C:\TWD-App\current` (`git clone`, or copy a release folder). No spaces in the path,
+   not under `C:\Users`.
+3. Download `caddy.exe` (Windows amd64, caddyserver.com) and `WinSW-x64.exe` (2.x, github.com/winsw/winsw)
+   into `C:\TWD-App\tools`.
+4. Reserve the PC's address on the router (DHCP reservation). Turn on "restore on AC power loss" in the
+   BIOS. Connect the UPS. Plug in the backup drive. If the Windows test package is on this PC, run its
+   `cleanup.bat`.
+
+**Run it:** open PowerShell with *Run as administrator*, then
+
+```powershell
+cd C:\TWD-App\current
+powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
+```
+
+It asks for the server name (default `twd-docs`), the address, the data and backup folders, and the
+`postgres` password, shows a summary and waits for a Y. Then it:
+
+- turns sleep off, creates the data folders and locks them (section 2), downloads virus signatures (3);
+- limits PostgreSQL to this PC and creates the `twd` role and database with a generated password (4);
+- writes `.env.local` (passwords are never shown), runs `npm ci` and `npm run build` (5), and lets users
+  read but only administrators change `C:\TWD-App`;
+- installs two services that start with Windows (6): **twd-app**, which waits for PostgreSQL and runs as
+  the virtual account `NT SERVICE\twd-app` (no password to manage; it replaces the `twdsvc` account of
+  sections 1–6), and **caddy** for HTTPS. Caddy logs to `<data>\Logs\caddy.log`;
+- adds the firewall rules and, if Windows calls the network Public, offers to mark it Private (7);
+- registers the signature-update and health-check tasks (8), and the nightly backup once
+  `-BackupActorId` is given;
+- makes `C:\TWD-App\client-setup`, runs it on this PC, and runs `storage:check`.
+
+While the database is still empty, the app service is installed but **not started**. Then:
+
+1. **Move the data** (section 10). Afterwards run the installer again with the backup's Admin:
+   `install.ps1 -BackupActorId <user id of an active Admin>`. This also applies any pending database
+   migrations and starts the app.
+2. **Check:** `deploy\windows\verify.ps1` (as administrator). Restart the PC, wait two minutes at the
+   sign-in screen, sign in and run it again. Every line should say PASS; WARN lines say what to look at.
+3. **The GM's PC:** copy `C:\TWD-App\client-setup` to a USB stick, double-click `client-setup.bat`, and
+   accept the administrator prompt. It trusts the certificate, adds the name to the hosts file, puts a
+   *TWD Documents* shortcut on the desktop and checks the server answers. Save `https://twd-docs` as a
+   bookmark.
+4. Do the hand checks of **section 9** (sign-in, uploads, refusals, test restore).
+
+**Updating the app later:** get the new code into `C:\TWD-App\current` (`git pull` as administrator),
+then run `install.ps1` again. It stops the app, rebuilds, applies migrations and starts it, keeping the
+existing passwords and settings. Each run keeps a log in `C:\TWD-App\services\install-<date>.log`.
+
+**Running it again is safe.** It keeps `.env.local`'s database password and any lines it does not
+manage (for example the cut-over values, or ClamAV daemon settings from section 3).
 
 ## 1. Prepare the PC
 
@@ -218,7 +279,8 @@ From an elevated PowerShell prompt:
 
 ## 9. Before people use it
 
-Run these once on the real server with both client PCs:
+`deploy\windows\verify.ps1` checks the parts a script can (services, ports, certificate, permissions,
+signatures, tasks, sleep). Run these once on the real server with both client PCs:
 
 1. Reboot the server. PostgreSQL, the application, Caddy and the scheduled tasks come back with nobody
    signed in.
@@ -268,7 +330,8 @@ database move refuses to start while any record still points at Supabase Storage
    each kept address in the audit trail, and prints a **one-time reset code** for that administrator.
    It is shown once. Supabase is only read, never changed.
 5. **Switch over:** set `DATABASE_URL` to the local database, comment the Supabase lines out again, and
-   start the services. Open `https://twd-docs/reset-password`, enter the code and choose a password.
+   start the services. With the quick install, run `install.ps1 -BackupActorId <Admin id>` instead: it
+   restores `DATABASE_URL`/`DIRECT_URL` to the local database, registers the backup and starts the app. Open `https://twd-docs/reset-password`, enter the code and choose a password.
 6. **Everyone else:** nobody else has a password yet. Under **Accounts**, issue each person a reset code
    (or a setup code for anyone still invited) and hand it to them in person. Each code works once and
    expires after 24 hours (72 for a setup code).
